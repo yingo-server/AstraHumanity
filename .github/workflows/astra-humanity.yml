@@ -5,11 +5,15 @@ on:
     branches: [main]
     paths:
       - "astrbot/core/newhuman/**"
+      - "astrbot/core/persona_mgr.py"
+      - "NEWHUMAN.md"
       - "tests/newhuman/**"
       - ".github/workflows/astra-humanity.yml"
   pull_request:
     paths:
       - "astrbot/core/newhuman/**"
+      - "astrbot/core/persona_mgr.py"
+      - "NEWHUMAN.md"
       - "tests/newhuman/**"
       - ".github/workflows/astra-humanity.yml"
 
