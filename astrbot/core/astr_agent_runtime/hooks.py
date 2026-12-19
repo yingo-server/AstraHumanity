@@ -1,4 +1,8 @@
+import logging
+
 from typing import TYPE_CHECKING, Any
+
+logger = logging.getLogger(__name__)
 
 from mcp.types import CallToolResult
 
@@ -72,6 +76,17 @@ class MainAgentHooks(BaseAgentRunHooks[AstrAgentContext]):
             llm_response,
             context_observer=self._context_observer,
         )
+
+        # AstraHumanity: post-process the reply for the dynamic persona layer
+        # (decision: pass / rewrite / refuse) after plugin hooks.
+        try:
+            from astrbot.core.newhuman.postprocess_hook import (
+                postprocess_agent_response,
+            )
+
+            await postprocess_agent_response(run_context.context, llm_response)
+        except Exception as e:
+            logger.error(f"newhuman postprocess hook error: {e}", exc_info=True)
 
     async def on_agent_done(self, run_context, llm_response) -> None:
         if self._is_subagent(run_context):
