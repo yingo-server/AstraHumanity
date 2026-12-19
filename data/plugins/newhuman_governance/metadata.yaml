@@ -1,0 +1,4 @@
+name: newhuman_governance
+desc: NewHuman persona governance — derived constraints/facts/style, gate decisions and memo ledger injected into AstrBot's LLM pipeline.
+author: NewHuman
+version: 0.1.0
