@@ -1,4 +1,4 @@
-"""AstrBot CLI entry point"""
+"""AstraHumanity CLI entry point (fork of AstrBot)."""
 
 import sys
 
@@ -8,22 +8,17 @@ from . import __version__
 from .commands import conf, init, password, plug, run
 
 logo_tmpl = r"""
-     ___           _______.___________..______      .______     ______   .___________.
-    /   \         /       |           ||   _  \     |   _  \   /  __  \  |           |
-   /  ^  \       |   (----`---|  |----`|  |_)  |    |  |_)  | |  |  |  | `---|  |----`
-  /  /_\  \       \   \       |  |     |      /     |   _  <  |  |  |  |     |  |
- /  _____  \  .----)   |      |  |     |  |\  \----.|  |_)  | |  `--'  |     |  |
-/__/     \__\ |_______/       |__|     | _| `._____||______/   \______/      |__|
+  AstraHumanity — personas that grow through dialogue
 """
 
 
 @click.group()
-@click.version_option(__version__, prog_name="AstrBot")
+@click.version_option(__version__, prog_name="AstraHumanity")
 def cli() -> None:
-    """The AstrBot CLI"""
+    """The AstraHumanity CLI"""
     click.echo(logo_tmpl)
-    click.echo("Welcome to AstrBot CLI!")
-    click.echo(f"AstrBot CLI version: {__version__}")
+    click.echo("Welcome to AstraHumanity CLI!")
+    click.echo(f"AstraHumanity CLI version: {__version__}")
 
 
 @click.command()

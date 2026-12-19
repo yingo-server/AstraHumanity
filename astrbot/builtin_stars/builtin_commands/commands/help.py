@@ -1,5 +1,6 @@
 import aiohttp
 
+from astrbot.core.newhuman import brand as _brand
 from astrbot.api import star
 from astrbot.api.event import AstrMessageEvent, MessageEventResult
 from astrbot.core.config.default import VERSION
@@ -104,7 +105,7 @@ class HelpCommand:
         )
 
         msg_parts = [
-            f"AstrBot v{VERSION}(WebUI: {dashboard_version})",
+            f"{_brand.NAME} v{VERSION}(WebUI: {dashboard_version})",
             commands_section,
         ]
         if notice:

@@ -72,3 +72,21 @@ def test_readmes_carry_brand_header():
         assert f"# {brand.NAME}" in text, path.name
         assert "AstrBot-Logo-Simplified" not in text, path.name
         assert "yingo-server/AstraHumanity" in text, path.name
+
+def test_pyproject_carries_brand():
+    root = _repo_root()
+    text = (root / "pyproject.toml").read_text(encoding="utf-8")
+    assert f'name = "{brand.NAME}"' in text
+    assert brand.REPO_URL in text
+    assert '"AstraHumanity"' in text  # keywords
+    assert 'astrahumanity = "astrbot.cli.__main__:cli"' in text
+
+def test_cli_and_help_use_brand():
+    root = _repo_root()
+    cli = (root / "astrbot/cli/__main__.py").read_text(encoding="utf-8")
+    assert 'prog_name="AstraHumanity"' in cli
+    assert "Welcome to AstraHumanity CLI!" in cli
+    help_py = (root / "astrbot/builtin_stars/builtin_commands/commands/help.py").read_text(
+        encoding="utf-8"
+    )
+    assert "_brand.NAME" in help_py

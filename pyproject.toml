@@ -1,12 +1,12 @@
 [project]
-name = "AstrBot"
+name = "AstraHumanity"
 version = "4.30.5"
-description = "Easy-to-use multi-platform LLM chatbot and development framework"
+description = "Persona governance runtime for instant messaging — personas that grow through dialogue (fork of AstrBot)"
 readme = "README.md"
 license = "AGPL-3.0-or-later"
 requires-python = ">=3.12"
 
-keywords = ["AstrBot", "Agent", "Chatbot", "IM"]
+keywords = ["AstraHumanity", "AstrBot", "persona", "Agent", "Chatbot", "IM"]
 
 dependencies = [
   "aiocqhttp>=1.4.4",
@@ -87,10 +87,13 @@ dev = [
 ]
 
 [project.scripts]
+astrahumanity = "astrbot.cli.__main__:cli"
 astrbot = "astrbot.cli.__main__:cli"
 
 [project.urls]
-Repository = "https://github.com/AstrBotDevs/AstrBot"
+Repository = "https://github.com/yingo-server/AstraHumanity"
+Issues = "https://github.com/yingo-server/AstraHumanity/issues"
+Upstream = "https://github.com/AstrBotDevs/AstrBot"
 
 [tool.ruff]
 exclude = ["astrbot/core/utils/t2i/local_strategy.py", "astrbot/api/all.py", "tests"]
