@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-label="AstraHumanity">
+  <title>AstraHumanity</title>
+  <defs>
+    <linearGradient id="ah-f-star" x1="0.1" y1="0" x2="0.9" y2="1">
+      <stop offset="0" stop-color="#7DD3FC"/>
+      <stop offset="1" stop-color="#A78BFA"/>
+    </linearGradient>
+  </defs>
+  <rect x="0" y="0" width="512" height="512" rx="116" fill="#0A0E1A"/>
+  <g transform="translate(256 256) scale(1.18) translate(-256 -256)">
+    <g transform="rotate(-24 256 256)">
+      <ellipse cx="256" cy="256" rx="196" ry="80" fill="none" stroke="#7DD3FC" stroke-opacity="0.55" stroke-width="16"/>
+    </g>
+    <path d="M256 106 C262 168 280 196 330 220 C350 230 370 244 406 256 C370 268 350 282 330 292 C280 316 262 344 256 406 C250 344 232 316 182 292 C162 282 142 268 106 256 C142 244 162 230 182 220 C232 196 250 168 256 106 Z"
+          fill="url(#ah-f-star)"/>
+    <circle cx="448" cy="171" r="17" fill="#FBBF24"/>
+  </g>
+</svg>
