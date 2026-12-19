@@ -1,44 +1,63 @@
-# NewHuman on AstrBot — incremental replacement plan
+# AstraHumanity — NewHuman dynamic persona layer on AstrBot
 
-This repository is a **fork of AstrBot** (upstream:
-https://github.com/AstrBotDevs/AstrBot, commit `83886cf`, v4.30.5, license
-**AGPL-3.0-or-later**). It serves as the "base" (鸿蒙式) on which NewHuman's
-own core is being progressively ported in — like HarmonyOS replacing Android
-kernel components one by one — without ever breaking the host.
+Fork of AstrBot (upstream https://github.com/AstrBotDevs/AstrBot, base commit
+`83886cf`, v4.30.5, license **AGPL-3.0-or-later**). NewHuman additions are
+AGPL-3.0-or-later too (`LICENSE-NewHuman.md`, `NOTICE-NewHuman.md`).
 
-Licensing: AstrBot is AGPL-3.0-or-later; NewHuman additions are the same
-(`LICENSE-NewHuman.md`, `NOTICE-NewHuman.md`). Any modified version that is
-distributed or run as a network service must keep this license and publish
-its corresponding source. Copyrights of upstream are preserved.
+The only thing replaced is AstrBot's **persona layer**: a persona used to be a
+static prompt string (`personas` table); it is now a **conversation context**
+plus objective notes, rendered through three static prompt templates.
+Everything else (platform adapters, LLM providers, pipeline, plugins, WebUI,
+cron, KB) stays AstrBot's.
 
-## Branch
+## Dynamic persona model
 
-`newhuman/base-v1` — fork of upstream commit `83886cf` + NewHuman layers.
-
-## Replacement map (NewHuman core → AstrBot host)
-
-| NewHuman core (source of truth in `NewHuman/v2`) | AstrBot host (this repo) | Status |
+| Concept | Meaning | Storage |
 |---|---|---|
-| `domain/persona.py` — per-turn PersonaState derivation (constraints / facts / style) | `data/plugins/newhuman_governance/persona.py` | ✅ ported |
-| `domain/gate.py` — rule gate (injection → refuse + systemic memo, PASS sentinel) | `data/plugins/newhuman_governance/gate.py` | ✅ ported |
-| Persona state injected each turn (I1/I2) | plugin `on_llm_request` → `req.system_prompt` | ✅ wired |
-| Governance on candidate (I3/I11) | plugin `on_llm_response` → `rule_gate` | ✅ wired |
-| Memo ledger (pending/systemic) | plugin `_Store` (JSON per-session ledger) | ✅ basic |
-| Operator commands (`/nh_rule`, `/nh_fact`, `/nh_memos`) | plugin commands | ✅ basic |
-| Platform adapters | AstrBot: 18+ adapters (QQ official / OneBot v11 / Telegram …) | 🔄 host-provided |
-| LLM providers / context / agents / plugins store | AstrBot `core/` + `dashboard/` | 🔄 host-provided |
-| Inbound/outbound turn ledger + outbox + lease/fencing (I5/I7/I9) | NewHuman v2 TurnService — **not yet ported** | ⏳ next |
-| Web management UI (NewHuman 7 tabs) | AstrBot dashboard (host UI) | ⏳ future overlay |
-| RFC-0001 conformance suite | `NewHuman/v2/spec/conformance` | ⏳ keep as external test |
+| **A — persona context** | The conversation the operator has *with* the persona to shape it (requirements + persona replies). Written while shaping; **read-only** during role-play. | `nh_persona_messages` |
+| **O — objective notes** | One short third-person statement per requirement round. Never in A; fed to the post-processor as review criteria. | `nh_persona_objectives` |
+| **Templates ① ② ③** | ① creation/role-play base (“this is persona role-play & creation”), ② chat prefix (“this is a test of your persona …”), ③ post-processor (third-person review & clean). Global defaults, per-persona override. | `nh_personas.base_prompt / chat_prefix_prompt / postprocess_prompt` |
 
-## Rules of the incremental replacement
+All tables live in AstrBot's own SQLite file (`data/data_v4.db`), created on
+first use (`CREATE TABLE IF NOT EXISTS`).
 
-1. **Never break the host**: every NewHuman layer is added as a plugin or a
-   clearly-owned module; upstream can be re-merged (`git remote upstream`).
-2. **One concept at a time**: port a NewHuman domain module → wire it to a
-   host hook → verify behaviour → move on.
-3. **Keep the license and attribution** in every new file (AGPL-3.0-or-later).
-4. **No silent divergence**: pure-logic ports stay byte-compatible with
-   `NewHuman/v2/apps/api/src/app/domain/*` so both trees stay testable.
-5. **Configuration lives where the user can see it** (AstrBot WebUI), not in
-   scattered env switches.
+### Flows
+
+* **Persona creation / editing (WebUI)**: operator talks to the persona →
+  each round the persona replies (chat prompt) and the model summarizes the
+  requirement into one objective note O → A and O are persisted.
+* **Role-play (group/private chat)**: `resolve_selected_persona` → persona dict
+  whose `prompt` is `chat_system_prompt` (①+②+A), injected by `apply_persona`
+  as usual; the per-turn chat context is discarded after the round.
+* **Post-processing**: after plugin `OnLLMResponseEvent` hooks,
+  `MainAgentHooks.on_llm_response` calls `postprocess_agent_response` →
+  LLM ③ + O + candidate → `pass` (send as-is) / `rewrite` (send cleaned text) /
+  `refuse` (send nothing) → written back onto `llm_response.completion_text`.
+
+## Code map (`astrbot/core/newhuman/`)
+
+| Module | Role |
+|---|---|
+| `prompts.py` | three static prompt templates + objective-summary prompt |
+| `models.py` | `PersonaContext` (A + O), `PersonaMessage`, `PersonaObjective` |
+| `render.py` | creation / chat / post-process prompts; objective-summary prompt |
+| `service.py` | `PersonaContextService` — CRUD, `append_requirement`, rendering |
+| `sqlite_store.py` | `SQLitePersonaStore` over `nh_*` tables in `data_v4.db` |
+| `manager.py` | `NewPersonaManager` — legacy `PersonaManager` API over the new layer (wired in `core_lifecycle.py`) |
+| `postprocess.py` | decision parser (`pass` / `rewrite` / `refuse`) |
+| `postprocess_hook.py` | post-processor wiring called from `MainAgentHooks.on_llm_response` |
+| `conversation.py` | persona-creation round: reply + objective note + persist |
+
+Legacy `astrbot/core/persona_mgr.py` is kept only as an import-compatible
+module; `core_lifecycle` now constructs `NewPersonaManager`.
+
+## Phase log
+
+* **P1** — SQLite store (`nh_*`) in `data_v4.db`, tests, CI workflow.
+* **P2** — `NewPersonaManager` compatibility layer + `core_lifecycle` wiring.
+* **P3** — post-processor hook (pass/rewrite/refuse) after `OnLLMResponseEvent`.
+* **P4** — persona-creation conversation round (LLM reply + objective note O).
+* **P5** — docs, cleanup of the prototype plugin, legacy note.
+
+Run the layer's tests: `python -m pytest tests/newhuman -q` (CI:
+`.github/workflows/astra-humanity.yml`).
