@@ -43,3 +43,21 @@ def test_package_exports_brand():
     assert newhuman.BRAND_LICENSE == brand.LICENSE
     assert newhuman.BRAND_REPO_URL == brand.REPO_URL
     assert newhuman.dashboard_title("en-US") == brand.LOCALE_TITLES["en-US"]
+
+def _repo_root():
+    from pathlib import Path
+
+    return Path(__file__).resolve().parents[2]
+
+def test_dashboard_favicon_is_brand_asset():
+    root = _repo_root()
+    assert (root / "dashboard/public/favicon.svg").read_text(encoding="utf-8").strip() == (
+        root / "brand/favicon.svg"
+    ).read_text(encoding="utf-8").strip()
+
+def test_chat_ui_logo_uses_brand_symbol():
+    root = _repo_root()
+    text = (root / "dashboard/src/components/chat/ChatUILogo.vue").read_text(encoding="utf-8")
+    assert text.lstrip().startswith("<template>")
+    assert text.count("<svg") == 1 and text.count("</svg>") == 1
+    assert brand.UPSTREAM_NAME not in text
