@@ -1,13 +1,25 @@
-![AstrBot-Logo-Simplified](https://github.com/user-attachments/assets/36fb04e4-cc75-4454-bd8b-049d11aa86f9)
+<img src="brand/banner.svg" alt="AstraHumanity" width="720">
+
+# AstraHumanity
+
+**人格，由对话而生 · Personas that grow through dialogue**
+
+AstraHumanity is a fork of [AstrBot](https://github.com/AstrBotDevs/AstrBot) (AGPL-3.0-or-later) that replaces AstrBot's static persona layer with a **dynamic persona layer**: a persona is a conversation that grows through dialogue, with an objective-note ledger for post-processing review. See [NEWHUMAN.md](NEWHUMAN.md) for the model and [brand/BRAND.md](brand/BRAND.md) for the brand assets.
+
+The upstream AstrBot README follows below.
+
+---
+
+
 
 <div align="center">
 
-<a href="https://github.com/AstrBotDevs/AstrBot/blob/master/README_zh.md">简体中文</a> ｜
-<a href="https://github.com/AstrBotDevs/AstrBot/blob/master/README.md">English</a> ｜
-<a href="https://github.com/AstrBotDevs/AstrBot/blob/master/README_zh-TW.md">繁體中文</a> ｜
-<a href="https://github.com/AstrBotDevs/AstrBot/blob/master/README_ja.md">日本語</a> ｜
-<a href="https://github.com/AstrBotDevs/AstrBot/blob/master/README_fr.md">Français</a> ｜
-<a href="https://github.com/AstrBotDevs/AstrBot/blob/master/README_es.md">Español</a>
+<a href="https://github.com/yingo-server/AstraHumanity/blob/main/README_zh.md">简体中文</a> ｜
+<a href="https://github.com/yingo-server/AstraHumanity/blob/main/README.md">English</a> ｜
+<a href="https://github.com/yingo-server/AstraHumanity/blob/main/README_zh-TW.md">繁體中文</a> ｜
+<a href="https://github.com/yingo-server/AstraHumanity/blob/main/README_ja.md">日本語</a> ｜
+<a href="https://github.com/yingo-server/AstraHumanity/blob/main/README_fr.md">Français</a> ｜
+<a href="https://github.com/yingo-server/AstraHumanity/blob/main/README_es.md">Español</a>
 
 <br>
 

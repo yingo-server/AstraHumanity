@@ -61,3 +61,14 @@ def test_chat_ui_logo_uses_brand_symbol():
     assert text.lstrip().startswith("<template>")
     assert text.count("<svg") == 1 and text.count("</svg>") == 1
     assert brand.UPSTREAM_NAME not in text
+
+def test_readmes_carry_brand_header():
+    root = _repo_root()
+    readmes = sorted(root.glob("README*.md"))
+    assert readmes, "expected README files"
+    for path in readmes:
+        text = path.read_text(encoding="utf-8")
+        assert text.lstrip().startswith('<img src="brand/banner.svg"'), path.name
+        assert f"# {brand.NAME}" in text, path.name
+        assert "AstrBot-Logo-Simplified" not in text, path.name
+        assert "yingo-server/AstraHumanity" in text, path.name
