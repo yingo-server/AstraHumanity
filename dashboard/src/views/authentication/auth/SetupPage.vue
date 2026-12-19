@@ -67,7 +67,7 @@ onMounted(async () => {
       <v-card-title>
         <div class="setup-header">
           <div class="setup-brand">
-            <img width="80" src="/favicon.svg" alt="AstrBot Logo">
+            <img width="80" src="/favicon.svg" alt="AstraHumanity Logo">
           </div>
           <div class="d-flex align-center gap-1 flex-shrink-0">
             <LanguageSwitcher />
