@@ -26,6 +26,8 @@ from astrbot.core.astr_agent_runtime.subagents.service import SubAgentService
 from astrbot.core.astr_agent_runtime.subagents.store import SubAgentStore
 from astrbot.core.astrbot_config_mgr import AstrBotConfigManager
 from astrbot.core.config.default import VERSION
+from astrbot.core.newhuman.manager import NewPersonaManager
+from astrbot.core.newhuman.sqlite_store import SQLitePersonaStore
 from astrbot.core.conversation_mgr import ConversationManager
 from astrbot.core.cron import CronJobManager
 from astrbot.core.db import BaseDatabase
@@ -207,7 +209,13 @@ class AstrBotCoreLifecycle:
         self.event_queue = Queue()
 
         # 初始化人格管理器
-        self.persona_mgr = PersonaManager(self.db, self.astrbot_config_mgr)
+        # Dynamic persona layer (AstraHumanity): persona = context A + objective notes O.
+        from astrbot.core.config.default import DB_PATH as _nh_db_path
+        self.persona_mgr = NewPersonaManager(
+            store=SQLitePersonaStore(_nh_db_path),
+            acm=self.astrbot_config_mgr,
+            db_helper=self.db,
+        )
         await self.persona_mgr.initialize()
 
         # 初始化供应商管理器

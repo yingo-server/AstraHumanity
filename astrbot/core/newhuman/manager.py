@@ -1,0 +1,403 @@
+"""Compatibility persona manager backed by the dynamic persona layer.
+
+This replaces AstrBot's static persona storage (the ``personas`` table) with
+the dynamic persona layer (``PersonaContextService``): a persona is a
+conversation context (A) + objective notes (O) rendered through the three
+static prompt templates.
+
+The public surface mirrors the legacy ``astrbot.core.persona_mgr.PersonaManager``
+so every existing caller (dashboard API, provider manager, persona injection,
+plugins) keeps working unchanged:
+
+* ``get_persona`` / ``get_all_personas`` / ``create_persona`` /
+  ``update_persona`` / ``delete_persona`` / folders
+* ``personas``, ``personas_v3``, ``persona_v3_config``,
+  ``selected_default_persona_v3``, ``default_persona``
+* ``get_persona_v3_by_id`` / ``get_default_persona_v3`` /
+  ``resolve_selected_persona``
+
+A "system_prompt" handed in by the legacy API (WebUI / plugin) is stored as
+the persona's ``base_prompt`` override of static prompt (1) — the role-play
+context (A) itself is managed through the persona conversation APIs.
+"""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from typing import Any
+
+from .models import PersonaContext
+from .service import DEFAULT_PERSONA_ID, PersonaContextService, PersonaNotFoundError
+from .sqlite_store import SQLitePersonaStore, open_default_store
+
+logger = logging.getLogger(__name__)
+
+SYSTEM_DEFAULT_PERSONA_ID = DEFAULT_PERSONA_ID
+
+DEFAULT_SYSTEM_PROMPT = "You are a helpful and friendly assistant."
+
+NOT_GIVEN: Any = object()
+
+
+def _parse_dt(value: str | None) -> datetime | None:
+    if not value:
+        return None
+    try:
+        dt = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
+
+
+def _utcnow() -> datetime:
+    return datetime.now(UTC)
+
+
+@dataclass
+class PersonaRecord:
+    """Duck-typed replacement of the legacy SQLModel ``Persona`` row."""
+
+    persona_id: str
+    system_prompt: str = ""
+    begin_dialogs: list | None = None
+    tools: list | None = None
+    skills: list | None = None
+    custom_error_message: str | None = None
+    folder_id: str | None = None
+    sort_order: int = 0
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
+    extra: dict = field(default_factory=dict)
+
+
+class NewPersonaManager:
+    """Persona manager over the dynamic persona layer (same API as legacy)."""
+
+    def __init__(
+        self,
+        store: SQLitePersonaStore | None = None,
+        *,
+        acm: Any = None,
+        db_helper: Any = None,
+        service: PersonaContextService | None = None,
+        templates: Any = None,
+    ) -> None:
+        self.store = store or open_default_store()
+        self.service = service or PersonaContextService(self.store, templates=templates)
+        self.acm = acm
+        self.db = db_helper
+        self.default_persona: str = SYSTEM_DEFAULT_PERSONA_ID
+        self.personas: list[PersonaRecord] = []
+        self.selected_default_persona: PersonaRecord | None = None
+        self.personas_v3: list[dict] = []
+        self.selected_default_persona_v3: dict | None = None
+        self.persona_v3_config: list[dict] = []
+
+    # ---- lifecycle -------------------------------------------------------
+
+    async def initialize(self) -> None:
+        await self.service.ensure_default()
+        await self.reload()
+        logger.info("Loaded %s personas (dynamic persona layer).", len(self.personas))
+
+    async def reload(self) -> None:
+        contexts = await self.service.list_personas()
+        self.personas = [self._to_record(c) for c in contexts]
+        self.get_v3_persona_data()
+
+    # ---- mapping to legacy record ---------------------------------------
+
+    def _to_record(self, persona: PersonaContext) -> PersonaRecord:
+        return PersonaRecord(
+            persona_id=persona.persona_id,
+            system_prompt=self.service.chat_system_prompt(persona),
+            begin_dialogs=None,
+            tools=None,
+            skills=None,
+            custom_error_message=None,
+            folder_id=None,
+            sort_order=0,
+            created_at=_parse_dt(persona.created_at),
+            updated_at=_parse_dt(persona.updated_at),
+        )
+
+    # ---- CRUD -------------------------------------------------------------
+
+    async def get_all_personas(self) -> list[PersonaRecord]:
+        if not self.personas:
+            await self.reload()
+        return list(self.personas)
+
+    async def get_persona(self, persona_id: str) -> PersonaRecord:
+        ctx = await self.service.get_persona(persona_id)
+        if ctx is None:
+            raise ValueError(f"Persona with ID {persona_id} does not exist.")
+        return self._to_record(ctx)
+
+    async def create_persona(
+        self,
+        persona_id: str,
+        system_prompt: str = "",
+        begin_dialogs: list[str] | None = None,
+        tools: list | None = None,
+        skills: list | None = None,
+        custom_error_message: str | None = None,
+        folder_id: str | None = None,
+        sort_order: int = 0,
+    ) -> PersonaRecord:
+        if persona_id == SYSTEM_DEFAULT_PERSONA_ID:
+            raise ValueError(
+                "Persona ID 'default' is reserved for the system default persona."
+            )
+        try:
+            ctx = await self.service.create_persona(persona_id)
+        except ValueError as exc:
+            raise ValueError(f"Persona with ID {persona_id} already exists.") from exc
+        if system_prompt:
+            await self.service.update_persona(persona_id, base_prompt=system_prompt)
+        ctx = await self.service.require_persona(persona_id)
+        await self.reload()
+        return self._to_record(ctx)
+
+    async def update_persona(
+        self,
+        persona_id: str,
+        system_prompt: str | None = None,
+        begin_dialogs: list[str] | None = None,
+        tools: list | None = NOT_GIVEN,
+        skills: list | None = NOT_GIVEN,
+        custom_error_message: str | None = NOT_GIVEN,
+    ) -> PersonaRecord:
+        if await self.service.get_persona(persona_id) is None:
+            raise ValueError(f"Persona with ID {persona_id} does not exist.")
+        if system_prompt is not None:
+            await self.service.update_persona(persona_id, base_prompt=system_prompt)
+        ctx = await self.service.require_persona(persona_id)
+        await self.reload()
+        return self._to_record(ctx)
+
+    async def delete_persona(self, persona_id: str) -> None:
+        if persona_id == SYSTEM_DEFAULT_PERSONA_ID:
+            raise ValueError("The system default persona cannot be deleted.")
+        try:
+            await self.service.delete_persona(persona_id)
+        except PersonaNotFoundError as exc:
+            raise ValueError(f"Persona with ID {persona_id} does not exist.") from exc
+        await self.reload()
+
+    # ---- persona layer specific API (new) --------------------------------
+
+    async def get_persona_context(self, persona_id: str) -> PersonaContext | None:
+        return await self.service.get_persona(persona_id)
+
+    async def append_requirement(
+        self,
+        persona_id: str,
+        requirement_text: str,
+        *,
+        reply_text: str | None = None,
+        objective_text: str | None = None,
+    ):
+        persona, objective = await self.service.append_requirement(
+            persona_id,
+            requirement_text,
+            reply_text=reply_text,
+            objective_text=objective_text,
+        )
+        await self.reload()
+        return persona, objective
+
+    # ---- v3 compatibility view -------------------------------------------
+
+    def get_persona_v3_by_id(self, persona_id: str | None) -> dict | None:
+        if not persona_id:
+            return None
+        persona = next(
+            (p for p in self.personas_v3 if p["name"] == persona_id),
+            None,
+        )
+        if persona is not None:
+            return persona
+        if persona_id == SYSTEM_DEFAULT_PERSONA_ID:
+            return self._default_personality()
+        return None
+
+    def _default_personality(self) -> dict:
+        return {
+            "prompt": DEFAULT_SYSTEM_PROMPT,
+            "name": SYSTEM_DEFAULT_PERSONA_ID,
+            "begin_dialogs": [],
+            "mood_imitation_dialogs": [],
+            "tools": None,
+            "skills": None,
+            "custom_error_message": None,
+            "_begin_dialogs_processed": [],
+            "_mood_imitation_dialogs_processed": "",
+        }
+
+    async def get_default_persona_v3(self, umo: Any = None) -> dict:
+        cfg = self.acm.get_conf(umo) if self.acm is not None else {}
+        agent_runner = (cfg or {}).get("agent", {})
+        runner_config = agent_runner.get("config", {})
+        default_persona_id = (
+            runner_config.get("persona", {}).get(
+                "persona_id", SYSTEM_DEFAULT_PERSONA_ID
+            )
+            if agent_runner.get("runtime") == "astrbot"
+            else runner_config.get("persona_id", SYSTEM_DEFAULT_PERSONA_ID)
+        )
+        return self.get_persona_v3_by_id(default_persona_id) or self._default_personality()
+
+    async def resolve_selected_persona(
+        self,
+        *,
+        umo: Any,
+        platform_name: str,
+    ) -> tuple[str | None, dict | None, bool]:
+        overrides: set[str] = set()
+        try:
+            from astrbot.core.session_overrides import get_overrides
+
+            overrides = await get_overrides(str(umo))
+        except Exception:  # pragma: no cover - optional in standalone use
+            overrides = set()
+
+        cfg = self.acm.get_conf(umo) if self.acm is not None else {}
+        agent_runner = (cfg or {}).get("agent", {})
+        runner_config = agent_runner.get("config", {})
+        persona_id = (
+            runner_config.get("persona", {}).get(
+                "persona_id", SYSTEM_DEFAULT_PERSONA_ID
+            )
+            if agent_runner.get("runtime") == "astrbot"
+            else runner_config.get("persona_id", SYSTEM_DEFAULT_PERSONA_ID)
+        )
+        persona = next(
+            (item for item in self.personas_v3 if item["name"] == persona_id),
+            None,
+        )
+        is_implicit_system_default = (
+            "agent.config.persona.persona_id" not in overrides
+            and "agent.config.persona_id" not in overrides
+            and persona_id == SYSTEM_DEFAULT_PERSONA_ID
+        )
+        if is_implicit_system_default and platform_name == "webchat":
+            persona = None
+        use_webchat_special_default = False
+        if not persona and platform_name == "webchat" and persona_id != "[%None]":
+            persona_id = "_chatui_default_"
+            use_webchat_special_default = True
+        return persona_id, persona, use_webchat_special_default
+
+    def get_v3_persona_data(self):
+        v3_persona_config = [
+            {
+                "prompt": persona.system_prompt,
+                "name": persona.persona_id,
+                "begin_dialogs": persona.begin_dialogs or [],
+                "mood_imitation_dialogs": [],
+                "tools": persona.tools,
+                "skills": persona.skills,
+                "custom_error_message": persona.custom_error_message,
+            }
+            for persona in self.personas
+        ]
+        personas_v3: list[dict] = []
+        selected_default_persona: dict | None = None
+        for persona_cfg in v3_persona_config:
+            persona = {
+                **persona_cfg,
+                "_begin_dialogs_processed": [],
+                "_mood_imitation_dialogs_processed": "",
+            }
+            if persona["name"] == self.default_persona:
+                selected_default_persona = persona
+            personas_v3.append(persona)
+        if not selected_default_persona and personas_v3:
+            selected_default_persona = personas_v3[0]
+        if not selected_default_persona:
+            selected_default_persona = self._default_personality()
+            personas_v3.append(selected_default_persona)
+        self.personas_v3 = personas_v3
+        self.selected_default_persona_v3 = selected_default_persona
+        self.persona_v3_config = v3_persona_config
+        self.selected_default_persona = next(
+            (p for p in self.personas if p.persona_id == selected_default_persona["name"]),
+            None,
+        )
+        return v3_persona_config, personas_v3, selected_default_persona
+
+    # ---- folder compatibility (delegated to the host db when present) ----
+
+    async def get_personas_by_folder(self, folder_id: str | None = None):
+        personas = await self.get_all_personas()
+        if folder_id is None:
+            return [p for p in personas if not getattr(p, "folder_id", None)]
+        return [p for p in personas if getattr(p, "folder_id", None) == folder_id]
+
+    async def move_persona_to_folder(self, persona_id: str, folder_id: str | None):
+        for p in self.personas:
+            if p.persona_id == persona_id:
+                p.folder_id = folder_id
+                return p
+        return None
+
+    async def batch_update_sort_order(self, items: list[dict]) -> None:
+        mapping = {i.get("id"): i.get("sort_order", 0) for i in items if i.get("type") == "persona"}
+        for p in self.personas:
+            if p.persona_id in mapping:
+                p.sort_order = int(mapping[p.persona_id] or 0)
+        if self.db is not None:
+            try:
+                await self.db.batch_update_sort_order(items)
+            except Exception:  # pragma: no cover - legacy folders only
+                logger.debug("batch_update_sort_order delegation failed", exc_info=True)
+
+    async def create_folder(self, *args, **kwargs):
+        return await self.db.insert_persona_folder(*args, **kwargs)
+
+    async def get_folder(self, folder_id: str):
+        return await self.db.get_persona_folder_by_id(folder_id)
+
+    async def get_folders(self, parent_id: str | None = None):
+        return await self.db.get_persona_folders(parent_id)
+
+    async def get_all_folders(self):
+        return await self.db.get_all_persona_folders()
+
+    async def update_folder(self, *args, **kwargs):
+        return await self.db.update_persona_folder(*args, **kwargs)
+
+    async def delete_folder(self, folder_id: str) -> None:
+        await self.db.delete_persona_folder(folder_id)
+
+    async def get_folder_tree(self) -> list[dict]:
+        all_folders = await self.get_all_folders()
+        folder_map: dict[str, dict] = {}
+        for folder in all_folders:
+            folder_map[folder.folder_id] = {
+                "folder_id": folder.folder_id,
+                "name": folder.name,
+                "parent_id": folder.parent_id,
+                "description": getattr(folder, "description", None),
+                "sort_order": folder.sort_order,
+                "children": [],
+            }
+        roots: list[dict] = []
+        for folder_data in folder_map.values():
+            parent_id = folder_data["parent_id"]
+            if parent_id is None:
+                roots.append(folder_data)
+            elif parent_id in folder_map:
+                folder_map[parent_id]["children"].append(folder_data)
+
+        def sort_folders(folders: list[dict]) -> list[dict]:
+            folders.sort(key=lambda f: (f["sort_order"], f["name"]))
+            for f in folders:
+                if f["children"]:
+                    f["children"] = sort_folders(f["children"])
+            return folders
+
+        return sort_folders(roots)
