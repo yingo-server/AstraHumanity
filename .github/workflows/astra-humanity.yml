@@ -8,6 +8,16 @@ on:
       - "astrbot/core/persona_mgr.py"
       - "NEWHUMAN.md"
       - "tests/newhuman/**"
+      - "brand/**"
+      - "dashboard/index.html"
+      - "dashboard/package.json"
+      - "dashboard/public/**"
+      - "dashboard/src/**"
+      - "README.md"
+      - "README_zh.md"
+      - "pyproject.toml"
+      - "NOTICE*"
+      - "LICENSE*"
       - ".github/workflows/astra-humanity.yml"
   pull_request:
     paths:
@@ -15,6 +25,16 @@ on:
       - "astrbot/core/persona_mgr.py"
       - "NEWHUMAN.md"
       - "tests/newhuman/**"
+      - "brand/**"
+      - "dashboard/index.html"
+      - "dashboard/package.json"
+      - "dashboard/public/**"
+      - "dashboard/src/**"
+      - "README.md"
+      - "README_zh.md"
+      - "pyproject.toml"
+      - "NOTICE*"
+      - "LICENSE*"
       - ".github/workflows/astra-humanity.yml"
 
 jobs:

@@ -16,6 +16,14 @@ Public API
 
 from __future__ import annotations
 
+from . import brand
+from .brand import (
+    NAME as BRAND_NAME,
+    REPO_URL as BRAND_REPO_URL,
+    TAGLINE as BRAND_TAGLINE,
+    LICENSE as BRAND_LICENSE,
+    dashboard_title,
+)
 from .models import (
     ROLE_ASSISTANT,
     ROLE_USER,
@@ -73,4 +81,10 @@ __all__ = [
     "render_postprocess_system_prompt",
     "render_postprocess_user_prompt",
     "resolve_prompt",
+    "BRAND_LICENSE",
+    "BRAND_NAME",
+    "BRAND_REPO_URL",
+    "BRAND_TAGLINE",
+    "brand",
+    "dashboard_title",
 ]
