@@ -192,6 +192,21 @@ class NewPersonaManager:
     async def get_persona_context(self, persona_id: str) -> PersonaContext | None:
         return await self.service.get_persona(persona_id)
 
+    async def append_requirement_with_llm(
+        self,
+        persona_id: str,
+        requirement_text: str,
+        llm_call,
+    ):
+        """One persona-creation round driven by a model call (reply + note O)."""
+        from .conversation import append_requirement_round
+
+        persona, objective = await append_requirement_round(
+            self.service, persona_id, requirement_text, llm_call
+        )
+        await self.reload()
+        return persona, objective
+
     async def append_requirement(
         self,
         persona_id: str,
