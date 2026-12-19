@@ -1,5 +1,5 @@
-NewHuman — Persona Governance Runtime (v2 reference implementation)
-Copyright (C) 2026 NewHuman contributors
+AstraHumanity — dynamic persona layer for instant-messaging agents (fork of AstrBot)
+Copyright (C) 2026 AstraHumanity contributors
 
 This project is licensed under the GNU Affero General Public License, version 3
 or (at your option) any later version — SPDX-License-Identifier:

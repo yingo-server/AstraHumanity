@@ -1,3 +1,12 @@
+<img src="../brand/banner.svg" alt="AstraHumanity" width="640">
+
+# AstraHumanity
+
+**人格，由对话而生 · Personas that grow through dialogue**
+
+> AstraHumanity is a fork of [AstrBot](https://github.com/AstrBotDevs/AstrBot) (AGPL-3.0-or-later). It replaces AstrBot's static persona layer with a dynamic persona layer — see [NEWHUMAN.md](../NEWHUMAN.md) and [brand/BRAND.md](../brand/BRAND.md). The AstrBot documentation below is kept as upstream reference (upstream docs: https://docs.astrbot.app/).
+
+---
 
 # AstrBot
 _✨ 易上手的多平台 LLM 聊天机器人及开发框架（的官方文档） ✨_

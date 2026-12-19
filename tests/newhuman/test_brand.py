@@ -90,3 +90,22 @@ def test_cli_and_help_use_brand():
         encoding="utf-8"
     )
     assert "_brand.NAME" in help_py
+
+def test_notice_and_license_carry_brand():
+    root = _repo_root()
+    notice = (root / "NOTICE-NewHuman.md").read_text(encoding="utf-8")
+    assert brand.NAME in notice
+    assert brand.UPSTREAM_NAME in notice and brand.UPSTREAM_URL in notice
+    assert brand.REPO_URL in notice
+    assert "AGPL-3.0-or-later" in notice
+    lic = (root / "LICENSE-NewHuman.md").read_text(encoding="utf-8")
+    assert brand.NAME in lic
+    assert "AGPL-3.0-or-later" in lic
+
+def test_docs_and_newhuman_carry_brand():
+    root = _repo_root()
+    docs = (root / "docs/README.md").read_text(encoding="utf-8")
+    assert brand.NAME in docs
+    assert 'brand/banner.svg' in docs
+    nh = (root / "NEWHUMAN.md").read_text(encoding="utf-8")
+    assert brand.NAME in nh and "## Brand" in nh and brand.REPO_URL in nh

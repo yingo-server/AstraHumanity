@@ -61,3 +61,9 @@ module; `core_lifecycle` now constructs `NewPersonaManager`.
 
 Run the layer's tests: `python -m pytest tests/newhuman -q` (CI:
 `.github/workflows/astra-humanity.yml`).
+
+## Brand
+
+Name: **AstraHumanity** · licence: AGPL-3.0-or-later · repo: https://github.com/yingo-server/AstraHumanity
+
+Assets and usage rules live in `brand/` (`logo.svg`, `wordmark.svg`, `favicon.svg`, `banner.svg`, `BRAND.md`); tokens (name, tagline, palette, locale titles) live in `astrbot/core/newhuman/brand.py`. See `NOTICE-NewHuman.md` for upstream attribution.

@@ -1,17 +1,35 @@
-# NewHuman fork notice
+# AstraHumanity — upstream attribution notice
 
-This project is a derivative work of AstrBot (https://github.com/AstrBotDevs/AstrBot),
-commit 83886cf, licensed under GNU Affero General Public License v3.0 or later.
+AstraHumanity (https://github.com/yingo-server/AstraHumanity) is a derivative
+work based on AstrBot (https://github.com/AstrBotDevs/AstrBot), base commit
+`83886cf` (v4.30.5), licensed under the GNU Affero General Public License
+v3.0 **or later** (AGPL-3.0-or-later).
 
 AstrBot is copyright (c) Soulter and the AstrBot contributors. All original
 AstrBot code remains under AGPL-3.0-or-later and is redistributed here under
 the same licence. The complete upstream source is available at the URL above.
 
-NewHuman additions (persona governance plugin, conformance specs and docs)
-are copyright (c) 2026 NewHuman contributors and are licensed under the same
-AGPL-3.0-or-later. See v2/spec/ for the Persona Runtime Specification.
+AstraHumanity additions are copyright (c) 2026 AstraHumanity contributors and
+are licensed under the same AGPL-3.0-or-later. See `LICENSE-NewHuman.md` for
+the short form and `LICENSE` for the full licence text.
 
-Modifications relative to upstream:
-- Added data/plugins/newhuman_governance/ (persona ledger, gate signals and
-  LLM request/response hooks).
-- Added this notice and NewHuman v2 assessment/spec documents.
+## Modifications relative to upstream
+
+- New package `astrbot/core/newhuman/` — dynamic persona layer: persona
+  context A (`nh_persona_messages`), objective notes O (`nh_persona_objectives`),
+  three static prompt templates, post-processing decision parsing, SQLite store
+  (`nh_*` tables inside `data/data_v4.db`), `NewPersonaManager` adapter
+  (same `PersonaManager` method signatures), post-process hook on
+  `MainAgentHooks.on_llm_response`, requirement-round orchestration.
+- `astrbot/core/core_lifecycle.py` now builds `NewPersonaManager` instead of the
+  upstream `PersonaManager` (upstream `persona_mgr.py` kept as deprecated shim).
+- Brand: `brand/` assets (logo, wordmark, favicon, banner, `BRAND.md`),
+  `astrbot/core/newhuman/brand.py` tokens, dashboard titles / sidebar / auth
+  pages / locale `logoTitle`, dashboard favicon and `ChatUILogo`, README
+  headers, `pyproject.toml` metadata, CLI banner/help.
+- Docs: `NEWHUMAN.md` (persona model + replacement plan), this notice,
+  `LICENSE-NewHuman.md`.
+- CI: `.github/workflows/astra-humanity.yml` runs `tests/newhuman`.
+
+All other functionality (platform adapters, LLM providers, pipeline stages,
+plugin system, WebUI, cron, knowledge base) is AstrBot's, unchanged.
