@@ -19,6 +19,7 @@ from typing import Any
 from .models import PersonaContext, PersonaObjective
 from .prompts import DEFAULT_OBJECTIVE_SUMMARY_PROMPT
 from .render import render_objective_summary_user_prompt
+from .service import fallback_objective
 
 logger = logging.getLogger(__name__)
 
@@ -39,7 +40,7 @@ async def summarize_objective(
     except Exception:
         logger.warning("newhuman objective summary failed", exc_info=True)
         raw = ""
-    return (raw or "").strip() or requirement_text.strip()
+    return (raw or "").strip() or fallback_objective(requirement_text)
 
 
 async def generate_persona_reply(

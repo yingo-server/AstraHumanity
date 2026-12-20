@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import copy
 from typing import Protocol, runtime_checkable
 
 from .models import PersonaContext
@@ -29,19 +31,29 @@ class PersonaStore(Protocol):
 
 
 class InMemoryPersonaStore:
-    """In-memory store used by tests and as a wiring default."""
+    """In-memory store used by tests and as a wiring default.
+
+    Values are copied on the way in and out and guarded by a lock so callers
+    can never mutate stored state without calling :meth:`save`.
+    """
 
     def __init__(self) -> None:
         self._items: dict[str, PersonaContext] = {}
+        self._lock = asyncio.Lock()
 
     async def list(self) -> list[PersonaContext]:
-        return list(self._items.values())
+        async with self._lock:
+            return [copy.deepcopy(v) for v in self._items.values()]
 
     async def get(self, persona_id: str) -> PersonaContext | None:
-        return self._items.get(persona_id)
+        async with self._lock:
+            item = self._items.get(persona_id)
+            return copy.deepcopy(item) if item is not None else None
 
     async def save(self, persona: PersonaContext) -> None:
-        self._items[persona.persona_id] = persona
+        async with self._lock:
+            self._items[persona.persona_id] = copy.deepcopy(persona)
 
     async def delete(self, persona_id: str) -> None:
-        self._items.pop(persona_id, None)
+        async with self._lock:
+            self._items.pop(persona_id, None)

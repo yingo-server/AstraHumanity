@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import pytest
 
-from newhuman import PersonaContextService
-from newhuman.conversation import (
+from astrbot.core.newhuman import PersonaContextService
+from astrbot.core.newhuman.conversation import (
     append_requirement_round,
     generate_persona_reply,
     summarize_objective,
 )
-from newhuman.sqlite_store import SQLitePersonaStore
+from astrbot.core.newhuman.sqlite_store import SQLitePersonaStore
 
 pytestmark = pytest.mark.asyncio
 
@@ -61,7 +61,9 @@ async def test_objective_falls_back_to_requirement_on_error(tmp_path):
     persona, note = await append_requirement_round(
         service, "p1", "少说点废话", failing_llm
     )
-    assert note.text == "少说点废话"
+    # The fallback is explicitly marked as un-summarised (never raw-as-is).
+    assert note.text.startswith("（未生成摘要）")
+    assert "少说点废话" in note.text
     # persona reply failed -> only the requirement is appended
     assert [m.role for m in persona.messages] == ["user"]
 
@@ -99,11 +101,15 @@ async def test_generate_persona_reply_uses_chat_system_prompt(tmp_path):
     reply = await generate_persona_reply(service, persona, "你好呀", llm_call)
     assert reply == "你好"
     assert seen["prompt"] == "你好呀"
-    assert seen["system"] == service.chat_system_prompt(persona)
+    import re
+
+    normalise = lambda text: re.sub(r"<<<[^>]*:[0-9a-f]{16}:[^>]*>>>", "FENCE", text)
+    assert normalise(seen["system"]) == normalise(service.chat_system_prompt(persona))
 
 
 async def test_summarize_objective_empty_answer_falls_back(tmp_path):
     async def blank(system: str, prompt: str) -> str:
         return "   "
 
-    assert await summarize_objective("要有礼貌", blank) == "要有礼貌"
+    note = await summarize_objective("要有礼貌", blank)
+    assert note.startswith("（未生成摘要）") and "要有礼貌" in note

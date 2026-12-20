@@ -16,9 +16,12 @@ plugins) keeps working unchanged:
 * ``get_persona_v3_by_id`` / ``get_default_persona_v3`` /
   ``resolve_selected_persona``
 
-A "system_prompt" handed in by the legacy API (WebUI / plugin) is stored as
-the persona's ``base_prompt`` override of static prompt (1) — the role-play
-context (A) itself is managed through the persona conversation APIs.
+``PersonaRecord.system_prompt`` is the **editable base prompt** (static prompt
+①), so the WebUI round-trips it without duplicating the rendered chat prompt;
+the rendered role-play prompt (①+②+A) is exposed as ``rendered_prompt`` and
+as ``prompt`` in the v3 views.  Legacy attributes the dynamic layer does not
+model itself (``begin_dialogs``, ``tools``, ``skills``, ``custom_error_message``,
+``folder_id``, ``sort_order``) are persisted in ``PersonaContext.extra``.
 """
 
 from __future__ import annotations
@@ -39,6 +42,16 @@ SYSTEM_DEFAULT_PERSONA_ID = DEFAULT_PERSONA_ID
 DEFAULT_SYSTEM_PROMPT = "You are a helpful and friendly assistant."
 
 NOT_GIVEN: Any = object()
+
+#: Legacy attributes kept inside ``PersonaContext.extra``.
+LEGACY_FIELDS = (
+    "begin_dialogs",
+    "tools",
+    "skills",
+    "custom_error_message",
+    "folder_id",
+    "sort_order",
+)
 
 
 def _parse_dt(value: str | None) -> datetime | None:
@@ -70,6 +83,8 @@ class PersonaRecord:
     created_at: datetime | None = None
     updated_at: datetime | None = None
     extra: dict = field(default_factory=dict)
+    #: Role-play prompt rendered from base + chat prefix + context A (read-only).
+    rendered_prompt: str = ""
 
 
 class NewPersonaManager:
@@ -110,17 +125,25 @@ class NewPersonaManager:
     # ---- mapping to legacy record ---------------------------------------
 
     def _to_record(self, persona: PersonaContext) -> PersonaRecord:
+        extra = dict(persona.extra or {})
+        base = (
+            persona.base_prompt
+            if persona.base_prompt is not None
+            else self.service.templates.base
+        )
         return PersonaRecord(
             persona_id=persona.persona_id,
-            system_prompt=self.service.chat_system_prompt(persona),
-            begin_dialogs=None,
-            tools=None,
-            skills=None,
-            custom_error_message=None,
-            folder_id=None,
-            sort_order=0,
+            system_prompt=base,
+            rendered_prompt=self.service.chat_system_prompt(persona),
+            begin_dialogs=extra.get("begin_dialogs"),
+            tools=extra.get("tools"),
+            skills=extra.get("skills"),
+            custom_error_message=extra.get("custom_error_message"),
+            folder_id=extra.get("folder_id"),
+            sort_order=int(extra.get("sort_order") or 0),
             created_at=_parse_dt(persona.created_at),
             updated_at=_parse_dt(persona.updated_at),
+            extra={k: v for k, v in extra.items() if k not in LEGACY_FIELDS},
         )
 
     # ---- CRUD -------------------------------------------------------------
@@ -151,8 +174,16 @@ class NewPersonaManager:
             raise ValueError(
                 "Persona ID 'default' is reserved for the system default persona."
             )
+        extra = {
+            "begin_dialogs": begin_dialogs,
+            "tools": tools,
+            "skills": skills,
+            "custom_error_message": custom_error_message,
+            "folder_id": folder_id,
+            "sort_order": int(sort_order or 0),
+        }
         try:
-            ctx = await self.service.create_persona(persona_id)
+            await self.service.create_persona(persona_id, extra=extra)
         except ValueError as exc:
             raise ValueError(f"Persona with ID {persona_id} already exists.") from exc
         if system_prompt:
@@ -172,9 +203,20 @@ class NewPersonaManager:
     ) -> PersonaRecord:
         if await self.service.get_persona(persona_id) is None:
             raise ValueError(f"Persona with ID {persona_id} does not exist.")
-        if system_prompt is not None:
-            await self.service.update_persona(persona_id, base_prompt=system_prompt)
-        ctx = await self.service.require_persona(persona_id)
+        extra: dict[str, Any] = {}
+        if begin_dialogs is not None:
+            extra["begin_dialogs"] = begin_dialogs
+        if tools is not NOT_GIVEN:
+            extra["tools"] = tools
+        if skills is not NOT_GIVEN:
+            extra["skills"] = skills
+        if custom_error_message is not NOT_GIVEN:
+            extra["custom_error_message"] = custom_error_message
+        ctx = await self.service.update_persona(
+            persona_id,
+            base_prompt=system_prompt if system_prompt is not None else None,
+            extra=extra or None,
+        )
         await self.reload()
         return self._to_record(ctx)
 
@@ -271,13 +313,47 @@ class NewPersonaManager:
         umo: Any,
         platform_name: str,
     ) -> tuple[str | None, dict | None, bool]:
-        overrides: set[str] = set()
+        overrides: set[str]
+        scope = None
         try:
-            from astrbot.core.session_overrides import get_overrides
+            from astrbot.core.config.runtime import current_message_config
 
-            overrides = await get_overrides(str(umo))
+            scope = current_message_config.get()
         except Exception:  # pragma: no cover - optional in standalone use
-            overrides = set()
+            scope = None
+        if scope is not None and getattr(scope, "active", False) and str(
+            getattr(scope, "umo", "") or ""
+        ) == str(umo) and (
+            self.acm is None
+            or getattr(
+                getattr(
+                    getattr(scope, "context", None), "plugin_manager", None
+                ),
+                "context",
+                None,
+            )
+            is None
+            or getattr(
+                getattr(
+                    getattr(scope, "context", None), "plugin_manager", None
+                ).context,
+                "astrbot_config_mgr",
+                None,
+            )
+            is self.acm
+        ):
+            overrides = set(getattr(scope, "override_paths", set()) or set())
+        else:
+            try:
+                from astrbot.core.session_overrides import get_overrides
+
+                overrides = set(await get_overrides(str(umo)))
+            except Exception:  # pragma: no cover - optional in standalone use
+                logger.warning(
+                    "newhuman: could not read session overrides for %s", umo,
+                    exc_info=True,
+                )
+                overrides = set()
 
         cfg = self.acm.get_conf(umo) if self.acm is not None else {}
         agent_runner = (cfg or {}).get("agent", {})
@@ -309,7 +385,7 @@ class NewPersonaManager:
     def get_v3_persona_data(self):
         v3_persona_config = [
             {
-                "prompt": persona.system_prompt,
+                "prompt": persona.rendered_prompt,
                 "name": persona.persona_id,
                 "begin_dialogs": persona.begin_dialogs or [],
                 "mood_imitation_dialogs": [],
@@ -344,31 +420,41 @@ class NewPersonaManager:
         )
         return v3_persona_config, personas_v3, selected_default_persona
 
-    # ---- folder compatibility (delegated to the host db when present) ----
+    # ---- folder compatibility (legacy attributes live in extra) ----------
 
     async def get_personas_by_folder(self, folder_id: str | None = None):
         personas = await self.get_all_personas()
         if folder_id is None:
-            return [p for p in personas if not getattr(p, "folder_id", None)]
-        return [p for p in personas if getattr(p, "folder_id", None) == folder_id]
+            return [p for p in personas if p.folder_id is None]
+        return [p for p in personas if p.folder_id == folder_id]
 
     async def move_persona_to_folder(self, persona_id: str, folder_id: str | None):
-        for p in self.personas:
-            if p.persona_id == persona_id:
-                p.folder_id = folder_id
-                return p
-        return None
+        try:
+            ctx = await self.service.update_persona(
+                persona_id, extra={"folder_id": folder_id}
+            )
+        except PersonaNotFoundError:
+            return None
+        await self.reload()
+        return self._to_record(ctx)
 
     async def batch_update_sort_order(self, items: list[dict]) -> None:
-        mapping = {i.get("id"): i.get("sort_order", 0) for i in items if i.get("type") == "persona"}
-        for p in self.personas:
-            if p.persona_id in mapping:
-                p.sort_order = int(mapping[p.persona_id] or 0)
-        if self.db is not None:
+        persona_items = {
+            i.get("id"): int(i.get("sort_order") or 0)
+            for i in items
+            if i.get("type") == "persona"
+        }
+        for persona_id, sort_order in persona_items.items():
             try:
-                await self.db.batch_update_sort_order(items)
-            except Exception:  # pragma: no cover - legacy folders only
-                logger.debug("batch_update_sort_order delegation failed", exc_info=True)
+                await self.service.update_persona(
+                    persona_id, extra={"sort_order": sort_order}
+                )
+            except PersonaNotFoundError:
+                continue
+        if persona_items:
+            await self.reload()
+        if self.db is not None:
+            await self.db.batch_update_sort_order(items)
 
     async def create_folder(self, *args, **kwargs):
         return await self.db.insert_persona_folder(*args, **kwargs)

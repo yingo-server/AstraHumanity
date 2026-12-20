@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import pytest
 
-from newhuman.manager import (
+from astrbot.core.newhuman.manager import (
     NewPersonaManager,
     PersonaRecord,
     SYSTEM_DEFAULT_PERSONA_ID,
 )
-from newhuman.sqlite_store import SQLitePersonaStore
+from astrbot.core.newhuman.sqlite_store import SQLitePersonaStore
 
 pytestmark = pytest.mark.asyncio
 
@@ -120,9 +120,15 @@ async def test_dynamic_requirement_round_flows_into_chat_prompt(tmp_path):
     assert note.text == "用户要求说话简短且不使用感叹号。"
 
     rec = await mgr.get_persona("p1")
-    assert "说话要短，不要用感叹号" in rec.system_prompt
+    # system_prompt is the editable base prompt; A is in the rendered prompt.
+    assert rec.rendered_prompt.count("说话要短，不要用感叹号") == 1
+    assert "说话要短，不要用感叹号" not in rec.system_prompt
     # Objective notes (O) are for the post-processor and never enter prompt (A).
+    assert "用户要求说话简短" not in rec.rendered_prompt
     assert "用户要求说话简短" not in rec.system_prompt
+    # Saving the editable system_prompt back must not duplicate the context.
+    same = await mgr.update_persona("p1", system_prompt=rec.system_prompt)
+    assert same.rendered_prompt.count("说话要短，不要用感叹号") == 1
 
     v3 = mgr.get_persona_v3_by_id("p1")
     assert v3 is not None and "说话要短" in v3["prompt"]

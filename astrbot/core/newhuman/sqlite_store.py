@@ -4,9 +4,10 @@ The persona layer lives in the same SQLite database as AstrBot
 (``data_v4.db``) but in its own ``nh_*`` tables, so the old ``personas``
 table can be dropped later without touching these rows.
 
-Tables (all created with ``CREATE TABLE IF NOT EXISTS`` on first use):
+Tables (created on first use, schema version tracked in ``PRAGMA user_version``):
 
-* ``nh_personas``           — one row per persona: name + prompt overrides
+* ``nh_personas``           — one row per persona: name, prompt overrides,
+  legacy attributes (JSON) and timestamps
 * ``nh_persona_messages``   — context A: the persona conversation messages
 * ``nh_persona_objectives`` — notes O: one objective statement per requirement round
 
@@ -17,12 +18,19 @@ store usable from tests and lightweight tooling as well.
 from __future__ import annotations
 
 import asyncio
+import json
+import logging
 import os
+import time
 from contextlib import asynccontextmanager
 
 import aiosqlite
 
 from .models import PersonaContext, PersonaMessage, PersonaObjective
+
+logger = logging.getLogger(__name__)
+
+_SCHEMA_VERSION = 1
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS nh_personas (
@@ -32,7 +40,8 @@ CREATE TABLE IF NOT EXISTS nh_personas (
     chat_prefix_prompt TEXT,
     postprocess_prompt TEXT,
     created_at TEXT NOT NULL DEFAULT '',
-    updated_at TEXT NOT NULL DEFAULT ''
+    updated_at TEXT NOT NULL DEFAULT '',
+    extra_json TEXT NOT NULL DEFAULT '{}'
 );
 
 CREATE TABLE IF NOT EXISTS nh_persona_messages (
@@ -60,6 +69,44 @@ CREATE INDEX IF NOT EXISTS ix_nh_persona_messages_persona
 CREATE INDEX IF NOT EXISTS ix_nh_persona_objectives_persona
     ON nh_persona_objectives (persona_id, seq);
 """
+
+
+def _normalise_seqs(items: list) -> list[int]:
+    """Keep provided positive unique seqs; otherwise number 1..n."""
+    seqs = [getattr(item, "seq", 0) for item in items]
+    if all(isinstance(seq, int) and seq > 0 for seq in seqs) and len(
+        set(seqs)
+    ) == len(seqs):
+        return seqs
+    return list(range(1, len(items) + 1))
+
+
+def _stamp() -> str:
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
+async def _quiet_rollback(db: aiosqlite.Connection) -> None:
+    try:
+        await db.execute("ROLLBACK")
+    except Exception:  # pragma: no cover - rollback failure must not mask cause
+        logger.debug("newhuman store rollback failed", exc_info=True)
+
+
+def _columns(row: aiosqlite.Row) -> set[str]:
+    keys = getattr(row, "keys", None)
+    return set(keys()) if callable(keys) else set()
+
+
+def _load_extra(row: aiosqlite.Row) -> dict:
+    if "extra_json" not in _columns(row):
+        return {}
+    raw = row["extra_json"] or "{}"
+    try:
+        data = json.loads(raw)
+    except (ValueError, TypeError):
+        logger.warning("newhuman store: ignored corrupt extra_json for %s", row["persona_id"])
+        return {}
+    return data if isinstance(data, dict) else {}
 
 
 def _row_to_message(row: aiosqlite.Row) -> PersonaMessage:
@@ -95,6 +142,7 @@ def _row_to_persona(
         postprocess_prompt=row["postprocess_prompt"],
         created_at=row["created_at"] or "",
         updated_at=row["updated_at"] or "",
+        extra=_load_extra(row),
     )
 
 
@@ -108,6 +156,9 @@ class SQLitePersonaStore:
 
     @asynccontextmanager
     async def _connect(self):
+        parent = os.path.dirname(os.path.abspath(self.db_path))
+        if parent:
+            os.makedirs(parent, exist_ok=True)
         db = await aiosqlite.connect(self.db_path, isolation_level=None)
         try:
             # Explicit transaction control: BEGIN IMMEDIATE / COMMIT / ROLLBACK.
@@ -116,8 +167,22 @@ class SQLitePersonaStore:
         finally:
             await db.close()
 
+    async def _migrate(self, db: aiosqlite.Connection) -> None:
+        """Bring an existing database to the current ``nh_*`` schema version."""
+        version = int((await (await db.execute("PRAGMA user_version")).fetchone())[0])
+        if version < 1:
+            info = await (await db.execute("PRAGMA table_info(nh_personas)")).fetchall()
+            columns = {row[1] for row in info}
+            if columns and "extra_json" not in columns:
+                await db.execute(
+                    "ALTER TABLE nh_personas "
+                    "ADD COLUMN extra_json TEXT NOT NULL DEFAULT '{}'"
+                )
+        if version != _SCHEMA_VERSION:
+            await db.execute(f"PRAGMA user_version = {int(_SCHEMA_VERSION)}")
+
     async def initialize(self) -> None:
-        """Create the ``nh_*`` tables if they do not exist yet."""
+        """Create / migrate the ``nh_*`` tables if needed."""
         if self._initialized:
             return
         async with self._init_lock:
@@ -126,37 +191,45 @@ class SQLitePersonaStore:
             async with self._connect() as db:
                 await db.execute("PRAGMA journal_mode=WAL")
                 await db.executescript(_SCHEMA)
+                await self._migrate(db)
             self._initialized = True
 
     async def list(self) -> list[PersonaContext]:
         await self.initialize()
         async with self._connect() as db:
             db.row_factory = aiosqlite.Row
-            rows = await (
-                await db.execute(
-                    "SELECT * FROM nh_personas ORDER BY created_at, persona_id"
-                )
-            ).fetchall()
-            if not rows:
-                return []
-            messages: dict[str, list[PersonaMessage]] = {}
-            for msg in await (
-                await db.execute(
-                    "SELECT * FROM nh_persona_messages ORDER BY persona_id, seq"
-                )
-            ).fetchall():
-                messages.setdefault(msg["persona_id"], []).append(
-                    _row_to_message(msg)
-                )
-            objectives: dict[str, list[PersonaObjective]] = {}
-            for obj in await (
-                await db.execute(
-                    "SELECT * FROM nh_persona_objectives ORDER BY persona_id, seq"
-                )
-            ).fetchall():
-                objectives.setdefault(obj["persona_id"], []).append(
-                    _row_to_objective(obj)
-                )
+            await db.execute("BEGIN")
+            try:
+                rows = await (
+                    await db.execute(
+                        "SELECT * FROM nh_personas ORDER BY created_at, rowid"
+                    )
+                ).fetchall()
+                if not rows:
+                    await db.execute("COMMIT")
+                    return []
+                messages: dict[str, list[PersonaMessage]] = {}
+                for msg in await (
+                    await db.execute(
+                        "SELECT * FROM nh_persona_messages ORDER BY persona_id, seq"
+                    )
+                ).fetchall():
+                    messages.setdefault(msg["persona_id"], []).append(
+                        _row_to_message(msg)
+                    )
+                objectives: dict[str, list[PersonaObjective]] = {}
+                for obj in await (
+                    await db.execute(
+                        "SELECT * FROM nh_persona_objectives ORDER BY persona_id, seq"
+                    )
+                ).fetchall():
+                    objectives.setdefault(obj["persona_id"], []).append(
+                        _row_to_objective(obj)
+                    )
+                await db.execute("COMMIT")
+            except BaseException:
+                await _quiet_rollback(db)
+                raise
         return [
             _row_to_persona(
                 row,
@@ -170,59 +243,74 @@ class SQLitePersonaStore:
         await self.initialize()
         async with self._connect() as db:
             db.row_factory = aiosqlite.Row
-            row = await (
-                await db.execute(
-                    "SELECT * FROM nh_personas WHERE persona_id = ?", (persona_id,)
-                )
-            ).fetchone()
-            if row is None:
-                return None
-            messages = [
-                _row_to_message(m)
-                for m in await (
+            await db.execute("BEGIN")
+            try:
+                row = await (
                     await db.execute(
-                        "SELECT * FROM nh_persona_messages WHERE persona_id = ? "
-                        "ORDER BY seq",
-                        (persona_id,),
+                        "SELECT * FROM nh_personas WHERE persona_id = ?", (persona_id,)
                     )
-                ).fetchall()
-            ]
-            objectives = [
-                _row_to_objective(o)
-                for o in await (
-                    await db.execute(
-                        "SELECT * FROM nh_persona_objectives WHERE persona_id = ? "
-                        "ORDER BY seq",
-                        (persona_id,),
-                    )
-                ).fetchall()
-            ]
+                ).fetchone()
+                if row is None:
+                    await db.execute("COMMIT")
+                    return None
+                messages = [
+                    _row_to_message(m)
+                    for m in await (
+                        await db.execute(
+                            "SELECT * FROM nh_persona_messages WHERE persona_id = ? "
+                            "ORDER BY seq",
+                            (persona_id,),
+                        )
+                    ).fetchall()
+                ]
+                objectives = [
+                    _row_to_objective(o)
+                    for o in await (
+                        await db.execute(
+                            "SELECT * FROM nh_persona_objectives WHERE persona_id = ? "
+                            "ORDER BY seq",
+                            (persona_id,),
+                        )
+                    ).fetchall()
+                ]
+                await db.execute("COMMIT")
+            except BaseException:
+                await _quiet_rollback(db)
+                raise
         return _row_to_persona(row, messages, objectives)
 
     async def save(self, persona: PersonaContext) -> None:
         """Insert or replace one persona (messages/objectives replaced as a set)."""
         await self.initialize()
+        created = persona.created_at or _stamp()
+        updated = persona.updated_at or created
+        try:
+            extra_json = json.dumps(persona.extra or {}, ensure_ascii=False, default=str)
+        except (TypeError, ValueError):
+            logger.warning("newhuman store: unserialisable extra for %s", persona.persona_id)
+            extra_json = "{}"
         async with self._connect() as db:
             await db.execute("BEGIN IMMEDIATE")
             try:
                 await db.execute(
                     "INSERT INTO nh_personas (persona_id, name, base_prompt, "
-                    "chat_prefix_prompt, postprocess_prompt, created_at, updated_at) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?) "
+                    "chat_prefix_prompt, postprocess_prompt, created_at, updated_at, "
+                    "extra_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?) "
                     "ON CONFLICT(persona_id) DO UPDATE SET "
                     "name = excluded.name, base_prompt = excluded.base_prompt, "
                     "chat_prefix_prompt = excluded.chat_prefix_prompt, "
                     "postprocess_prompt = excluded.postprocess_prompt, "
-                    "created_at = excluded.created_at, "
-                    "updated_at = excluded.updated_at",
+                    "updated_at = excluded.updated_at, "
+                    "extra_json = excluded.extra_json",
                     (
                         persona.persona_id,
                         persona.name,
                         persona.base_prompt,
                         persona.chat_prefix_prompt,
                         persona.postprocess_prompt,
-                        persona.created_at,
-                        persona.updated_at,
+                        created,
+                        updated,
+                        extra_json,
                     ),
                 )
                 await db.execute(
@@ -237,12 +325,16 @@ class SQLitePersonaStore:
                         [
                             (
                                 persona.persona_id,
-                                m.seq,
-                                m.role,
-                                m.content,
-                                m.created_at,
+                                seq,
+                                message.role,
+                                message.content,
+                                message.created_at,
                             )
-                            for m in persona.messages
+                            for seq, message in zip(
+                                _normalise_seqs(persona.messages),
+                                persona.messages,
+                                strict=True,
+                            )
                         ],
                     )
                 await db.execute(
@@ -257,17 +349,21 @@ class SQLitePersonaStore:
                         [
                             (
                                 persona.persona_id,
-                                o.seq,
-                                o.round_index,
-                                o.text,
-                                o.created_at,
+                                seq,
+                                objective.round_index,
+                                objective.text,
+                                objective.created_at,
                             )
-                            for o in persona.objectives
+                            for seq, objective in zip(
+                                _normalise_seqs(persona.objectives),
+                                persona.objectives,
+                                strict=True,
+                            )
                         ],
                     )
                 await db.execute("COMMIT")
             except BaseException:
-                await db.execute("ROLLBACK")
+                await _quiet_rollback(db)
                 raise
 
     async def delete(self, persona_id: str) -> None:
@@ -285,12 +381,13 @@ class SQLitePersonaStore:
                     )
                 await db.execute("COMMIT")
             except BaseException:
-                await db.execute("ROLLBACK")
+                await _quiet_rollback(db)
                 raise
 
 
 def default_data_v4_path() -> str:
     from astrbot.core.utils.astrbot_path import get_astrbot_data_path
+
     return os.path.join(get_astrbot_data_path(), "data_v4.db")
 
 

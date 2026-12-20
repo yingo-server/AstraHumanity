@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 
-from newhuman import brand
+from astrbot.core.newhuman import brand
 
 
 def test_name_and_links():
@@ -37,7 +37,7 @@ def test_dashboard_title_fallback():
 
 
 def test_package_exports_brand():
-    import newhuman
+    import astrbot.core.newhuman as newhuman
 
     assert newhuman.BRAND_NAME == brand.NAME
     assert newhuman.BRAND_LICENSE == brand.LICENSE

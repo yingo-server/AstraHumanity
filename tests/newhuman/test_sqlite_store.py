@@ -6,14 +6,14 @@ import sqlite3
 
 import pytest
 
-from newhuman import (
+from astrbot.core.newhuman import (
     PersonaContext,
     PersonaContextService,
     PersonaMessage,
     PersonaObjective,
 )
-from newhuman.service import DEFAULT_PERSONA_ID
-from newhuman.sqlite_store import SQLitePersonaStore
+from astrbot.core.newhuman.service import DEFAULT_PERSONA_ID
+from astrbot.core.newhuman.sqlite_store import SQLitePersonaStore
 
 pytestmark = pytest.mark.asyncio
 

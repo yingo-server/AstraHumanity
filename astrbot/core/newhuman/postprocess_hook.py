@@ -52,7 +52,10 @@ async def run_postprocess(
         raw = await llm_call(system, prompt)
     except Exception:
         logger.warning("newhuman postprocess LLM call failed", exc_info=True)
-        return PostprocessResult(Decision.PASS, candidate, "postprocess error")
+        # Fail closed: an unavailable reviewer must not release unchecked text.
+        return PostprocessResult(
+            Decision.REFUSE, "", "postprocess error", parsed=False
+        )
 
     return parse_postprocess_result(raw or "", candidate)
 

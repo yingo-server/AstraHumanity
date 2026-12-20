@@ -7,12 +7,18 @@ The service owns the person-context rules:
   persona's reply) to A, then records one objective note for that round;
 * chat (role-play) only *reads* A to build the system prompt;
 * the post-processor reads O (never A) to judge and clean a candidate reply.
+
+All mutations are serialised with one service-level lock and computed before
+anything is written, so a failing summariser cannot leave A and O out of step.
 """
 
 from __future__ import annotations
 
+import asyncio
+import logging
 import time
 from collections.abc import Awaitable, Callable
+from typing import Any
 
 from .models import (
     ROLE_ASSISTANT,
@@ -30,6 +36,8 @@ from .render import (
 )
 from .store import PersonaStore
 
+logger = logging.getLogger(__name__)
+
 DEFAULT_PERSONA_ID = "default"
 """Reserved id of the built-in default persona (mirrors AstrBot's contract)."""
 
@@ -40,6 +48,18 @@ ObjectiveSummarizer = Callable[[PersonaContext, str], Awaitable[str]]
 def now_iso() -> str:
     """UTC timestamp in ISO-8601 format."""
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
+def fallback_objective(requirement_text: str, limit: int = 200) -> str:
+    """Explicitly-marked note used when no model summary is available.
+
+    Never copies the raw requirement silently: the text is collapsed,
+    truncated and prefixed so a reviewer can tell it was not summarised.
+    """
+    text = " ".join(str(requirement_text or "").split())
+    if len(text) > limit:
+        text = text[:limit].rstrip() + "…"
+    return f"（未生成摘要）{text}"
 
 
 class PersonaNotFoundError(LookupError):
@@ -58,6 +78,7 @@ class PersonaContextService:
         self.store = store
         self.templates = templates or PromptTemplates()
         self.summarizer = summarizer
+        self._lock = asyncio.Lock()
 
     # ---- queries ---------------------------------------------------------
 
@@ -75,14 +96,12 @@ class PersonaContextService:
 
     # ---- mutations -------------------------------------------------------
 
-    async def ensure_default(self) -> PersonaContext:
-        """Make sure the built-in default persona exists."""
-        persona = await self.store.get(DEFAULT_PERSONA_ID)
-        if persona is None:
-            persona = await self.create_persona(DEFAULT_PERSONA_ID, name=DEFAULT_PERSONA_ID)
-        return persona
-
-    async def create_persona(self, persona_id: str, name: str = "") -> PersonaContext:
+    async def _create_locked(
+        self,
+        persona_id: str,
+        name: str = "",
+        extra: dict[str, Any] | None = None,
+    ) -> PersonaContext:
         if await self.store.get(persona_id) is not None:
             raise ValueError(f"Persona {persona_id!r} already exists.")
         stamp = now_iso()
@@ -91,16 +110,42 @@ class PersonaContextService:
             name=name or persona_id,
             created_at=stamp,
             updated_at=stamp,
+            extra=dict(extra or {}),
         )
         await self.store.save(persona)
         return persona
 
+    async def ensure_default(self) -> PersonaContext:
+        """Make sure the built-in default persona exists (race-safe)."""
+        async with self._lock:
+            persona = await self.store.get(DEFAULT_PERSONA_ID)
+            if persona is None:
+                try:
+                    return await self._create_locked(
+                        DEFAULT_PERSONA_ID, name=DEFAULT_PERSONA_ID
+                    )
+                except ValueError:
+                    persona = await self.store.get(DEFAULT_PERSONA_ID)
+                    if persona is None:
+                        raise
+            return persona
+
+    async def create_persona(
+        self,
+        persona_id: str,
+        name: str = "",
+        extra: dict[str, Any] | None = None,
+    ) -> PersonaContext:
+        async with self._lock:
+            return await self._create_locked(persona_id, name=name, extra=extra)
+
     async def delete_persona(self, persona_id: str) -> None:
         if persona_id == DEFAULT_PERSONA_ID:
             raise ValueError("The default persona cannot be deleted.")
-        if await self.store.get(persona_id) is None:
-            raise PersonaNotFoundError(persona_id)
-        await self.store.delete(persona_id)
+        async with self._lock:
+            if await self.store.get(persona_id) is None:
+                raise PersonaNotFoundError(persona_id)
+            await self.store.delete(persona_id)
 
     async def update_persona(
         self,
@@ -110,20 +155,24 @@ class PersonaContextService:
         base_prompt: str | None = None,
         chat_prefix_prompt: str | None = None,
         postprocess_prompt: str | None = None,
+        extra: dict[str, Any] | None = None,
     ) -> PersonaContext:
-        """Update metadata / per-persona prompt overrides."""
-        persona = await self.require_persona(persona_id)
-        if name is not None:
-            persona.name = name
-        if base_prompt is not None:
-            persona.base_prompt = base_prompt or None
-        if chat_prefix_prompt is not None:
-            persona.chat_prefix_prompt = chat_prefix_prompt or None
-        if postprocess_prompt is not None:
-            persona.postprocess_prompt = postprocess_prompt or None
-        persona.updated_at = now_iso()
-        await self.store.save(persona)
-        return persona
+        """Update metadata / per-persona prompt overrides / legacy extra attrs."""
+        async with self._lock:
+            persona = await self.require_persona(persona_id)
+            if name is not None:
+                persona.name = name
+            if base_prompt is not None:
+                persona.base_prompt = base_prompt or None
+            if chat_prefix_prompt is not None:
+                persona.chat_prefix_prompt = chat_prefix_prompt or None
+            if postprocess_prompt is not None:
+                persona.postprocess_prompt = postprocess_prompt or None
+            if extra:
+                persona.extra.update(extra)
+            persona.updated_at = now_iso()
+            await self.store.save(persona)
+            return persona
 
     async def append_requirement(
         self,
@@ -135,47 +184,59 @@ class PersonaContextService:
     ) -> tuple[PersonaContext, PersonaObjective]:
         """Add one requirement round to the persona's main context (A).
 
-        The operator's requirement (and optionally the persona's reply) is
-        appended to A, then one objective note (O) is recorded for this round:
-        ``objective_text`` when given, otherwise produced by the configured
-        summarizer.  O is stored next to A but never enters A.
+        The requirement (and optionally the persona's reply) is appended to A,
+        and one objective note (O) is recorded for this round.  The note is
+        resolved (via ``objective_text`` or the summariser) **before** the
+        persona is modified, so a failing summariser never leaves a round
+        without its note; a missing summary degrades to an explicitly marked
+        truncated note instead of copying the raw requirement as O.
         """
-        persona = await self.require_persona(persona_id)
-        stamp = now_iso()
+        async with self._lock:
+            persona = await self.require_persona(persona_id)
 
-        persona.messages.append(
-            PersonaMessage(
-                role=ROLE_USER,
-                content=requirement_text,
-                seq=persona.next_message_seq(),
-                created_at=stamp,
-            )
-        )
-        if reply_text:
-            persona.messages.append(
+            resolved = objective_text
+            if resolved is None and self.summarizer is not None:
+                try:
+                    resolved = await self.summarizer(persona, requirement_text)
+                except Exception:
+                    logger.warning(
+                        "newhuman objective summariser failed", exc_info=True
+                    )
+                    resolved = None
+            resolved = (resolved or "").strip()
+            if not resolved:
+                resolved = fallback_objective(requirement_text)
+
+            stamp = now_iso()
+            new_messages: list[PersonaMessage] = [
                 PersonaMessage(
-                    role=ROLE_ASSISTANT,
-                    content=reply_text,
+                    role=ROLE_USER,
+                    content=requirement_text,
                     seq=persona.next_message_seq(),
                     created_at=stamp,
                 )
+            ]
+            if reply_text:
+                new_messages.append(
+                    PersonaMessage(
+                        role=ROLE_ASSISTANT,
+                        content=reply_text,
+                        seq=persona.next_message_seq() + 1,
+                        created_at=stamp,
+                    )
+                )
+            objective = PersonaObjective(
+                text=resolved,
+                round_index=len(persona.objectives) + 1,
+                seq=persona.next_objective_seq(),
+                created_at=stamp,
             )
 
-        if objective_text is None and self.summarizer is not None:
-            objective_text = await self.summarizer(persona, requirement_text)
-        if objective_text is None:
-            objective_text = requirement_text
-
-        objective = PersonaObjective(
-            text=objective_text,
-            round_index=len(persona.objectives) + 1,
-            seq=persona.next_objective_seq(),
-            created_at=stamp,
-        )
-        persona.objectives.append(objective)
-        persona.updated_at = stamp
-        await self.store.save(persona)
-        return persona, objective
+            persona.messages.extend(new_messages)
+            persona.objectives.append(objective)
+            persona.updated_at = stamp
+            await self.store.save(persona)
+            return persona, objective
 
     # ---- prompt rendering ------------------------------------------------
 

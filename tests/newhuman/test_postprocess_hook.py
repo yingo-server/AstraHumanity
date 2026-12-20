@@ -6,10 +6,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from newhuman import PersonaContextService
-from newhuman.postprocess import Decision
-from newhuman.postprocess_hook import postprocess_agent_response, run_postprocess
-from newhuman.sqlite_store import SQLitePersonaStore
+from astrbot.core.newhuman import PersonaContextService
+from astrbot.core.newhuman.postprocess import Decision
+from astrbot.core.newhuman.postprocess_hook import postprocess_agent_response, run_postprocess
+from astrbot.core.newhuman.sqlite_store import SQLitePersonaStore
 
 pytestmark = pytest.mark.asyncio
 
@@ -42,15 +42,36 @@ async def test_run_postprocess_rewrite(tmp_path):
     assert "好的，好的，我明白你的意思了。" in seen["prompt"]
 
 
-async def test_run_postprocess_llm_error_passes_through(tmp_path):
+async def test_run_postprocess_llm_error_refuses(tmp_path):
+    """Fail closed: an unavailable reviewer must not release unchecked text."""
     service = await _service_with_persona(tmp_path)
 
     async def boom(system: str, prompt: str) -> str:
         raise RuntimeError("down")
 
     result = await run_postprocess(service, "p1", "原文", boom)
-    assert result.decision is Decision.PASS
-    assert result.text == "原文"
+    assert result.decision is Decision.REFUSE
+    assert result.text == ""
+    assert result.parsed is False
+
+
+async def test_unparsable_output_refuses(tmp_path):
+    from astrbot.core.newhuman.postprocess import parse_postprocess_result
+
+    result = parse_postprocess_result("我觉得可以发，没有 JSON", "原文")
+    assert result.decision is Decision.REFUSE
+    assert result.text == ""
+    assert result.parsed is False
+
+    no_text = parse_postprocess_result('{"decision": "rewrite"}', "原文")
+    assert no_text.decision is Decision.REFUSE
+
+    # A usable decision fenced / surrounded by prose is still honoured.
+    ok = parse_postprocess_result('好的：\n```json\n{"decision": "rewrite", "text": "嗯"}\n```', "原文")
+    assert ok.decision is Decision.REWRITE and ok.text == "嗯"
+    # First object without a decision is skipped in favour of a later one.
+    mixed = parse_postprocess_result('{"x": 1} then {"decision": "pass"}', "原文")
+    assert mixed.decision is Decision.PASS and mixed.text == "原文"
 
 
 class _FakeProvider:

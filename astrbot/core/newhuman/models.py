@@ -17,6 +17,7 @@ stage and may be overridden per persona.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import Any
 
 ROLE_USER = "user"
 ROLE_ASSISTANT = "assistant"
@@ -56,6 +57,8 @@ class PersonaContext:
     postprocess_prompt: str | None = None
     created_at: str = ""
     updated_at: str = ""
+    # Legacy persona attributes kept for host compatibility (folder, tools, ...).
+    extra: dict[str, Any] = field(default_factory=dict)
 
     def next_message_seq(self) -> int:
         return max((m.seq for m in self.messages), default=0) + 1
