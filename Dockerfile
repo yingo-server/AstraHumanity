@@ -1,54 +1,77 @@
-FROM python:3.12-slim
+# syntax=docker/dockerfile:1.7
+
+# ---------- Stage 1: build the branded WebUI ----------
+FROM node:22-bookworm-slim AS dashboard-builder
+
+WORKDIR /src
+
+RUN corepack enable
+
+COPY dashboard/package.json dashboard/pnpm-lock.yaml dashboard/pnpm-workspace.yaml ./
+RUN pnpm install --frozen-lockfile
+
+COPY pyproject.toml /tmp/pyproject.toml
+COPY dashboard/ ./
+
+RUN pnpm run build \
+    && mkdir -p dist/assets \
+    && VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' /tmp/pyproject.toml | head -n 1)" \
+    && test -n "$VERSION" \
+    && printf '%s\n' "$VERSION" > dist/assets/version
+
+# ---------- Stage 2: build Python environment with all dependencies ----------
+FROM python:3.12-slim AS python-builder
+
+ENV PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_INDEX_URL=https://pypi.org/simple
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        gcc build-essential python3-dev libffi-dev libssl-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN python -m venv /opt/venv
+
+WORKDIR /src
+
+COPY . /src
+COPY --from=dashboard-builder /src/dashboard/dist /src/astrbot/dashboard/dist
+
+# Build and install the project (wheel includes astrbot/dashboard/dist),
+# plus the optional runtime helpers used by plugin/pip features.
+RUN /opt/venv/bin/pip install --upgrade pip \
+    && /opt/venv/bin/pip install . \
+    && /opt/venv/bin/pip install socksio uv pilk "certifi>=2026.10.19" \
+    && /opt/venv/bin/python -c "import astrbot, sqlalchemy, fastapi; print('python-deps-ok')" \
+    && test -f /opt/venv/lib/python3.12/site-packages/astrbot/dashboard/dist/index.html
+
+# ---------- Stage 3: slim runtime ----------
+FROM python:3.12-slim AS runtime
+
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    ASTRBOT_ROOT=/AstraHumanity \
+    DASHBOARD_PORT=6185 \
+    PATH="/opt/venv/bin:$PATH"
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        ca-certificates bash ffmpeg fonts-noto-cjk git ripgrep tini curl \
+    && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /AstraHumanity
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    gcc \
-    build-essential \
-    python3-dev \
-    libffi-dev \
-    libssl-dev \
-    ca-certificates \
-    bash \
-    ffmpeg \
-    libavcodec-extra \
-    fonts-noto-cjk \
-    curl \
-    gnupg \
-    git \
-    ripgrep \
-    tini \
-    && curl -fsSL https://deb.nodesource.com/setup_lts.x | bash - \
-    && apt-get install -y --no-install-recommends nodejs \
-    && apt-get clean \
-    && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
+COPY --from=python-builder /opt/venv /opt/venv
+COPY --from=python-builder /src /AstraHumanity
 
-COPY . /AstraHumanity/
-
-# Build the bundled AstraHumanity dashboard so the image never downloads
-# upstream AstrBot WebUI assets at runtime.
-RUN cd /AstraHumanity/dashboard \
-    && (npm ci || npm install) \
-    && npm run build \
-    && mkdir -p dist/assets \
-    && python -c "import tomllib;print(tomllib.load(open('/AstraHumanity/pyproject.toml','rb'))['project']['version'])" > dist/assets/version \
-    && rm -rf /AstraHumanity/astrbot/dashboard/dist \
-    && mkdir -p /AstraHumanity/astrbot/dashboard/dist \
-    && cp -r dist/. /AstraHumanity/astrbot/dashboard/dist/
-
-# Bootstrap pip from the hash-verified wheel before downloading other packages.
-RUN python -m pip install --no-cache-dir \
-    "pip @ https://files.pythonhosted.org/packages/3f/06/3e4420302363fbb71be3c7f35ce042f54bfca330e3e66b3a2e3c4cca579f/pip-26.2.2-py3-none-any.whl#sha256=fd7f4dfa8190e014013b9f08f3e973f4e4c26ffd179a204895533a7254813a70" \
-    && python -m pip install --upgrade --no-cache-dir "uv>=0.13.4" \
-    && echo "3.12" > .python-version \
-    && uv lock \
-    && uv export --format requirements.txt --output-file requirements.txt --frozen \
-    && uv pip install -r requirements.txt --no-cache-dir --system \
-    && uv pip install socksio uv pilk --no-cache-dir --system \
-    && uv pip install --upgrade "certifi>=2026.10.19" "pip>=26.2.2" --no-cache-dir --system \
-    && uv pip install -e . --no-deps --system \
+RUN mkdir -p /AstraHumanity/data /AstraHumanity/data/logs \
     && touch /AstraHumanity/.astrbot
 
 EXPOSE 6185
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=45s --retries=3 \
+    CMD curl -fsS "http://127.0.0.1:${DASHBOARD_PORT}/" >/dev/null || exit 1
 
 ENTRYPOINT ["/usr/bin/tini", "-s", "--"]
 CMD ["python", "main.py"]
