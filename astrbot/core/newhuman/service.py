@@ -39,6 +39,8 @@ from .store import PersonaStore
 logger = logging.getLogger(__name__)
 
 DEFAULT_PERSONA_ID = "default"
+MAX_REQUIREMENT_CHARS = 4000
+MAX_REPLY_CHARS = 8000
 """Reserved id of the built-in default persona (mirrors AstrBot's contract)."""
 
 # Summarises one requirement round into an objective third-person note.
@@ -101,6 +103,7 @@ class PersonaContextService:
         persona_id: str,
         name: str = "",
         extra: dict[str, Any] | None = None,
+        base_prompt: str | None = None,
     ) -> PersonaContext:
         if await self.store.get(persona_id) is not None:
             raise ValueError(f"Persona {persona_id!r} already exists.")
@@ -108,6 +111,7 @@ class PersonaContextService:
         persona = PersonaContext(
             persona_id=persona_id,
             name=name or persona_id,
+            base_prompt=base_prompt or None,
             created_at=stamp,
             updated_at=stamp,
             extra=dict(extra or {}),
@@ -135,9 +139,12 @@ class PersonaContextService:
         persona_id: str,
         name: str = "",
         extra: dict[str, Any] | None = None,
+        base_prompt: str | None = None,
     ) -> PersonaContext:
         async with self._lock:
-            return await self._create_locked(persona_id, name=name, extra=extra)
+            return await self._create_locked(
+                persona_id, name=name, extra=extra, base_prompt=base_prompt
+            )
 
     async def delete_persona(self, persona_id: str) -> None:
         if persona_id == DEFAULT_PERSONA_ID:
@@ -191,21 +198,42 @@ class PersonaContextService:
         without its note; a missing summary degrades to an explicitly marked
         truncated note instead of copying the raw requirement as O.
         """
+        if not isinstance(requirement_text, str):
+            raise ValueError("requirement_text must be a string")
+        requirement_text = requirement_text.strip()
+        if not requirement_text:
+            raise ValueError("requirement_text must not be empty")
+        if len(requirement_text) > MAX_REQUIREMENT_CHARS:
+            raise ValueError(
+                f"requirement_text exceeds {MAX_REQUIREMENT_CHARS} characters"
+            )
+        if reply_text is not None:
+            if not isinstance(reply_text, str):
+                raise ValueError("reply_text must be a string")
+            reply_text = reply_text.strip() or None
+            if reply_text and len(reply_text) > MAX_REPLY_CHARS:
+                reply_text = reply_text[:MAX_REPLY_CHARS].rstrip() + "…"
+        if objective_text is not None and not isinstance(objective_text, str):
+            raise ValueError("objective_text must be a string")
+
+        # Summarise outside the lock: a summariser callback may call back into
+        # this service (asyncio.Lock is not re-entrant).
+        resolved = objective_text
+        if resolved is None and self.summarizer is not None:
+            summarise_for = await self.require_persona(persona_id)
+            try:
+                resolved = await self.summarizer(summarise_for, requirement_text)
+            except Exception:
+                logger.warning(
+                    "newhuman objective summariser failed", exc_info=True
+                )
+                resolved = None
+        resolved = (resolved or "").strip()
+        if not resolved:
+            resolved = fallback_objective(requirement_text)
+
         async with self._lock:
             persona = await self.require_persona(persona_id)
-
-            resolved = objective_text
-            if resolved is None and self.summarizer is not None:
-                try:
-                    resolved = await self.summarizer(persona, requirement_text)
-                except Exception:
-                    logger.warning(
-                        "newhuman objective summariser failed", exc_info=True
-                    )
-                    resolved = None
-            resolved = (resolved or "").strip()
-            if not resolved:
-                resolved = fallback_objective(requirement_text)
 
             stamp = now_iso()
             new_messages: list[PersonaMessage] = [

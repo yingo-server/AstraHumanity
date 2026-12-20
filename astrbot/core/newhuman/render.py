@@ -23,6 +23,25 @@ from .prompts import PromptTemplates, resolve_prompt
 USER_LABEL = "用户"
 ASSISTANT_LABEL = "人格"
 
+# Prompt-size bounds: A and O grow without limit over a persona's lifetime, so
+# every prompt render keeps the most recent window and clips individual fields.
+MAX_CONTEXT_MESSAGES = 100
+MAX_MESSAGE_CHARS = 4000
+MAX_OBJECTIVES = 100
+MAX_OBJECTIVE_CHARS = 500
+MAX_GROUP_CONTEXT_CHARS = 4000
+MAX_CANDIDATE_CHARS = 8000
+MAX_RECENT_CONTEXT_CHARS = 4000
+MAX_REQUIREMENT_CHARS = 4000
+
+
+def clip_text(value: object, limit: int) -> str:
+    """Keep at most ``limit`` characters and mark truncation explicitly."""
+    text = str(value or "")
+    if len(text) <= limit:
+        return text
+    return text[:limit].rstrip() + "…（已截断）"
+
 
 def _nonce() -> str:
     return secrets.token_hex(8)
@@ -45,11 +64,16 @@ def data_notice(nonce: str) -> str:
 
 
 def render_conversation(messages: Sequence[PersonaMessage]) -> str:
-    """Render the persona context (A) as plain dialogue lines."""
+    """Render the persona context (A) as plain dialogue lines (bounded)."""
+    items = list(messages)
     lines: list[str] = []
-    for message in messages:
+    omitted = max(0, len(items) - MAX_CONTEXT_MESSAGES)
+    if omitted:
+        items = items[-MAX_CONTEXT_MESSAGES:]
+        lines.append(f"（较早的 {omitted} 条消息已省略）")
+    for message in items:
         who = USER_LABEL if message.role == ROLE_USER else ASSISTANT_LABEL
-        lines.append(f"{who}：{message.content}")
+        lines.append(f"{who}：{clip_text(message.content, MAX_MESSAGE_CHARS)}")
     return "\n".join(lines)
 
 
@@ -104,10 +128,17 @@ def render_postprocess_user_prompt(
     nonce = _nonce()
     parts = [data_notice(nonce)]
     if objectives:
-        note_lines = [
-            f"{index}. {objective.text}"
-            for index, objective in enumerate(objectives, start=1)
-        ]
+        items = list(objectives)
+        note_lines: list[str] = []
+        if len(items) > MAX_OBJECTIVES:
+            note_lines.append(
+                f"（较早的 {len(items) - MAX_OBJECTIVES} 条说明已省略）"
+            )
+            items = items[-MAX_OBJECTIVES:]
+        note_lines.extend(
+            f"{index}. {clip_text(objective.text, MAX_OBJECTIVE_CHARS)}"
+            for index, objective in enumerate(items, start=1)
+        )
         parts.append(
             "【人格要求摘要】\n" + fenced(nonce, "objectives", "\n".join(note_lines))
         )
@@ -115,9 +146,15 @@ def render_postprocess_user_prompt(
         parts.append("【人格要求摘要】（无）")
     if group_context:
         parts.append(
-            "【群聊上下文】\n" + fenced(nonce, "group_context", group_context)
+            "【群聊上下文】\n"
+            + fenced(
+                nonce, "group_context", clip_text(group_context, MAX_GROUP_CONTEXT_CHARS)
+            )
         )
-    parts.append("【候选回复】\n" + fenced(nonce, "candidate", candidate))
+    parts.append(
+        "【候选回复】\n"
+        + fenced(nonce, "candidate", clip_text(candidate, MAX_CANDIDATE_CHARS))
+    )
     return "\n\n".join(parts)
 
 
@@ -129,7 +166,15 @@ def render_objective_summary_user_prompt(
     parts = [data_notice(nonce)]
     if recent_context:
         parts.append(
-            "【最近的对话】\n" + fenced(nonce, "recent_context", recent_context)
+            "【最近的对话】\n"
+            + fenced(
+                nonce,
+                "recent_context",
+                clip_text(recent_context, MAX_RECENT_CONTEXT_CHARS),
+            )
         )
-    parts.append("【本轮要求】\n" + fenced(nonce, "requirement", requirement_text))
+    parts.append(
+        "【本轮要求】\n"
+        + fenced(nonce, "requirement", clip_text(requirement_text, MAX_REQUIREMENT_CHARS))
+    )
     return "\n\n".join(parts)

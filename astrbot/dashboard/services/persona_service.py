@@ -1,8 +1,13 @@
 from __future__ import annotations
 
+import logging
+
 from astrbot.core.core_lifecycle import AstrBotCoreLifecycle
+from astrbot.core.newhuman.service import PersonaNotFoundError
 from astrbot.core.resource_settings import without_sandbox_skill_selections
 from astrbot.core.sentinels import NOT_GIVEN
+
+logger = logging.getLogger(__name__)
 
 
 class PersonaServiceError(Exception):
@@ -81,10 +86,13 @@ class PersonaService:
             raise PersonaServiceError("要求内容不能为空")
         try:
             await self.persona_mgr.append_requirement_with_llm(persona_id, text)
-        except (ValueError, LookupError) as exc:
-            raise PersonaServiceError(str(exc) or "人格对话失败", 400) from exc
-        except Exception as exc:  # conversation model failure
-            raise PersonaServiceError(f"人格对话失败: {exc}", 502) from exc
+        except PersonaNotFoundError as exc:
+            raise PersonaServiceError("人格不存在", 404) from exc
+        except ValueError as exc:
+            raise PersonaServiceError(str(exc) or "请求参数无效", 400) from exc
+        except Exception as exc:  # provider/model failure, already logged by conversation
+            logger.warning("persona requirement round failed", exc_info=True)
+            raise PersonaServiceError("人格对话失败，请稍后重试", 502) from exc
         record = await self.persona_mgr.get_persona(persona_id)
         payload = await self._persona_with_context(record)
         payload["message"] = "已记录要求"

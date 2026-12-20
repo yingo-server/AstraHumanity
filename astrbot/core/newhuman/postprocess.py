@@ -106,13 +106,16 @@ def parse_postprocess_result(raw: object, candidate: str) -> PostprocessResult:
         )
 
     decision, data = decisions[0]
-    reason = str(data.get("reason") or "").strip()
-    text = str(data.get("text") or "").strip()
+    raw_reason = data.get("reason")
+    reason = raw_reason.strip() if isinstance(raw_reason, str) else ""
     if decision is Decision.REFUSE:
         return PostprocessResult(decision, "", reason)
     if decision is Decision.PASS:
         return PostprocessResult(decision, candidate, reason)
-    # rewrite: a rewrite without replacement text is not usable -> refuse.
+    # rewrite: the replacement must be a non-empty string (never str() a
+    # structured value into Python repr and send that to the user).
+    raw_text = data.get("text")
+    text = raw_text.strip() if isinstance(raw_text, str) else ""
     if not text:
         return PostprocessResult(
             Decision.REFUSE, "", reason or "rewrite without text"

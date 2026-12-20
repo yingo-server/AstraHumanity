@@ -71,6 +71,15 @@ def _utcnow() -> datetime:
     return datetime.now(UTC)
 
 
+def _safe_int(value: Any, default: int = 0) -> int:
+    try:
+        if isinstance(value, bool) or value is None:
+            return default
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
+
 @dataclass
 class PersonaRecord:
     """Duck-typed replacement of the legacy SQLModel ``Persona`` row."""
@@ -398,7 +407,7 @@ class NewPersonaManager:
             skills=extra.get("skills"),
             custom_error_message=extra.get("custom_error_message"),
             folder_id=extra.get("folder_id"),
-            sort_order=int(extra.get("sort_order") or 0),
+            sort_order=_safe_int(extra.get("sort_order")),
             created_at=_parse_dt(persona.created_at),
             updated_at=_parse_dt(persona.updated_at),
             extra={k: v for k, v in extra.items() if k not in LEGACY_FIELDS},
@@ -431,21 +440,30 @@ class NewPersonaManager:
             raise ValueError(
                 "Persona ID 'default' is reserved for the system default persona."
             )
+        try:
+            sort_order_value = int(sort_order or 0)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("sort_order must be an integer") from exc
         extra = {
             "begin_dialogs": begin_dialogs,
             "tools": tools,
             "skills": skills,
             "custom_error_message": custom_error_message,
             "folder_id": folder_id,
-            "sort_order": int(sort_order or 0),
+            "sort_order": sort_order_value,
         }
         try:
-            await self.service.create_persona(persona_id, extra=extra)
+            ctx = await self.service.create_persona(
+                persona_id,
+                extra=extra,
+                base_prompt=system_prompt or None,
+            )
         except ValueError as exc:
-            raise ValueError(f"Persona with ID {persona_id} already exists.") from exc
-        if system_prompt:
-            await self.service.update_persona(persona_id, base_prompt=system_prompt)
-        ctx = await self.service.require_persona(persona_id)
+            if await self.service.get_persona(persona_id) is not None:
+                raise ValueError(
+                    f"Persona with ID {persona_id} already exists."
+                ) from exc
+            raise
         await self.reload()
         return self._to_record(ctx)
 
@@ -466,7 +484,10 @@ class NewPersonaManager:
         if folder_id is not NOT_GIVEN:
             extra["folder_id"] = folder_id or None
         if sort_order is not NOT_GIVEN:
-            extra["sort_order"] = int(sort_order or 0)
+            try:
+                extra["sort_order"] = int(sort_order or 0)
+            except (TypeError, ValueError) as exc:
+                raise ValueError("sort_order must be an integer") from exc
         if begin_dialogs is not None:
             extra["begin_dialogs"] = begin_dialogs
         if tools is not NOT_GIVEN:
@@ -497,6 +518,8 @@ class NewPersonaManager:
     async def get_persona_context(self, persona_id: str) -> PersonaContext | None:
         return await self.service.get_persona(persona_id)
 
+    PROVIDER_TIMEOUT = 60.0
+
     async def append_requirement_with_llm(
         self,
         persona_id: str,
@@ -504,6 +527,7 @@ class NewPersonaManager:
         llm_call=None,
         *,
         umo: str | None = None,
+        timeout: float | None = None,
     ):
         """One persona-creation round driven by a model call (reply + note O).
 
@@ -513,18 +537,22 @@ class NewPersonaManager:
         from .conversation import append_requirement_round
 
         if llm_call is None:
+            import asyncio
+
             getter = getattr(self, "_provider_getter", None)
             if getter is None:
                 raise ValueError(
                     "no LLM provider configured for persona conversation"
                 )
-            provider = await getter(umo)
+            limit = timeout or self.PROVIDER_TIMEOUT
+            provider = await asyncio.wait_for(getter(umo), timeout=limit)
             if provider is None:
                 raise ValueError("no LLM provider available for persona conversation")
 
             async def llm_call(system: str, prompt: str) -> str:
-                response = await provider.text_chat(
-                    prompt=prompt, system_prompt=system
+                response = await asyncio.wait_for(
+                    provider.text_chat(prompt=prompt, system_prompt=system),
+                    timeout=limit,
                 )
                 return getattr(response, "completion_text", "") or ""
 

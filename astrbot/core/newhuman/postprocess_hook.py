@@ -27,6 +27,7 @@ from collections.abc import Awaitable, Callable
 from typing import Any
 
 from .postprocess import Decision, PostprocessResult, parse_postprocess_result
+from .render import MAX_CANDIDATE_CHARS
 from .service import DEFAULT_PERSONA_ID
 
 logger = logging.getLogger(__name__)
@@ -115,6 +116,10 @@ def _apply(result: PostprocessResult, llm_response: Any) -> None:
             llm_response.result_chain = None
         except Exception:  # pragma: no cover - defensive
             logger.debug("could not clear result_chain", exc_info=True)
+    if getattr(llm_response, "reasoning_content", None):
+        llm_response.reasoning_content = None
+        if getattr(llm_response, "reasoning_signature", None):
+            llm_response.reasoning_signature = None
     if hasattr(llm_response, "completion_text"):
         llm_response.completion_text = result.text
 
@@ -145,6 +150,8 @@ async def postprocess_agent_response(
     candidate = getattr(llm_response, "completion_text", "") or ""
     if not candidate.strip():
         return None
+    if len(candidate) > MAX_CANDIDATE_CHARS:
+        return _refuse(llm_response, "candidate reply too long to review")
     if event is None:
         return _refuse(llm_response, "no event context")
 

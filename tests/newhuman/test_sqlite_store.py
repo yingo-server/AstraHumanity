@@ -297,3 +297,19 @@ async def test_concurrent_append_requirement_serialised(tmp_path):
     assert sorted(m.seq for m in got.messages) == list(range(1, 11))
     assert sorted(o.round_index for o in got.objectives) == [1, 2, 3, 4, 5]
     assert len({o.text for o in got.objectives}) == 5
+
+
+async def test_save_rejects_unserialisable_extra_without_clobbering(tmp_path):
+    store = SQLitePersonaStore(str(tmp_path / "extra.db"))
+    await store.initialize()
+    await store.save(
+        PersonaContext(persona_id="p1", extra={"folder_id": "f1", "sort_order": 2})
+    )
+    ctx = await store.get("p1")
+    ctx.extra["tools"] = {1, 2}  # not JSON-serialisable
+    with pytest.raises(ValueError):
+        await store.save(ctx)
+
+    reloaded = await store.get("p1")
+    assert reloaded.extra["folder_id"] == "f1"
+    assert reloaded.extra["sort_order"] == 2

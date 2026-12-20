@@ -161,3 +161,29 @@ async def test_manager_provider_getter_drives_round(tmp_path):
     await manager2.create_persona("p2")
     with pytest.raises(ValueError):
         await manager2.append_requirement_with_llm("p2", "要求")
+
+
+async def test_append_requirement_validates_and_does_not_deadlock(tmp_path):
+    import asyncio
+
+    service, _ = await _service(tmp_path)
+    assert await service.get_persona("p1") is not None
+
+    with pytest.raises(ValueError):
+        await service.append_requirement("p1", "   ")
+    with pytest.raises(ValueError):
+        await service.append_requirement("p1", "x" * 4001)
+    with pytest.raises(ValueError):
+        await service.append_requirement("p1", 123)  # type: ignore[arg-type]
+
+    async def summarizer(persona, text):
+        # Re-enters the service while summarising: must not deadlock.
+        await service.create_persona("side-effect")
+        return "用户希望简短。"
+
+    service.summarizer = summarizer
+    persona, objective = await asyncio.wait_for(
+        service.append_requirement("p1", "简短点"), timeout=5
+    )
+    assert objective.text == "用户希望简短。"
+    assert [m.content for m in persona.messages] == ["简短点"]

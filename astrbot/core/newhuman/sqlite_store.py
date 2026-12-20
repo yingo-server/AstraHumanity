@@ -289,10 +289,13 @@ class SQLitePersonaStore:
         created = persona.created_at or _stamp()
         updated = persona.updated_at or created
         try:
-            extra_json = json.dumps(persona.extra or {}, ensure_ascii=False, default=str)
-        except (TypeError, ValueError):
-            logger.warning("newhuman store: unserialisable extra for %s", persona.persona_id)
-            extra_json = "{}"
+            extra_json = json.dumps(
+                persona.extra or {}, ensure_ascii=False, allow_nan=False
+            )
+        except (TypeError, ValueError) as exc:
+            raise ValueError(
+                f"persona extra for {persona.persona_id!r} is not JSON-serialisable"
+            ) from exc
         async with self._connect() as db:
             await db.execute("BEGIN IMMEDIATE")
             try:
