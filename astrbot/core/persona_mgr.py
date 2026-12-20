@@ -514,3 +514,11 @@ class PersonaManager:
         )
 
         return v3_persona_config, personas_v3, selected_default_persona
+
+
+# ---- AstraHumanity: the runtime persona manager is the dynamic layer ------
+# Old imports (``from astrbot.core.persona_mgr import PersonaManager``) and
+# isinstance checks keep working and resolve to the dynamic implementation.
+from astrbot.core.newhuman.manager import (  # noqa: E402, F811
+    NewPersonaManager as PersonaManager,
+)

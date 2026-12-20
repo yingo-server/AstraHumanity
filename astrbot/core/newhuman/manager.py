@@ -33,7 +33,7 @@ from typing import Any
 
 from .models import PersonaContext
 from .service import DEFAULT_PERSONA_ID, PersonaContextService, PersonaNotFoundError
-from .sqlite_store import SQLitePersonaStore, open_default_store
+from .sqlite_store import SQLitePersonaStore, default_data_v4_path, open_default_store
 
 logger = logging.getLogger(__name__)
 
@@ -41,7 +41,10 @@ SYSTEM_DEFAULT_PERSONA_ID = DEFAULT_PERSONA_ID
 
 DEFAULT_SYSTEM_PROMPT = "You are a helpful and friendly assistant."
 
-NOT_GIVEN: Any = object()
+try:  # reuse the host's public sentinel so legacy call sites match by identity
+    from astrbot.core.sentinels import NOT_GIVEN
+except Exception:  # pragma: no cover - standalone use without the host package
+    NOT_GIVEN: Any = object()
 
 #: Legacy attributes kept inside ``PersonaContext.extra``.
 LEGACY_FIELDS = (
@@ -86,23 +89,136 @@ class PersonaRecord:
     #: Role-play prompt rendered from base + chat prefix + context A (read-only).
     rendered_prompt: str = ""
 
+    # ---- legacy SQLModel.Persona compatibility surface --------------------
+    @property
+    def id(self) -> str:
+        return self.persona_id
+
+    def _dump(self) -> dict:
+        return {
+            "id": self.persona_id,
+            "persona_id": self.persona_id,
+            "system_prompt": self.system_prompt,
+            "begin_dialogs": self.begin_dialogs,
+            "tools": self.tools,
+            "skills": self.skills,
+            "custom_error_message": self.custom_error_message,
+            "folder_id": self.folder_id,
+            "sort_order": self.sort_order,
+            "created_at": self.created_at,
+            "updated_at": self.updated_at,
+        }
+
+    def model_dump(self, *args: Any, **kwargs: Any) -> dict:
+        return self._dump()
+
+    dict = model_dump
+
+    def model_copy(self, *, update: dict | None = None, deep: bool = False):
+        import copy as _copy
+
+        clone = _copy.deepcopy(self) if deep else _copy.copy(self)
+        if not deep:
+            clone.extra = dict(self.extra)
+        for key, value in (update or {}).items():
+            setattr(clone, key, value)
+        return clone
+
+
+class _LegacyDbFacade:
+    """Routes legacy ``persona_manager.db.<persona method>`` calls to the nh store.
+
+    Non-persona methods (persona folders, etc.) are delegated to the host db.
+    """
+
+    def __init__(self, raw_db: Any, manager: "NewPersonaManager") -> None:
+        self._raw_db = raw_db
+        self._manager = manager
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._raw_db, name)
+
+    async def get_persona_by_id(self, persona_id: str):
+        try:
+            return await self._manager.get_persona(persona_id)
+        except ValueError:
+            return None
+
+    async def get_personas(self) -> list:
+        return await self._manager.get_all_personas()
+
+    async def insert_persona(
+        self,
+        persona_id,
+        system_prompt,
+        begin_dialogs=None,
+        tools=None,
+        skills=None,
+        custom_error_message=None,
+        folder_id=None,
+        sort_order=0,
+    ):
+        return await self._manager.create_persona(
+            persona_id,
+            system_prompt,
+            begin_dialogs,
+            tools,
+            skills,
+            custom_error_message,
+            folder_id,
+            sort_order,
+        )
+
+    async def update_persona(
+        self,
+        persona_id,
+        system_prompt=None,
+        begin_dialogs=None,
+        tools=NOT_GIVEN,
+        skills=NOT_GIVEN,
+        custom_error_message=NOT_GIVEN,
+    ):
+        return await self._manager.update_persona(
+            persona_id,
+            system_prompt,
+            begin_dialogs,
+            tools,
+            skills,
+            custom_error_message,
+        )
+
+    async def delete_persona(self, persona_id) -> None:
+        try:
+            await self._manager.delete_persona(persona_id)
+        except ValueError:
+            pass
+
 
 class NewPersonaManager:
     """Persona manager over the dynamic persona layer (same API as legacy)."""
 
     def __init__(
         self,
-        store: SQLitePersonaStore | None = None,
-        *,
+        store: Any = None,
         acm: Any = None,
+        *,
         db_helper: Any = None,
         service: PersonaContextService | None = None,
         templates: Any = None,
     ) -> None:
+        # Legacy signature: PersonaManager(db_helper, acm)
+        if store is not None and not isinstance(store, SQLitePersonaStore) and hasattr(
+            store, "db_path"
+        ):
+            db_helper = db_helper or store
+            store = SQLitePersonaStore(
+                getattr(store, "db_path", None) or default_data_v4_path()
+            )
         self.store = store or open_default_store()
         self.service = service or PersonaContextService(self.store, templates=templates)
         self.acm = acm
-        self.db = db_helper
+        self._raw_db = db_helper
+        self.db = _LegacyDbFacade(db_helper, self) if db_helper is not None else None
         self.default_persona: str = self._configured_default_persona()
         self.personas: list[PersonaRecord] = []
         self.selected_default_persona: PersonaRecord | None = None
@@ -134,7 +250,12 @@ class NewPersonaManager:
 
     async def reload(self) -> None:
         contexts = await self.service.list_personas()
-        self.personas = [self._to_record(c) for c in contexts]
+        records = [self._to_record(c) for c in contexts]
+        floor = datetime.min.replace(tzinfo=UTC)
+        records.sort(
+            key=lambda r: (r.sort_order, r.created_at or floor, r.persona_id)
+        )
+        self.personas = records
         self.get_v3_persona_data()
 
     # ---- mapping to legacy record ---------------------------------------
@@ -164,8 +285,7 @@ class NewPersonaManager:
     # ---- CRUD -------------------------------------------------------------
 
     async def get_all_personas(self) -> list[PersonaRecord]:
-        if not self.personas:
-            await self.reload()
+        await self.reload()
         return list(self.personas)
 
     async def get_persona(self, persona_id: str) -> PersonaRecord:
@@ -215,10 +335,16 @@ class NewPersonaManager:
         tools: list | None = NOT_GIVEN,
         skills: list | None = NOT_GIVEN,
         custom_error_message: str | None = NOT_GIVEN,
+        folder_id: str | None = NOT_GIVEN,
+        sort_order: int = NOT_GIVEN,
     ) -> PersonaRecord:
         if await self.service.get_persona(persona_id) is None:
             raise ValueError(f"Persona with ID {persona_id} does not exist.")
         extra: dict[str, Any] = {}
+        if folder_id is not NOT_GIVEN:
+            extra["folder_id"] = folder_id or None
+        if sort_order is not NOT_GIVEN:
+            extra["sort_order"] = int(sort_order or 0)
         if begin_dialogs is not None:
             extra["begin_dialogs"] = begin_dialogs
         if tools is not NOT_GIVEN:
@@ -331,6 +457,7 @@ class NewPersonaManager:
         umo: Any,
         platform_name: str,
     ) -> tuple[str | None, dict | None, bool]:
+        await self.reload()
         overrides: set[str]
         scope = None
         try:
@@ -468,10 +595,10 @@ class NewPersonaManager:
     async def move_persona_to_folder(self, persona_id: str, folder_id: str | None):
         try:
             ctx = await self.service.update_persona(
-                persona_id, extra={"folder_id": folder_id}
+                persona_id, extra={"folder_id": folder_id or None}
             )
-        except PersonaNotFoundError:
-            return None
+        except PersonaNotFoundError as exc:
+            raise ValueError(f"Persona with ID {persona_id} does not exist.") from exc
         await self.reload()
         return self._to_record(ctx)
 
@@ -490,8 +617,9 @@ class NewPersonaManager:
                 continue
         if persona_items:
             await self.reload()
-        if self.db is not None:
-            await self.db.batch_update_sort_order(items)
+        folder_items = [i for i in items if i.get("type") == "folder"]
+        if self.db is not None and folder_items:
+            await self.db.batch_update_sort_order(folder_items)
 
     async def create_folder(self, *args, **kwargs):
         return await self.db.insert_persona_folder(*args, **kwargs)
@@ -509,7 +637,17 @@ class NewPersonaManager:
         return await self.db.update_persona_folder(*args, **kwargs)
 
     async def delete_folder(self, folder_id: str) -> None:
-        await self.db.delete_persona_folder(folder_id)
+        # Detach personas stored in extra_json before removing the host folder.
+        for record in await self.get_personas_by_folder(folder_id):
+            try:
+                await self.service.update_persona(
+                    record.persona_id, extra={"folder_id": None}
+                )
+            except PersonaNotFoundError:
+                continue
+        if self.db is not None:
+            await self.db.delete_persona_folder(folder_id)
+        await self.reload()
 
     async def get_folder_tree(self) -> list[dict]:
         all_folders = await self.get_all_folders()

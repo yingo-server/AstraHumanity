@@ -6,7 +6,9 @@ from astrbot.core.sentinels import NOT_GIVEN
 
 
 class PersonaServiceError(Exception):
-    pass
+    def __init__(self, message: str, status_code: int = 400) -> None:
+        super().__init__(message)
+        self.status_code = status_code
 
 
 class PersonaService:
@@ -33,9 +35,12 @@ class PersonaService:
         if not persona_id:
             raise PersonaServiceError("缺少必要参数: persona_id")
 
-        persona = await self.persona_mgr.get_persona(persona_id)
+        try:
+            persona = await self.persona_mgr.get_persona(persona_id)
+        except (ValueError, LookupError) as exc:
+            raise PersonaServiceError("人格不存在", 404) from exc
         if not persona:
-            raise PersonaServiceError("人格不存在")
+            raise PersonaServiceError("人格不存在", 404)
 
         return self.serialize_persona(persona)
 
@@ -53,7 +58,7 @@ class PersonaService:
         custom_error_message = self._normalize_custom_error_message(
             payload.get("custom_error_message")
         )
-        folder_id = payload.get("folder_id")
+        folder_id = payload.get("folder_id") or None
         sort_order = payload.get("sort_order", 0)
 
         if not persona_id:
@@ -63,16 +68,19 @@ class PersonaService:
 
         self._validate_begin_dialogs(begin_dialogs)
 
-        persona = await self.persona_mgr.create_persona(
-            persona_id=persona_id,
-            system_prompt=system_prompt,
-            begin_dialogs=begin_dialogs if begin_dialogs else None,
-            tools=tools,
-            skills=skills,
-            custom_error_message=custom_error_message,
-            folder_id=folder_id,
-            sort_order=sort_order,
-        )
+        try:
+            persona = await self.persona_mgr.create_persona(
+                persona_id=persona_id,
+                system_prompt=system_prompt,
+                begin_dialogs=begin_dialogs if begin_dialogs else None,
+                tools=tools,
+                skills=skills,
+                custom_error_message=custom_error_message,
+                folder_id=folder_id,
+                sort_order=sort_order,
+            )
+        except ValueError as exc:
+            raise PersonaServiceError(str(exc), 409) from exc
 
         return {
             "message": "人格创建成功",
@@ -113,8 +121,17 @@ class PersonaService:
             update_kwargs["skills"] = skills
         if has_custom_error_message:
             update_kwargs["custom_error_message"] = custom_error_message
+        if "folder_id" in payload:
+            update_kwargs["folder_id"] = payload.get("folder_id") or None
+        if "sort_order" in payload:
+            update_kwargs["sort_order"] = int(payload.get("sort_order") or 0)
 
-        await self.persona_mgr.update_persona(**update_kwargs)
+        try:
+            await self.persona_mgr.update_persona(**update_kwargs)
+        except LookupError as exc:
+            raise PersonaServiceError("人格不存在", 404) from exc
+        except ValueError as exc:
+            raise PersonaServiceError(str(exc), 404 if "不存在" in str(exc) else 400) from exc
         return {"message": "人格更新成功"}
 
     async def delete_persona(self, data: object) -> dict:
@@ -135,7 +152,10 @@ class PersonaService:
         if not persona_id:
             raise PersonaServiceError("缺少必要参数: persona_id")
 
-        await self.persona_mgr.move_persona_to_folder(persona_id, folder_id)
+        try:
+            await self.persona_mgr.move_persona_to_folder(persona_id, folder_id or None)
+        except (ValueError, LookupError) as exc:
+            raise PersonaServiceError(str(exc) or "人格不存在", 404) from exc
         return {"message": "人格移动成功"}
 
     async def list_folders(self, parent_id: str | None) -> list[dict]:
@@ -156,7 +176,7 @@ class PersonaService:
 
         folder = await self.persona_mgr.get_folder(folder_id)
         if not folder:
-            raise PersonaServiceError("文件夹不存在")
+            raise PersonaServiceError("文件夹不存在", 404)
 
         return self.serialize_folder(folder)
 
@@ -172,7 +192,7 @@ class PersonaService:
 
         folder = await self.persona_mgr.create_folder(
             name=name,
-            parent_id=parent_id,
+            parent_id=parent_id or None,
             description=description,
             sort_order=sort_order,
         )

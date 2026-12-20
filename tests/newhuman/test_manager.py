@@ -195,3 +195,47 @@ async def test_legacy_fields_and_begin_dialogs_persist(tmp_path):
     # Odd-length begin_dialogs are dropped (legacy rule).
     await fresh.update_persona("p3", begin_dialogs=["x", "y", "z"])
     assert fresh.get_persona_v3_by_id("p3")["_begin_dialogs_processed"] == []
+
+
+class _FakeRawDb:
+    def __init__(self, db_path=None):
+        self.db_path = db_path
+        self.deleted_folders = []
+
+    async def delete_persona_folder(self, folder_id):
+        self.deleted_folders.append(folder_id)
+
+
+async def test_legacy_positional_ctor_and_record_compat(tmp_path):
+    db_file = str(tmp_path / "data_v4.db")
+    raw = _FakeRawDb(db_file)
+    mgr = NewPersonaManager(raw, _FakeACM())
+    await mgr.initialize()
+    rec = await mgr.create_persona("p1", system_prompt="BASE")
+    assert rec.id == "p1"
+    dumped = rec.model_dump()
+    assert dumped["persona_id"] == "p1" and dumped["system_prompt"] == "BASE"
+    assert rec.dict() == dumped
+    copy = rec.model_copy(update={"system_prompt": "X"})
+    assert copy.system_prompt == "X" and rec.system_prompt == "BASE"
+    # legacy db facade routes persona reads to the dynamic layer
+    assert (await mgr.db.get_persona_by_id("p1")).persona_id == "p1"
+    assert await mgr.db.get_persona_by_id("missing") is None
+    assert [p.persona_id for p in await mgr.db.get_personas()] == ["default", "p1"]
+
+
+async def test_update_folder_sort_and_delete_folder_detaches(tmp_path):
+    raw = _FakeRawDb()
+    store = SQLitePersonaStore(str(tmp_path / "data_v4.db"))
+    mgr = NewPersonaManager(store=store, acm=_FakeACM(), db_helper=raw)
+    await mgr.initialize()
+    await mgr.create_persona("p1")
+    await mgr.update_persona("p1", folder_id="f1", sort_order=7)
+    rec = await mgr.get_persona("p1")
+    assert rec.folder_id == "f1" and rec.sort_order == 7
+    assert [p.persona_id for p in await mgr.get_personas_by_folder("f1")] == ["p1"]
+    with pytest.raises(ValueError):
+        await mgr.move_persona_to_folder("missing", "f1")
+    await mgr.delete_folder("f1")
+    assert raw.deleted_folders == ["f1"]
+    assert (await mgr.get_persona("p1")).folder_id is None

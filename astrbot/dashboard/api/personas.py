@@ -13,6 +13,7 @@ from astrbot.dashboard.schemas import (
     PersonaReorderRequest,
     PersonaRequest,
 )
+from astrbot.core.newhuman.service import PersonaNotFoundError
 from astrbot.dashboard.services.persona_service import (
     PersonaService,
     PersonaServiceError,
@@ -55,15 +56,19 @@ def _model_dict(payload) -> dict[str, Any]:
     return payload.model_dump(exclude_unset=True)
 
 
-def _raise_persona_error(exc: PersonaServiceError | ValueError) -> None:
-    raise ApiError(str(exc)) from exc
+def _raise_persona_error(exc: Exception) -> None:
+    raise ApiError(str(exc), status_code=getattr(exc, "status_code", 400)) from exc
 
 
 async def _run(operation):
     try:
         result = await run_maybe_async(operation)
         return ok(result)
-    except (PersonaServiceError, ValueError) as exc:
+    except PersonaServiceError as exc:
+        _raise_persona_error(exc)
+    except PersonaNotFoundError as exc:
+        raise ApiError(str(exc), status_code=404) from exc
+    except ValueError as exc:
         _raise_persona_error(exc)
 
 
@@ -167,7 +172,7 @@ async def update_persona_folder(
     service: PersonaService = Depends(get_service),
 ):
     return await _run(
-        lambda: service.update_folder({"folder_id": folder_id, **_model_dict(payload)})
+        lambda: service.update_folder({**_model_dict(payload), "folder_id": folder_id})
     )
 
 
@@ -198,7 +203,7 @@ async def update_persona(
 ):
     return await _run(
         lambda: service.update_persona(
-            {"persona_id": persona_id, **_model_dict(payload)}
+            {**_model_dict(payload), "persona_id": persona_id}
         )
     )
 
