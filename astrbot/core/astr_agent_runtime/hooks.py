@@ -89,9 +89,13 @@ class MainAgentHooks(BaseAgentRunHooks[AstrAgentContext]):
         except Exception as e:
             logger.error(f"newhuman postprocess hook error: {e}", exc_info=True)
             try:
-                from astrbot.core.newhuman.postprocess_hook import _clear_text
+                from astrbot.core.newhuman.postprocess_hook import (
+                    _clear_reasoning_extra,
+                    _clear_text,
+                )
 
                 _clear_text(llm_response)
+                _clear_reasoning_extra(run_context.context.event)
             except Exception:
                 if hasattr(llm_response, "completion_text"):
                     llm_response.completion_text = ""

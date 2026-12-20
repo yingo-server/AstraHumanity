@@ -129,9 +129,18 @@ def _apply(result: PostprocessResult, llm_response: Any) -> None:
         llm_response.completion_text = result.text
 
 
-def _refuse(llm_response: Any, reason: str) -> PostprocessResult:
+def _clear_reasoning_extra(event: Any) -> None:
+    if event is not None and hasattr(event, "set_extra"):
+        try:
+            event.set_extra("_llm_reasoning_content", None)
+        except Exception:
+            logger.debug("could not clear reasoning extra", exc_info=True)
+
+
+def _refuse(llm_response: Any, reason: str, event: Any = None) -> PostprocessResult:
     result = PostprocessResult(Decision.REFUSE, "", reason, parsed=False)
     _clear_text(llm_response)
+    _clear_reasoning_extra(event)
     return result
 
 
@@ -160,9 +169,9 @@ async def postprocess_agent_response(
     if not candidate.strip():
         return None
     if len(candidate) > MAX_CANDIDATE_CHARS:
-        return _refuse(llm_response, "candidate reply too long to review")
+        return _refuse(llm_response, "candidate reply too long to review", event)
     if event is None:
-        return _refuse(llm_response, "no event context")
+        return _refuse(llm_response, "no event context", event)
 
     umo = getattr(event, "unified_msg_origin", "") or ""
     try:
@@ -174,7 +183,7 @@ async def postprocess_agent_response(
         )
     except Exception:
         logger.warning("newhuman postprocess: persona resolution failed", exc_info=True)
-        return _refuse(llm_response, "persona resolution failed")
+        return _refuse(llm_response, "persona resolution failed", event)
     if persona_id == "[%None]":
         # Persona explicitly disabled for this session: generation injects no
         # persona, so there is no persona objective to review against.
@@ -188,15 +197,15 @@ async def postprocess_agent_response(
                 return None
         except Exception:
             logger.warning("newhuman postprocess: persona lookup failed", exc_info=True)
-            return _refuse(llm_response, "persona lookup failed")
+            return _refuse(llm_response, "persona lookup failed", event)
 
     try:
         provider = await star_ctx.get_using_provider_async(umo)
     except Exception:
         logger.warning("newhuman postprocess: provider lookup failed", exc_info=True)
-        return _refuse(llm_response, "provider lookup failed")
+        return _refuse(llm_response, "provider lookup failed", event)
     if provider is None:
-        return _refuse(llm_response, "provider unavailable")
+        return _refuse(llm_response, "provider unavailable", event)
 
     async def llm_call(system: str, prompt: str) -> str:
         response = await asyncio.wait_for(
@@ -211,7 +220,7 @@ async def postprocess_agent_response(
         result = await run_postprocess(service, persona_id, candidate, llm_call)
     except Exception:
         logger.warning("newhuman postprocess: review failed", exc_info=True)
-        return _refuse(llm_response, "postprocess failure")
+        return _refuse(llm_response, "postprocess failure", event)
 
     if result.decision is Decision.REWRITE:
         if len(result.text) > MAX_CANDIDATE_CHARS:
@@ -228,8 +237,9 @@ async def postprocess_agent_response(
         _apply(result, llm_response)
     except Exception:
         logger.warning("newhuman postprocess: apply failed", exc_info=True)
-        return _refuse(llm_response, "postprocess apply failure")
+        return _refuse(llm_response, "postprocess apply failure", event)
     if result.decision is not Decision.PASS:
+        _clear_reasoning_extra(event)
         logger.info(
             "newhuman postprocess: persona=%s decision=%s reason=%s",
             persona_id,

@@ -53,6 +53,7 @@ ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     ASTRBOT_ROOT=/AstraHumanity \
     DASHBOARD_PORT=6185 \
+    ASTRBOT_PERSIST_PLUGIN_DEPS=1 \
     PATH="/opt/venv/bin:$PATH" \
     CHROME_BIN=/usr/bin/chromium \
     CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium \

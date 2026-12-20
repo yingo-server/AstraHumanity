@@ -11,6 +11,14 @@ def is_packaged_desktop_runtime() -> bool:
     return os.environ.get("ASTRBOT_DESKTOP_CLIENT") == "1"
 
 
+def persist_plugin_dependencies_in_data() -> bool:
+    """Whether plugin pip installs go to the persistent data/site-packages."""
+    return (
+        is_packaged_desktop_runtime()
+        or os.environ.get("ASTRBOT_PERSIST_PLUGIN_DEPS") == "1"
+    )
+
+
 def resolve_windows_shell() -> str:
     """Select the preferred Windows shell for execution and agent instructions.
 

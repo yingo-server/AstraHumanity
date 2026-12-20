@@ -33,6 +33,7 @@ from astrbot.core.utils.requirements_utils import (
 from astrbot.core.utils.runtime_env import (
     is_frozen_runtime,
     is_packaged_desktop_runtime,
+    persist_plugin_dependencies_in_data,
 )
 
 logger = logging.getLogger("astrbot")
@@ -968,7 +969,7 @@ class PipInstaller:
 
         async with self._install_lock:
             target_site_packages = None
-            if is_packaged_desktop_runtime():
+            if persist_plugin_dependencies_in_data():
                 target_site_packages = get_astrbot_site_packages_path()
                 os.makedirs(target_site_packages, exist_ok=True)
                 _prepend_sys_path(target_site_packages)
@@ -1008,7 +1009,7 @@ class PipInstaller:
 
     def prefer_installed_dependencies(self, requirements_path: str) -> None:
         """优先使用已安装在插件 site-packages 中的依赖，不执行安装。"""
-        if not is_packaged_desktop_runtime():
+        if not persist_plugin_dependencies_in_data():
             return
 
         target_site_packages = get_astrbot_site_packages_path()

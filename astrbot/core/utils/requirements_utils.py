@@ -12,7 +12,10 @@ from packaging.specifiers import SpecifierSet
 from packaging.version import InvalidVersion, Version
 
 from astrbot.core.utils.astrbot_path import get_astrbot_site_packages_path
-from astrbot.core.utils.runtime_env import is_packaged_desktop_runtime
+from astrbot.core.utils.runtime_env import (
+    is_packaged_desktop_runtime,
+    persist_plugin_dependencies_in_data,
+)
 
 logger = logging.getLogger("astrbot")
 
@@ -317,7 +320,7 @@ def extract_requirement_names(requirements_path: str) -> set[str]:
 
 def get_requirement_check_paths() -> list[str]:
     paths = list(sys.path)
-    if is_packaged_desktop_runtime():
+    if persist_plugin_dependencies_in_data():
         target_site_packages = get_astrbot_site_packages_path()
         if os.path.isdir(target_site_packages):
             paths.insert(0, target_site_packages)

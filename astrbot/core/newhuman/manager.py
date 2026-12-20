@@ -121,6 +121,7 @@ class PersonaRecord:
             "sort_order": self.sort_order,
             "created_at": self.created_at,
             "updated_at": self.updated_at,
+            "rendered_prompt": self.rendered_prompt,
         }
 
     def model_dump(self, *args: Any, **kwargs: Any) -> dict:
@@ -192,20 +193,40 @@ class _LegacyDbFacade:
         skills=NOT_GIVEN,
         custom_error_message=NOT_GIVEN,
     ):
-        return await self._manager.update_persona(
-            persona_id,
-            system_prompt,
-            begin_dialogs,
-            tools,
-            skills,
-            custom_error_message,
-        )
+        try:
+            return await self._manager.update_persona(
+                persona_id,
+                system_prompt,
+                begin_dialogs,
+                tools,
+                skills,
+                custom_error_message,
+            )
+        except ValueError:
+            # Legacy db.update_persona() returned None for a missing row.
+            return None
 
     async def delete_persona(self, persona_id) -> None:
         try:
             await self._manager.delete_persona(persona_id)
         except ValueError:
             pass
+
+    async def get_personas_by_folder(self, folder_id: str | None = None):
+        return await self._manager.get_personas_by_folder(folder_id)
+
+    async def move_persona_to_folder(
+        self, persona_id: str, folder_id: str | None
+    ):
+        try:
+            return await self._manager.move_persona_to_folder(
+                persona_id, folder_id
+            )
+        except ValueError:
+            return None
+
+    async def batch_update_sort_order(self, items: list[dict]) -> None:
+        await self._manager.batch_update_sort_order(items)
 
 
 class NewPersonaManager:
@@ -653,15 +674,31 @@ class NewPersonaManager:
         cfg = self.acm.get_conf(umo) if self.acm is not None else {}
         agent_runner = (cfg or {}).get("agent", {})
         runner_config = agent_runner.get("config", {})
+        try:
+            from astrbot.core.session_overrides import get_overrides
+
+            overrides = await get_overrides(str(umo))
+        except Exception:  # pragma: no cover - optional in standalone use
+            overrides = {}
+        persona_path = "agent.config.persona.persona_id"
+        legacy_path = "agent.config.persona_id"
+        nested = (runner_config.get("persona", {}) or {}).get("persona_id")
+        flat = runner_config.get("persona_id")
         if agent_runner.get("runtime") == "astrbot":
-            persona_id = (
-                (runner_config.get("persona", {}) or {}).get("persona_id")
-                or SYSTEM_DEFAULT_PERSONA_ID
-            )
+            preferred, alternate = persona_path, legacy_path
+            primary, fallback = nested, flat
         else:
-            persona_id = (
-                runner_config.get("persona_id") or SYSTEM_DEFAULT_PERSONA_ID
-            )
+            preferred, alternate = legacy_path, persona_path
+            primary, fallback = flat, nested
+        if (
+            alternate in overrides
+            and preferred not in overrides
+            and overrides.get(alternate) not in (None, "")
+        ):
+            persona_id = overrides[alternate]
+        else:
+            persona_id = primary or fallback or SYSTEM_DEFAULT_PERSONA_ID
+        persona_id = persona_id or SYSTEM_DEFAULT_PERSONA_ID
         persona = next(
             (item for item in self.personas_v3 if item["name"] == persona_id),
             None,
@@ -768,8 +805,9 @@ class NewPersonaManager:
         if persona_items:
             await self.reload()
         folder_items = [i for i in items if i.get("type") == "folder"]
-        if self.db is not None and folder_items:
-            await self.db.batch_update_sort_order(folder_items)
+        raw_db = getattr(self, "_raw_db", None)
+        if raw_db is not None and folder_items:
+            await raw_db.batch_update_sort_order(folder_items)
 
     def _require_db(self):
         if self.db is None:
