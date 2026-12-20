@@ -153,6 +153,7 @@
 
 <script lang="ts">
 import { defineComponent, type PropType } from "vue";
+import { personaApi } from "@/api/v1";
 import { useModuleI18n } from "@/i18n/composables";
 import {
   askForConfirmation as askForConfirmationDialog,
