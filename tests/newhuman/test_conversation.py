@@ -88,7 +88,7 @@ async def test_second_round_sees_recent_context(tmp_path):
     assert "第二轮要求" in summary_prompt
 
 
-async def test_generate_persona_reply_uses_chat_system_prompt(tmp_path):
+async def test_generate_persona_reply_uses_creation_system_prompt(tmp_path):
     service, _ = await _service(tmp_path)
     persona = await service.require_persona("p1")
     seen = {}
@@ -104,7 +104,7 @@ async def test_generate_persona_reply_uses_chat_system_prompt(tmp_path):
     import re
 
     normalise = lambda text: re.sub(r"<<<[^>]*:[0-9a-f]{16}:[^>]*>>>", "FENCE", text)
-    assert normalise(seen["system"]) == normalise(service.chat_system_prompt(persona))
+    assert normalise(seen["system"]) == normalise(service.creation_system_prompt(persona))
 
 
 async def test_summarize_objective_empty_answer_falls_back(tmp_path):

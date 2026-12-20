@@ -50,7 +50,7 @@ async def generate_persona_reply(
     llm_call: LLMCall,
 ) -> str:
     """The persona's in-conversation reply to the operator's requirement."""
-    system = service.chat_system_prompt(persona)
+    system = service.creation_system_prompt(persona)
     try:
         raw = await llm_call(system, requirement_text)
     except Exception:

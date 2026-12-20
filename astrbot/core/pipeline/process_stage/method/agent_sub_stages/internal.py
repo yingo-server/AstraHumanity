@@ -140,6 +140,23 @@ class InternalAgentSubStage(Stage):
             streaming = self.streaming_response
             if event.get_extra("enable_streaming") is not None:
                 streaming = bool(event.get_extra("enable_streaming"))
+            # AstraHumanity: the post-processor runs after the final LLM
+            # response, so streamed deltas could not be retracted. Force the
+            # non-streaming path while the dynamic persona layer is active.
+            try:
+                from astrbot.core.newhuman.manager import NewPersonaManager
+
+                if isinstance(
+                    getattr(
+                        self.ctx.plugin_manager.context,
+                        "persona_manager",
+                        None,
+                    ),
+                    NewPersonaManager,
+                ):
+                    streaming = False
+            except Exception:
+                logger.debug("newhuman streaming guard skipped", exc_info=True)
             input = await prepare_agent_input(
                 self.ctx.plugin_manager.context,
                 event,
@@ -152,7 +169,7 @@ class InternalAgentSubStage(Stage):
             if input is None:
                 return
             # Waiting hooks may override this event's presentation preference.
-            if event.get_extra("enable_streaming") is not None:
+            if event.get_extra("enable_streaming") is not None and streaming:
                 streaming = bool(event.get_extra("enable_streaming"))
             input.streaming = streaming
             show_reasoning = self.show_reasoning

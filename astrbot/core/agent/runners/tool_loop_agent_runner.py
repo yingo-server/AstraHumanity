@@ -220,10 +220,13 @@ class ToolLoopAgentRunner(BaseAgentRunner[TContext]):
         if history_text:
             parts.append(TextPart(text=history_text))
         if len(parts) == 0:
-            logger.warning("LLM returned empty assistant message with no tool calls.")
-        await self._append_context_messages(
-            [Message(role="assistant", content=parts)], record_response=True
-        )
+            logger.warning(
+                "LLM assistant message is empty (refused or empty); not recording."
+            )
+        else:
+            await self._append_context_messages(
+                [Message(role="assistant", content=parts)], record_response=True
+            )
 
         if self._is_stop_requested():
             await self._finalize_aborted_step()
@@ -1481,6 +1484,22 @@ class ToolLoopAgentRunner(BaseAgentRunner[TContext]):
 
         if not llm_resp.tools_call_name:
             await self._complete_with_assistant_response(llm_resp)
+        else:
+            # AstraHumanity: intermediate assistant text around tool calls is
+            # user-visible; run the same post-processor on it before use.
+            try:
+                from astrbot.core.newhuman.postprocess_hook import (
+                    postprocess_agent_response,
+                )
+
+                await postprocess_agent_response(self.run_context.context, llm_resp)
+            except Exception as e:
+                logger.error(
+                    f"newhuman postprocess hook error (tool text): {e}",
+                    exc_info=True,
+                )
+                llm_resp.result_chain = None
+                llm_resp.completion_text = ""
 
         content = []
         if llm_resp.reasoning_content:

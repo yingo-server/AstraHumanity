@@ -210,7 +210,11 @@ class AstrBotCoreLifecycle:
 
         # 初始化人格管理器
         # Dynamic persona layer (AstraHumanity): persona = context A + objective notes O.
-        from astrbot.core.config.default import DB_PATH as _nh_db_path
+        _nh_db_path = getattr(self.db, "db_path", None)
+        if not _nh_db_path:
+            from astrbot.core.newhuman.sqlite_store import default_data_v4_path
+
+            _nh_db_path = default_data_v4_path()
         self.persona_mgr = NewPersonaManager(
             store=SQLitePersonaStore(_nh_db_path),
             acm=self.astrbot_config_mgr,

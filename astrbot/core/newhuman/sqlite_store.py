@@ -30,8 +30,6 @@ from .models import PersonaContext, PersonaMessage, PersonaObjective
 
 logger = logging.getLogger(__name__)
 
-_SCHEMA_VERSION = 1
-
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS nh_personas (
     persona_id TEXT PRIMARY KEY,
@@ -168,18 +166,19 @@ class SQLitePersonaStore:
             await db.close()
 
     async def _migrate(self, db: aiosqlite.Connection) -> None:
-        """Bring an existing database to the current ``nh_*`` schema version."""
-        version = int((await (await db.execute("PRAGMA user_version")).fetchone())[0])
-        if version < 1:
-            info = await (await db.execute("PRAGMA table_info(nh_personas)")).fetchall()
-            columns = {row[1] for row in info}
-            if columns and "extra_json" not in columns:
-                await db.execute(
-                    "ALTER TABLE nh_personas "
-                    "ADD COLUMN extra_json TEXT NOT NULL DEFAULT '{}'"
-                )
-        if version != _SCHEMA_VERSION:
-            await db.execute(f"PRAGMA user_version = {int(_SCHEMA_VERSION)}")
+        """Bring an existing ``nh_*`` schema up to date (idempotent).
+
+        The ``user_version`` pragma is database-global and shared with the host
+        and other plugins, so this module never reads or writes it.  Missing
+        columns are detected with ``PRAGMA table_info`` and added in place.
+        """
+        info = await (await db.execute("PRAGMA table_info(nh_personas)")).fetchall()
+        columns = {row[1] for row in info}
+        if columns and "extra_json" not in columns:
+            await db.execute(
+                "ALTER TABLE nh_personas "
+                "ADD COLUMN extra_json TEXT NOT NULL DEFAULT '{}'"
+            )
 
     async def initialize(self) -> None:
         """Create / migrate the ``nh_*`` tables if needed."""

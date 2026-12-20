@@ -11,16 +11,23 @@ Flow (per requirement):
 
 This module is host-agnostic: :func:`run_postprocess` takes an LLM callable and
 can be tested without AstrBot; :func:`postprocess_agent_response` is the thin
-adapter called from ``MainAgentHooks.on_llm_response``.
+adapter called from ``MainAgentHooks.on_llm_response`` (and from the runner for
+tool-call intermediate text).
+
+Failure policy: once the dynamic persona layer is active, any error in the
+review path (persona resolution, provider lookup, reviewer timeout/exception,
+unparsable verdict) **refuses** the reply instead of releasing it unchecked.
 """
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import Awaitable, Callable
 from typing import Any
 
 from .postprocess import Decision, PostprocessResult, parse_postprocess_result
+from .service import DEFAULT_PERSONA_ID
 
 logger = logging.getLogger(__name__)
 
@@ -29,6 +36,9 @@ LLMCall = Callable[[str, str], Awaitable[str]]
 
 #: Text sent when the post-processor refuses. Empty = stay silent.
 REFUSAL_TEXT = ""
+
+#: Upper bound for one reviewer call; a hung reviewer must not freeze the turn.
+POSTPROCESS_TIMEOUT = 20.0
 
 
 async def run_postprocess(
@@ -40,9 +50,19 @@ async def run_postprocess(
     group_context: str = "",
 ) -> PostprocessResult:
     """Judge + clean ``candidate`` against persona objective notes (O)."""
-    persona = await service.get_persona(persona_id)
+    persona = None
+    if persona_id:
+        persona = await service.get_persona(persona_id)
     if persona is None:
-        return PostprocessResult(Decision.PASS, candidate, "no persona")
+        # Special ids such as ``_chatui_default_`` / ``[%None]`` still get
+        # reviewed against the built-in default persona instead of skipping.
+        persona = await service.get_persona(DEFAULT_PERSONA_ID)
+        if persona is not None:
+            persona_id = DEFAULT_PERSONA_ID
+    if persona is None:
+        return PostprocessResult(
+            Decision.REFUSE, "", "no persona available for review", parsed=False
+        )
 
     system = service.postprocess_system_prompt(persona)
     prompt = service.postprocess_user_prompt(
@@ -57,67 +77,112 @@ async def run_postprocess(
             Decision.REFUSE, "", "postprocess error", parsed=False
         )
 
-    return parse_postprocess_result(raw or "", candidate)
+    result = parse_postprocess_result(raw or "", candidate)
+    if not result.parsed:
+        logger.warning(
+            "newhuman postprocess: unparsable verdict (%s); refusing reply",
+            result.reason,
+        )
+    return result
+
+
+def _clear_text(llm_response: Any) -> None:
+    """Drop result chain first, then the completion text and reasoning."""
+    if getattr(llm_response, "result_chain", None) is not None:
+        try:
+            llm_response.result_chain = None
+        except Exception:  # pragma: no cover - defensive
+            logger.debug("could not clear result_chain", exc_info=True)
+    if hasattr(llm_response, "completion_text"):
+        # Setter writes _completion_text directly now that result_chain is None.
+        llm_response.completion_text = ""
+    if getattr(llm_response, "reasoning_content", None):
+        llm_response.reasoning_content = None
+        if getattr(llm_response, "reasoning_signature", None):
+            llm_response.reasoning_signature = None
 
 
 def _apply(result: PostprocessResult, llm_response: Any) -> None:
     """Write the post-processor verdict back onto an AstrBot LLMResponse."""
     if result.decision is Decision.PASS:
         return
-    new_text = "" if result.decision is Decision.REFUSE else result.text
-    if hasattr(llm_response, "completion_text"):
-        llm_response.completion_text = new_text
-    # A pre-built result chain would bypass completion_text downstream.
+    if result.decision is Decision.REFUSE:
+        _clear_text(llm_response)
+        return
+    # REWRITE: drop the old chain first so the setter updates _completion_text.
     if getattr(llm_response, "result_chain", None) is not None:
         try:
             llm_response.result_chain = None
         except Exception:  # pragma: no cover - defensive
             logger.debug("could not clear result_chain", exc_info=True)
+    if hasattr(llm_response, "completion_text"):
+        llm_response.completion_text = result.text
 
 
-async def postprocess_agent_response(agent_ctx: Any, llm_response: Any) -> PostprocessResult | None:
+def _refuse(llm_response: Any, reason: str) -> PostprocessResult:
+    result = PostprocessResult(Decision.REFUSE, "", reason, parsed=False)
+    _clear_text(llm_response)
+    return result
+
+
+async def postprocess_agent_response(
+    agent_ctx: Any, llm_response: Any
+) -> PostprocessResult | None:
     """Hook entry: post-process one LLM response for the active persona.
 
     ``agent_ctx`` is an ``AstrAgentContext`` (``.context`` = star Context,
-    ``.event`` = AstrMessageEvent).  Skipped silently when the persona manager
-    is not the dynamic persona layer.
+    ``.event`` = AstrMessageEvent).  Skipped only when the persona manager is
+    not the dynamic persona layer; every failure inside the dynamic layer
+    refuses the reply (fail closed).
     """
     star_ctx = getattr(agent_ctx, "context", None)
     event = getattr(agent_ctx, "event", None)
     persona_mgr = getattr(star_ctx, "persona_manager", None)
     service = getattr(persona_mgr, "service", None)
-    if service is None or event is None:
+    if service is None:
         return None
 
     candidate = getattr(llm_response, "completion_text", "") or ""
     if not candidate.strip():
         return None
+    if event is None:
+        return _refuse(llm_response, "no event context")
 
     umo = getattr(event, "unified_msg_origin", "") or ""
     try:
-        platform_name = event.get_platform_name() if hasattr(event, "get_platform_name") else ""
+        platform_name = (
+            event.get_platform_name() if hasattr(event, "get_platform_name") else ""
+        )
         persona_id, _persona, _special = await persona_mgr.resolve_selected_persona(
             umo=umo, platform_name=platform_name
         )
     except Exception:
         logger.warning("newhuman postprocess: persona resolution failed", exc_info=True)
-        return None
-    if not persona_id:
-        return None
+        return _refuse(llm_response, "persona resolution failed")
+    if not persona_id or persona_id in ("[%None]", "_chatui_default_"):
+        persona_id = DEFAULT_PERSONA_ID
 
     try:
         provider = await star_ctx.get_using_provider_async(umo)
     except Exception:
         logger.warning("newhuman postprocess: provider lookup failed", exc_info=True)
-        return None
+        return _refuse(llm_response, "provider lookup failed")
     if provider is None:
-        return None
+        return _refuse(llm_response, "provider unavailable")
 
     async def llm_call(system: str, prompt: str) -> str:
-        response = await provider.text_chat(prompt=prompt, system_prompt=system)
+        response = await asyncio.wait_for(
+            provider.text_chat(prompt=prompt, system_prompt=system),
+            timeout=POSTPROCESS_TIMEOUT,
+        )
         return getattr(response, "completion_text", "") or ""
 
-    result = await run_postprocess(service, persona_id, candidate, llm_call)
+    try:
+        result = await run_postprocess(service, persona_id, candidate, llm_call)
+    except Exception:
+        logger.warning("newhuman postprocess: review failed", exc_info=True)
+        return _refuse(llm_response, "postprocess failure")
+
     _apply(result, llm_response)
     if result.decision is not Decision.PASS:
         logger.info(

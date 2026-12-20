@@ -153,3 +153,41 @@ async def test_hook_skips_legacy_persona_manager(tmp_path):
     assert await postprocess_agent_response(ctx, response) is None
     assert response.completion_text == "原样"
     assert provider.calls == 0
+
+
+class _FakeLLMResponse:
+    """Mimics AstrBot LLMResponse: setter edits the chain, getter prefers it."""
+
+    def __init__(self, result_chain):
+        self.result_chain = result_chain
+        self._completion_text = ""
+        self.reasoning_content = "thinking"
+
+    @property
+    def completion_text(self):
+        if self.result_chain:
+            return self.result_chain
+        return self._completion_text
+
+    @completion_text.setter
+    def completion_text(self, value):
+        if self.result_chain:
+            self.result_chain = value
+        else:
+            self._completion_text = value
+
+
+async def test_rewrite_replaces_chained_text_and_clears_reasoning():
+    from astrbot.core.newhuman.postprocess_hook import _apply
+    from astrbot.core.newhuman.postprocess import PostprocessResult
+
+    resp = _FakeLLMResponse(result_chain="chained-original")
+    _apply(PostprocessResult(Decision.REWRITE, "改好了"), resp)
+    assert resp.result_chain is None
+    assert resp.completion_text == "改好了"
+
+    resp2 = _FakeLLMResponse(result_chain="chained-original")
+    _apply(PostprocessResult(Decision.REFUSE, ""), resp2)
+    assert resp2.result_chain is None
+    assert resp2.completion_text == ""
+    assert resp2.reasoning_content is None

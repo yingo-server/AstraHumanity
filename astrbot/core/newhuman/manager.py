@@ -103,12 +103,27 @@ class NewPersonaManager:
         self.service = service or PersonaContextService(self.store, templates=templates)
         self.acm = acm
         self.db = db_helper
-        self.default_persona: str = SYSTEM_DEFAULT_PERSONA_ID
+        self.default_persona: str = self._configured_default_persona()
         self.personas: list[PersonaRecord] = []
         self.selected_default_persona: PersonaRecord | None = None
         self.personas_v3: list[dict] = []
         self.selected_default_persona_v3: dict | None = None
         self.persona_v3_config: list[dict] = []
+
+    def _configured_default_persona(self) -> str:
+        conf = getattr(self.acm, "default_conf", None) if self.acm is not None else None
+        if not isinstance(conf, dict):
+            return SYSTEM_DEFAULT_PERSONA_ID
+        agent_runner = conf.get("agent", {}) or {}
+        runner_config = agent_runner.get("config", {}) or {}
+        if agent_runner.get("runtime") == "astrbot":
+            return (
+                (runner_config.get("persona", {}) or {}).get(
+                    "persona_id", SYSTEM_DEFAULT_PERSONA_ID
+                )
+                or SYSTEM_DEFAULT_PERSONA_ID
+            )
+        return runner_config.get("persona_id", SYSTEM_DEFAULT_PERSONA_ID) or SYSTEM_DEFAULT_PERSONA_ID
 
     # ---- lifecycle -------------------------------------------------------
 
@@ -282,8 +297,11 @@ class NewPersonaManager:
         return None
 
     def _default_personality(self) -> dict:
+        rendered = self.service.chat_system_prompt(
+            PersonaContext(persona_id=SYSTEM_DEFAULT_PERSONA_ID)
+        )
         return {
-            "prompt": DEFAULT_SYSTEM_PROMPT,
+            "prompt": rendered,
             "name": SYSTEM_DEFAULT_PERSONA_ID,
             "begin_dialogs": [],
             "mood_imitation_dialogs": [],
@@ -398,9 +416,28 @@ class NewPersonaManager:
         personas_v3: list[dict] = []
         selected_default_persona: dict | None = None
         for persona_cfg in v3_persona_config:
+            bd_processed: list[dict] = []
+            begin_dialogs = persona_cfg.get("begin_dialogs") or []
+            if begin_dialogs:
+                if len(begin_dialogs) % 2 != 0:
+                    logger.error(
+                        "%s 人格情景预设对话格式不对，条数应该为偶数。",
+                        persona_cfg["name"],
+                    )
+                    begin_dialogs = []
+                user_turn = True
+                for dialog in begin_dialogs:
+                    bd_processed.append(
+                        {
+                            "role": "user" if user_turn else "assistant",
+                            "content": dialog,
+                            "_no_save": True,
+                        }
+                    )
+                    user_turn = not user_turn
             persona = {
                 **persona_cfg,
-                "_begin_dialogs_processed": [],
+                "_begin_dialogs_processed": bd_processed,
                 "_mood_imitation_dialogs_processed": "",
             }
             if persona["name"] == self.default_persona:
