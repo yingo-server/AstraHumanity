@@ -83,7 +83,9 @@
     "noPersona": "ペルソナなし",
     "noPersonaDescription": "ペルソナプロンプトの注入とペルソナ後処理レビューを明示的に無効にします",
     "inherit": "既定値に従う",
-    "inheritDescription": "既定のペルソナ設定の継承を復元します"
+    "inheritDescription": "既定のペルソナ設定の継承を復元します",
+    "dialogueSent": "要件を送信して保存しました",
+    "saveError": "保存に失敗しました"
   },
   "personaQuickPreview": {
     "legacySelection": "このペルソナには名前で保存された選択があります。",

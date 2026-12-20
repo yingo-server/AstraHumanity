@@ -177,7 +177,7 @@
     "empty": "暂无已配置的模型，点击上方的\"获取模型列表\"添加",
     "noModelsFound": "未找到可用模型",
     "fetchError": "获取模型列表失败",
-    "addSuccess": "模型 {model} 添加成功",
+    "addSuccess": "添加成功",
     "deleteConfirm": "确定要删除模型 {id} 吗？",
     "deleteSuccess": "模型删除成功",
     "deleteError": "模型删除失败",
@@ -214,6 +214,9 @@
       "creation": "人格对话",
       "summary": "要求摘要",
       "postprocess": "人格审查"
-    }
+    },
+    "cancel": "取消",
+    "addConfirm": "添加",
+    "addError": "添加失败"
   }
 }

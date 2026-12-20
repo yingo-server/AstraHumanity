@@ -90,7 +90,7 @@ function showNotice(message: string, color: "success" | "error" = "success") {
 }
 
 function handleDialogueSent(message: string) {
-  showNotice(message || tm("dialogue.sent"), "success");
+  showNotice(message || tm("personaSelector.dialogueSent"), "success");
   loadPersonasInFolder(currentFolderId.value);
 }
 
@@ -157,11 +157,11 @@ const labels = computed(() => ({
   defaultItem: tm("personaSelector.defaultPersona"),
   noDescription: tm("personaSelector.noDescription"),
   createButton: tm("personaSelector.createPersona"),
-  editButton: tm("personaSelector.editPersona") || "Edit",
+  editButton: tm("personaSelector.editPersona"),
   confirmButton: t("core.common.confirm"),
   cancelButton: t("core.common.cancel"),
-  rootFolder: tm("personaSelector.rootFolder") || "全部人格",
-  emptyFolder: tm("personaSelector.emptyFolder") || "此文件夹为空",
+  rootFolder: tm("personaSelector.rootFolder"),
+  emptyFolder: tm("personaSelector.emptyFolder"),
 }));
 
 // 格式化显示值
@@ -267,7 +267,7 @@ async function handlePersonaDeleted(message: string) {
 
 // 错误处理
 function handleError(error: string) {
-  showNotice(error || tm("messages.saveError"), "error");
+  showNotice(error || tm("personaSelector.saveError"), "error");
 }
 
 // 初始化加载文件夹树

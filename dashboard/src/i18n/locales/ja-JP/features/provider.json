@@ -177,7 +177,7 @@
     "empty": "設定済みのモデルがありません。上の「モデル一覧を取得」をクリックして追加してください",
     "noModelsFound": "利用可能なモデルが見つかりません",
     "fetchError": "モデル一覧の取得に失敗しました",
-    "addSuccess": "モデル {model} を追加しました",
+    "addSuccess": "追加しました",
     "deleteConfirm": "モデル {id} を削除してもよろしいですか？",
     "deleteSuccess": "モデルを削除しました",
     "deleteError": "モデルの削除に失敗しました",
@@ -214,6 +214,9 @@
       "creation": "ペルソナ対話",
       "summary": "要件要約",
       "postprocess": "ペルソナ審査"
-    }
+    },
+    "cancel": "キャンセル",
+    "addConfirm": "追加",
+    "addError": "追加に失敗しました"
   }
 }

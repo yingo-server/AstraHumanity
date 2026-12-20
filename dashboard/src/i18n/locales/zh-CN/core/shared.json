@@ -83,7 +83,9 @@
     "noPersona": "不使用人格",
     "noPersonaDescription": "显式关闭人格提示词注入与人格后处理审查",
     "inherit": "跟随默认",
-    "inheritDescription": "恢复继承默认人格设置"
+    "inheritDescription": "恢复继承默认人格设置",
+    "dialogueSent": "要求已发送并保存",
+    "saveError": "保存失败"
   },
   "personaQuickPreview": {
     "legacySelection": "此人格还有按旧名称保存的选择。",

@@ -94,91 +94,6 @@
             </v-col>
 
             <v-col cols="12" md="6" class="persona-panels-col">
-              <section class="persona-capabilities-section">
-                <h3 class="persona-section-title">
-                  {{ tm("form.capabilities") }}
-                </h3>
-                <p class="persona-section-description">
-                  {{ tm("form.capabilitiesHelp") }}
-                </p>
-                <PersonaCapabilitiesEditor
-                  v-model:tools="personaForm.tools"
-                  v-model:skills="personaForm.skills"
-                  :available-tools="availableTools"
-                  :available-skills="availableSkills"
-                  :loading-tools="loadingTools"
-                  :loading-skills="loadingSkills"
-                  :saving="saving ? 'tools' : ''"
-                />
-              </section>
-
-              <v-expansion-panels
-                v-model="expandedPanels"
-                multiple
-                class="persona-dialogs-panels"
-              >
-                <v-expansion-panel value="dialogs" elevation="0">
-                  <v-expansion-panel-title>
-                    <v-icon class="mr-2">mdi-chat</v-icon>
-                    {{ tm("form.presetDialogs") }}
-                    <v-chip
-                      v-if="personaForm.begin_dialogs.length > 0"
-                      size="small"
-                      color="primary"
-                      variant="tonal"
-                      class="ml-2"
-                    >
-                      {{ Math.floor(personaForm.begin_dialogs.length / 2) }}
-                    </v-chip>
-                  </v-expansion-panel-title>
-
-                  <v-expansion-panel-text>
-                    <p class="text-body-2 text-medium-emphasis mb-3">
-                      {{ tm("form.presetDialogsHelp") }}
-                    </p>
-
-                    <v-textarea
-                      v-for="(dialog, index) in personaForm.begin_dialogs"
-                      :key="index"
-                      v-model="personaForm.begin_dialogs[index]"
-                      :label="
-                        index % 2 === 0
-                          ? tm('form.userMessage')
-                          : tm('form.assistantMessage')
-                      "
-                      :rules="getDialogRules(index)"
-                      variant="outlined"
-                      rows="2"
-                      density="comfortable"
-                      class="mb-3"
-                    >
-                      <template #append>
-                        <v-btn
-                          icon="mdi-delete"
-                          variant="text"
-                          size="small"
-                          color="error"
-                          @click="removeDialog(index)"
-                        />
-                      </template>
-                    </v-textarea>
-
-                    <v-btn
-                      color="primary"
-                      variant="tonal"
-                      prepend-icon="mdi-plus"
-                      block
-                      @click="addDialogPair"
-                    >
-                      {{ tm("buttons.addDialogPair") }}
-                    </v-btn>
-                  </v-expansion-panel-text>
-                </v-expansion-panel>
-              </v-expansion-panels>
-            </v-col>
-          </v-row>
-        </v-form>
-
         <section
           v-if="activePersonaId"
           class="persona-dialogue-section mt-4"
@@ -289,6 +204,91 @@
             </div>
           </v-card>
         </section>
+              <section class="persona-capabilities-section">
+                <h3 class="persona-section-title">
+                  {{ tm("form.capabilities") }}
+                </h3>
+                <p class="persona-section-description">
+                  {{ tm("form.capabilitiesHelp") }}
+                </p>
+                <PersonaCapabilitiesEditor
+                  v-model:tools="personaForm.tools"
+                  v-model:skills="personaForm.skills"
+                  :available-tools="availableTools"
+                  :available-skills="availableSkills"
+                  :loading-tools="loadingTools"
+                  :loading-skills="loadingSkills"
+                  :saving="saving ? 'tools' : ''"
+                />
+              </section>
+
+              <v-expansion-panels
+                v-model="expandedPanels"
+                multiple
+                class="persona-dialogs-panels"
+              >
+                <v-expansion-panel value="dialogs" elevation="0">
+                  <v-expansion-panel-title>
+                    <v-icon class="mr-2">mdi-chat</v-icon>
+                    {{ tm("form.presetDialogs") }}
+                    <v-chip
+                      v-if="personaForm.begin_dialogs.length > 0"
+                      size="small"
+                      color="primary"
+                      variant="tonal"
+                      class="ml-2"
+                    >
+                      {{ Math.floor(personaForm.begin_dialogs.length / 2) }}
+                    </v-chip>
+                  </v-expansion-panel-title>
+
+                  <v-expansion-panel-text>
+                    <p class="text-body-2 text-medium-emphasis mb-3">
+                      {{ tm("form.presetDialogsHelp") }}
+                    </p>
+
+                    <v-textarea
+                      v-for="(dialog, index) in personaForm.begin_dialogs"
+                      :key="index"
+                      v-model="personaForm.begin_dialogs[index]"
+                      :label="
+                        index % 2 === 0
+                          ? tm('form.userMessage')
+                          : tm('form.assistantMessage')
+                      "
+                      :rules="getDialogRules(index)"
+                      variant="outlined"
+                      rows="2"
+                      density="comfortable"
+                      class="mb-3"
+                    >
+                      <template #append>
+                        <v-btn
+                          icon="mdi-delete"
+                          variant="text"
+                          size="small"
+                          color="error"
+                          @click="removeDialog(index)"
+                        />
+                      </template>
+                    </v-textarea>
+
+                    <v-btn
+                      color="primary"
+                      variant="tonal"
+                      prepend-icon="mdi-plus"
+                      block
+                      @click="addDialogPair"
+                    >
+                      {{ tm("buttons.addDialogPair") }}
+                    </v-btn>
+                  </v-expansion-panel-text>
+                </v-expansion-panel>
+              </v-expansion-panels>
+            </v-col>
+          </v-row>
+        </v-form>
+
       </v-card-text>
 
       <v-card-actions class="persona-form-actions">

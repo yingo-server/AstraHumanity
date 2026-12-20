@@ -726,7 +726,9 @@ export function useProviderSources(options: UseProviderSourcesOptions) {
     if (cfg?.newhuman?.postprocess?.enable !== false) {
       add('postprocess', cfg?.newhuman?.postprocess?.provider_id)
     }
-    add('chat', cfg?.agent?.config?.model?.provider_id)
+    if (!cfg?.agent?.runtime || cfg.agent.runtime === 'astrbot') {
+      add('chat', cfg?.agent?.config?.model?.provider_id)
+    }
   }
 
   async function loadSceneUsage() {
@@ -825,6 +827,7 @@ export function useProviderSources(options: UseProviderSourcesOptions) {
 
   async function loadConfig() {
     await loadProviderTemplate()
+    void loadSceneUsage()
   }
 
   async function loadProviderTemplate() {

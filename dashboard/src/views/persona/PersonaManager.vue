@@ -208,6 +208,15 @@
               color="primary"
               variant="tonal"
               size="small"
+              prepend-icon="mdi-forum-outline"
+              @click="openDialogueFromViewDialog"
+            >
+              {{ tm("dialogue.title") }}
+            </v-btn>
+            <v-btn
+              color="primary"
+              variant="tonal"
+              size="small"
               prepend-icon="mdi-pencil"
               @click="openEditFromViewDialog"
             >
@@ -703,9 +712,9 @@ export default defineComponent({
         const cfg: any = res.data?.data?.config || {};
         const agent = cfg.agent || {};
         const id =
-          agent?.config?.persona?.persona_id ||
-          agent?.config?.persona_id ||
-          "";
+          agent?.runtime === "astrbot"
+            ? agent?.config?.persona?.persona_id
+            : agent?.config?.persona_id;
         this.defaultPersonaId = typeof id === "string" ? id : "";
       } catch {
         this.defaultPersonaId = "";
@@ -718,17 +727,14 @@ export default defineComponent({
         const res = await systemConfigApi.get();
         const cfg: any = structuredClone(res.data?.data?.config || {});
         if (!cfg.agent) cfg.agent = {};
-        if (cfg.agent.runtime && cfg.agent.runtime !== "astrbot") {
-          cfg.agent.config = {
-            ...(cfg.agent.config || {}),
-            persona_id: persona.persona_id,
-          };
-        } else {
-          cfg.agent.config = cfg.agent.config || {};
+        cfg.agent.config = cfg.agent.config || {};
+        if (cfg.agent.runtime === "astrbot") {
           cfg.agent.config.persona = {
             ...(cfg.agent.config.persona || {}),
             persona_id: persona.persona_id,
           };
+        } else {
+          cfg.agent.config.persona_id = persona.persona_id;
         }
         const updateRes = await systemConfigApi.update(cfg);
         if (updateRes.data?.status !== "ok") {
@@ -789,6 +795,10 @@ export default defineComponent({
       this.editingPersona = this.viewingPersona;
       this.showViewDialog = false;
       this.showPersonaDialog = true;
+    },
+
+    openDialogueFromViewDialog() {
+      this.openEditFromViewDialog();
     },
 
     handlePersonaSaved(message: string) {

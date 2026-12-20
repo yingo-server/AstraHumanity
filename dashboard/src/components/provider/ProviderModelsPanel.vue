@@ -653,6 +653,13 @@ const isProviderSaving = (providerId) => props.savingProviders.includes(provider
     monospace;
 }
 
+.provider-model-row__scenes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+
 .provider-model-row__subtitle {
   margin-top: 4px;
   color: rgba(var(--v-theme-on-surface), 0.56);

@@ -83,7 +83,9 @@
     "noPersona": "No persona",
     "noPersonaDescription": "Explicitly disable persona prompt injection and persona post-processing review",
     "inherit": "Inherit default",
-    "inheritDescription": "Restore inheritance from the default persona setting"
+    "inheritDescription": "Restore inheritance from the default persona setting",
+    "dialogueSent": "Requirement sent and saved",
+    "saveError": "Failed to save"
   },
   "personaQuickPreview": {
     "legacySelection": "This persona still has selections saved by name.",
