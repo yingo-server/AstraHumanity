@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import asyncio
+import uuid
+import time
 import datetime
 import os
 from dataclasses import dataclass
@@ -466,17 +468,69 @@ class AuthService:
         except (TypeError, ValueError):
             return 0
 
-    def bump_token_version(self) -> int:
-        """Invalidate all previously issued dashboard JWTs (logout)."""
-        version = self.token_version() + 1
-        self.config["dashboard"]["jwt_token_version"] = version
+    @staticmethod
+    def is_jti_revoked(config, jti: str) -> bool:
+        if not isinstance(jti, str) or not jti:
+            return False
+        revoked = (config.get("dashboard", {}) or {}).get("revoked_jtis", [])
+        if not isinstance(revoked, list):
+            return False
+        now = time.time()
+        for item in revoked:
+            if (
+                isinstance(item, dict)
+                and item.get("jti") == jti
+                and (item.get("exp", 0) or 0) > now
+            ):
+                return True
+        return False
+
+    def is_jwt_revoked(self, jti: str) -> bool:
+        return self.is_jti_revoked(self.config, jti)
+
+    def revoke_jwt(self, token: str) -> None:
+        """Revoke the specific dashboard JWT used to log out."""
+        secret = (self.config.get("dashboard", {}) or {}).get("jwt_secret")
+        if not token or not secret:
+            return
+        try:
+            payload = jwt.decode(
+                token,
+                secret,
+                algorithms=["HS256"],
+                options={"verify_exp": False},
+            )
+        except Exception:
+            return
+        jti = payload.get("jti")
+        if not isinstance(jti, str) or not jti:
+            return
+        dashboard = self.config.setdefault("dashboard", {})
+        revoked = dashboard.get("revoked_jtis")
+        if not isinstance(revoked, list):
+            revoked = []
+        now = time.time()
+        revoked = [
+            item
+            for item in revoked
+            if isinstance(item, dict)
+            and (item.get("exp", 0) or 0) > now
+            and item.get("jti") != jti
+        ]
+        exp = payload.get("exp", now + DASHBOARD_JWT_COOKIE_MAX_AGE)
+        try:
+            exp_value = float(exp)
+        except (TypeError, ValueError):
+            exp_value = now + DASHBOARD_JWT_COOKIE_MAX_AGE
+        revoked.append({"jti": jti, "exp": exp_value})
+        dashboard["revoked_jtis"] = revoked[-500:]
         self.config.save_config()
-        return version
 
     def generate_jwt(self, username: str, *, auth_source: str = "password"):
         payload = {
             "username": username,
             "token_version": self.token_version(),
+            "jti": uuid.uuid4().hex,
             "exp": datetime.datetime.now(datetime.UTC) + datetime.timedelta(days=7),
         }
         if auth_source != "password":

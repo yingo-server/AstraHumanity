@@ -1282,8 +1282,8 @@ async def test_v1_backup_path_rejects_traversal(asgi_client: httpx.AsyncClient):
         headers=_jwt_headers(),
     )
 
-    assert download_response.status_code == 200
-    assert delete_response.status_code == 200
+    assert download_response.status_code == 400
+    assert delete_response.status_code == 400
     assert download_response.json()["status"] == "error"
     assert delete_response.json()["status"] == "error"
     assert "非法路径" in download_response.json()["message"]

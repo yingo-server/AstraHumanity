@@ -673,8 +673,9 @@ class ConfigProfileService:
             conf_id = await self.acm.create_conf(name=name, config=profile_config)
         await self.core_lifecycle.reload_pipeline_scheduler(conf_id)
         mgr = getattr(self.core_lifecycle, "persona_mgr", None)
-        if mgr is not None:
-            await mgr.reload()
+        reload = getattr(mgr, "reload", None)
+        if callable(reload):
+            await reload()
         return {"conf_id": conf_id}
 
     async def create_profile_from_dashboard_payload(
@@ -791,8 +792,9 @@ class ConfigProfileService:
             await revoke_user_trusted_devices(self.db)
         await self.core_lifecycle.reload_pipeline_scheduler(config_id)
         mgr = getattr(self.core_lifecycle, "persona_mgr", None)
-        if mgr is not None:
-            await mgr.reload()
+        reload = getattr(mgr, "reload", None)
+        if callable(reload):
+            await reload()
         warning = await _validate_neo_connectivity(config)
         if warning:
             return f"保存成功。{warning}"
@@ -859,8 +861,9 @@ class ConfigProfileService:
                 for key in [k for k, v in mapping.items() if v == config_id]:
                     mapping.pop(key, None)
         mgr = getattr(self.core_lifecycle, "persona_mgr", None)
-        if mgr is not None:
-            await mgr.reload()
+        reload = getattr(mgr, "reload", None)
+        if callable(reload):
+            await reload()
 
     async def delete_profile_from_dashboard_payload(self, payload: object) -> str:
         data = payload if isinstance(payload, dict) else {}

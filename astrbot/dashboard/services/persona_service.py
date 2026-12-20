@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any
+
 import logging
 
 from astrbot.core.core_lifecycle import AstrBotCoreLifecycle
@@ -57,7 +59,8 @@ class PersonaService:
 
     async def _persona_with_context(self, persona) -> dict:
         data = self.serialize_persona(persona)
-        ctx = await self.persona_mgr.get_persona_context(persona.persona_id)
+        get_context = getattr(self.persona_mgr, "get_persona_context", None)
+        ctx = await get_context(persona.persona_id) if callable(get_context) else None
         if ctx is not None:
             data["messages"] = [
                 {
@@ -167,21 +170,28 @@ class PersonaService:
 
         self._validate_begin_dialogs(begin_dialogs)
 
+        create_kwargs: dict[str, Any] = {
+            "persona_id": persona_id,
+            "system_prompt": system_prompt,
+            "begin_dialogs": begin_dialogs if begin_dialogs else None,
+            "tools": tools,
+            "skills": skills,
+            "custom_error_message": custom_error_message,
+            "folder_id": folder_id,
+            "sort_order": sort_order,
+        }
+        # Only forward optional prompt/context fields when set, keeping
+        # compatibility with older or third-party persona managers.
+        if chat_prefix_prompt:
+            create_kwargs["chat_prefix_prompt"] = chat_prefix_prompt
+        if postprocess_prompt:
+            create_kwargs["postprocess_prompt"] = postprocess_prompt
+        if isinstance(messages, list) and messages:
+            create_kwargs["messages"] = messages
+        if isinstance(objectives, list) and objectives:
+            create_kwargs["objectives"] = objectives
         try:
-            persona = await self.persona_mgr.create_persona(
-                persona_id=persona_id,
-                system_prompt=system_prompt,
-                begin_dialogs=begin_dialogs if begin_dialogs else None,
-                tools=tools,
-                skills=skills,
-                custom_error_message=custom_error_message,
-                folder_id=folder_id,
-                sort_order=sort_order,
-                chat_prefix_prompt=chat_prefix_prompt or "",
-                postprocess_prompt=postprocess_prompt or "",
-                messages=messages if isinstance(messages, list) else None,
-                objectives=objectives if isinstance(objectives, list) else None,
-            )
+            persona = await self.persona_mgr.create_persona(**create_kwargs)
         except ValueError as exc:
             raise PersonaServiceError(str(exc), 409) from exc
 

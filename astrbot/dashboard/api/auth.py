@@ -115,27 +115,23 @@ def _extract_dashboard_jwt(request: Request) -> str | None:
     return None
 
 
-def _expected_dashboard_token_version(request: Request) -> int:
+def _check_dashboard_jwt_revoked(request: Request, payload: dict) -> None:
+    """Reject a JWT whose jti was revoked by logout (and expired entries)."""
+    jti = payload.get("jti")
+    if not isinstance(jti, str) or not jti:
+        # Legacy/manual tokens without jti are not individually revocable.
+        return
     services = getattr(request.app.state, "services", None)
     auth_service = getattr(services, "auth", None) if services is not None else None
-    config = getattr(auth_service, "config", None)
-    if config is None:
-        lifecycle = getattr(request.app.state, "core_lifecycle", None)
-        config = getattr(lifecycle, "astrbot_config", None)
-    try:
-        dashboard = (config or {}).get("dashboard", {}) if config is not None else {}
-        return int((dashboard or {}).get("jwt_token_version", 0) or 0)
-    except (TypeError, ValueError):
-        return 0
-
-
-def _check_dashboard_token_version(request: Request, payload: dict) -> None:
-    try:
-        version = int(payload.get("token_version", 0) or 0)
-    except (TypeError, ValueError):
-        raise ApiError("Token 无效", status_code=401) from None
-    if version != _expected_dashboard_token_version(request):
-        raise ApiError("Token 无效", status_code=401)
+    checker = getattr(auth_service, "is_jwt_revoked", None)
+    if callable(checker):
+        try:
+            if checker(jti):
+                raise ApiError("Token 无效", status_code=401)
+        except ApiError:
+            raise
+        except Exception:
+            pass
 
 
 async def require_dashboard_user(request: Request) -> str:
@@ -159,7 +155,7 @@ async def require_dashboard_user(request: Request) -> str:
 
     if "token_type" in payload:
         raise ApiError("Token 无效", status_code=401)
-    _check_dashboard_token_version(request, payload)
+    _check_dashboard_jwt_revoked(request, payload)
 
     username = payload.get("username")
     if not isinstance(username, str) or not username.strip():
@@ -230,7 +226,7 @@ async def require_scope(request: Request, scope: str) -> AuthContext:
 
     if "token_type" in payload:
         raise ApiError("Invalid token", status_code=401)
-    _check_dashboard_token_version(request, payload)
+    _check_dashboard_jwt_revoked(request, payload)
 
     username = payload.get("username")
     if not isinstance(username, str) or not username.strip():
@@ -465,12 +461,14 @@ async def dashboard_login(
 async def logout(request: Request):
     services = getattr(request.app.state, "services", None)
     service = getattr(services, "auth", None) if services is not None else None
-    bump = getattr(service, "bump_token_version", None)
-    if callable(bump):
-        try:
-            bump()
-        except Exception:
-            pass
+    revoke = getattr(service, "revoke_jwt", None)
+    if callable(revoke):
+        token = _extract_dashboard_jwt(request)
+        if token:
+            try:
+                revoke(token)
+            except Exception:
+                pass
     response = JSONResponse(
         ok(message="已退出登录"),
         status_code=200,

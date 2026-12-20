@@ -7207,6 +7207,37 @@
         },
         "x-astrbot-scope": "chat"
       }
+    },
+    "/api/v1/personas/{persona_id}/requirements": {
+      "post": {
+        "tags": [
+          "Personas"
+        ],
+        "summary": "Send a persona-creation requirement",
+        "operationId": "addPersonaRequirement",
+        "x-astrbot-scope": "persona",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/PersonaId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonaRequirementRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Ok"
+          }
+        },
+        "description": "**Required scope:** `persona`"
+      }
     }
   },
   "components": {
@@ -8896,6 +8927,19 @@
           }
         },
         "additionalProperties": true
+      },
+      "PersonaRequirementRequest": {
+        "type": "object",
+        "required": [
+          "requirement"
+        ],
+        "properties": {
+          "requirement": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          }
+        }
       }
     }
   }
