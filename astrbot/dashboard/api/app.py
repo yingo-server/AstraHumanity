@@ -1,8 +1,11 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
+from typing import Any
 
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from pydantic import ValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.gzip import GZipMiddleware
@@ -168,6 +171,41 @@ def create_dashboard_asgi_app(
         return JSONResponse(
             error(exc.message, exc.data),
             status_code=exc.status_code,
+        )
+
+    def _validation_details(exc: Exception) -> list[dict[str, Any]]:
+        details: list[dict[str, Any]] = []
+        for item in getattr(exc, "errors", lambda: [])():
+            if not isinstance(item, dict):
+                continue
+            loc = item.get("loc") or ()
+            details.append(
+                {
+                    "loc": ".".join(str(part) for part in loc),
+                    "msg": str(item.get("msg", "Invalid value")),
+                    "type": str(item.get("type", "value_error")),
+                }
+            )
+        return details
+
+    @app.exception_handler(RequestValidationError)
+    async def request_validation_error_handler(
+        _request: Request, exc: RequestValidationError
+    ):
+        # Keep the dashboard envelope and never echo submitted input values
+        # (passwords / secrets / codes) back to the client.
+        return JSONResponse(
+            error("请求参数校验失败", _validation_details(exc)),
+            status_code=422,
+        )
+
+    @app.exception_handler(ValidationError)
+    async def pydantic_validation_error_handler(
+        _request: Request, exc: ValidationError
+    ):
+        return JSONResponse(
+            error("请求参数校验失败", _validation_details(exc)),
+            status_code=422,
         )
 
     @app.exception_handler(ValueError)

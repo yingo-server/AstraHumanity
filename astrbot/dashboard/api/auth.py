@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 
 from astrbot.core.workspace import API_KEY_USERNAME_PREFIX
-from astrbot.dashboard.responses import ApiError
+from astrbot.dashboard.responses import ApiError, error, ok
 from astrbot.dashboard.schemas import (
     AccountUpdateRequest,
     AuthSetupRequest,
@@ -47,9 +47,17 @@ class AuthContext:
 
 @dataclass(frozen=True)
 class ScopeDependency:
-    """Authenticate a request and expose its API key scope to OpenAPI."""
+    """Authenticate a request and expose its API key scope to OpenAPI.
+
+    ``scope`` is the route's documented base scope (also used for the
+    ``x-astrbot-scope`` OpenAPI annotation).  ``effective_scope`` optionally
+    names the stricter sub-scope that is actually enforced at runtime, e.g.
+    ``plugin:install`` for endpoints that mutate installed plugin code while
+    the route still documents the ``plugin`` base scope.
+    """
 
     scope: str
+    effective_scope: str | None = None
 
     async def __call__(self, request: Request) -> AuthContext:
         """Require the configured scope for a request.
@@ -60,7 +68,7 @@ class ScopeDependency:
         Returns:
             Authentication context for the authorized caller.
         """
-        return await require_scope(request, self.scope)
+        return await require_scope(request, self.effective_scope or self.scope)
 
 
 def _extract_raw_api_key(request: Request) -> str | None:
@@ -107,6 +115,29 @@ def _extract_dashboard_jwt(request: Request) -> str | None:
     return None
 
 
+def _expected_dashboard_token_version(request: Request) -> int:
+    services = getattr(request.app.state, "services", None)
+    auth_service = getattr(services, "auth", None) if services is not None else None
+    config = getattr(auth_service, "config", None)
+    if config is None:
+        lifecycle = getattr(request.app.state, "core_lifecycle", None)
+        config = getattr(lifecycle, "astrbot_config", None)
+    try:
+        dashboard = (config or {}).get("dashboard", {}) if config is not None else {}
+        return int((dashboard or {}).get("jwt_token_version", 0) or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _check_dashboard_token_version(request: Request, payload: dict) -> None:
+    try:
+        version = int(payload.get("token_version", 0) or 0)
+    except (TypeError, ValueError):
+        raise ApiError("Token 无效", status_code=401) from None
+    if version != _expected_dashboard_token_version(request):
+        raise ApiError("Token 无效", status_code=401)
+
+
 async def require_dashboard_user(request: Request) -> str:
     if username := _get_dashboard_state_username(request):
         return username
@@ -128,6 +159,7 @@ async def require_dashboard_user(request: Request) -> str:
 
     if "token_type" in payload:
         raise ApiError("Token 无效", status_code=401)
+    _check_dashboard_token_version(request, payload)
 
     username = payload.get("username")
     if not isinstance(username, str) or not username.strip():
@@ -198,6 +230,7 @@ async def require_scope(request: Request, scope: str) -> AuthContext:
 
     if "token_type" in payload:
         raise ApiError("Invalid token", status_code=401)
+    _check_dashboard_token_version(request, payload)
 
     username = payload.get("username")
     if not isinstance(username, str) or not username.strip():
@@ -216,15 +249,9 @@ def _payload(payload) -> dict:
 
 
 def _auth_result_payload(result: AuthServiceResult) -> dict:
-    data = result.data if result.data is not None else {}
-    payload = {
-        "status": result.status,
-        "message": result.message,
-        "data": data,
-    }
-    if result.status == "error" and result.data is None:
-        payload["data"] = None
-    return payload
+    if result.status == "ok":
+        return ok(result.data, result.message)
+    return error(result.message or "Request failed", result.data)
 
 
 def _use_secure_dashboard_jwt_cookie(request: Request) -> bool:
@@ -436,11 +463,28 @@ async def dashboard_login(
 
 @router.post("/auth/logout")
 async def logout(request: Request):
+    services = getattr(request.app.state, "services", None)
+    service = getattr(services, "auth", None) if services is not None else None
+    bump = getattr(service, "bump_token_version", None)
+    if callable(bump):
+        try:
+            bump()
+        except Exception:
+            pass
     response = JSONResponse(
-        {"status": "ok", "message": "已退出登录", "data": {}},
+        ok(message="已退出登录"),
         status_code=200,
     )
     _clear_dashboard_jwt_cookie(request, response)
+    secure = _use_secure_dashboard_jwt_cookie(request)
+    for path in ("/api/auth/login", "/api/v1/auth/login", "/api/auth"):
+        response.delete_cookie(
+            TOTP_TRUSTED_DEVICE_COOKIE_NAME,
+            httponly=True,
+            samesite="strict",
+            secure=secure,
+            path=path,
+        )
     return response
 
 

@@ -10,6 +10,8 @@ from astrbot.core.utils.datetime_utils import normalize_datetime_utc
 
 from .auth_service import (
     ALL_OPEN_API_SCOPES,
+    DEFAULT_API_KEY_SCOPES,
+    PLUGIN_INSTALL_SCOPE,
     CHAT_ADMIN_SCOPE,
     CONFIG_EDIT_ADMIN_SCOPE,
     DEFAULT_OPEN_API_SCOPES,
@@ -66,7 +68,7 @@ class ApiKeyService:
     @staticmethod
     def _normalize_scopes(raw_scopes: Any) -> list[str]:
         if raw_scopes is None:
-            return list(DEFAULT_OPEN_API_SCOPES)
+            return list(DEFAULT_API_KEY_SCOPES)
         if not isinstance(raw_scopes, list):
             raise ApiKeyServiceError("Invalid scopes")
 
@@ -85,6 +87,8 @@ class ApiKeyService:
             )
         if CHAT_ADMIN_SCOPE in scopes and "chat" not in scopes:
             raise ApiKeyServiceError(f"{CHAT_ADMIN_SCOPE} requires the chat scope")
+        if PLUGIN_INSTALL_SCOPE in scopes and "plugin" not in scopes:
+            raise ApiKeyServiceError(f"{PLUGIN_INSTALL_SCOPE} requires the plugin scope")
         for scope in tuple(scopes):
             scopes.extend(OPEN_API_SCOPE_INCLUDES.get(scope, ()))
         normalized_scopes = list(dict.fromkeys(scopes))

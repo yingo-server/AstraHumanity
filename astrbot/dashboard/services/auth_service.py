@@ -54,6 +54,7 @@ from astrbot.dashboard.password_state import (
 
 CHAT_ADMIN_SCOPE = "chat:admin"
 CONFIG_EDIT_ADMIN_SCOPE = "config:edit_admin"
+PLUGIN_INSTALL_SCOPE = "plugin:install"
 
 DEFAULT_OPEN_API_SCOPES = (
     "bot",
@@ -64,13 +65,18 @@ DEFAULT_OPEN_API_SCOPES = (
     "chat",
     "data",
     "file",
-    "plugin",
-    "mcp",
     "skill",
 )
 
+# Scopes granted when an API key is created without an explicit scope list.
+# Kept minimal: privileged scopes (plugin/mcp/config edits) must be explicit.
+DEFAULT_API_KEY_SCOPES = ("chat", "im", "file")
+
 ALL_OPEN_API_SCOPES = (
     *DEFAULT_OPEN_API_SCOPES,
+    "plugin",
+    "mcp",
+    PLUGIN_INSTALL_SCOPE,
     CHAT_ADMIN_SCOPE,
     CONFIG_EDIT_ADMIN_SCOPE,
 )
@@ -451,9 +457,26 @@ class AuthService:
 
         return AuthServiceResult(message="Updated account successfully")
 
+    def token_version(self) -> int:
+        try:
+            return int(
+                (self.config.get("dashboard", {}) or {}).get("jwt_token_version", 0)
+                or 0
+            )
+        except (TypeError, ValueError):
+            return 0
+
+    def bump_token_version(self) -> int:
+        """Invalidate all previously issued dashboard JWTs (logout)."""
+        version = self.token_version() + 1
+        self.config["dashboard"]["jwt_token_version"] = version
+        self.config.save_config()
+        return version
+
     def generate_jwt(self, username: str, *, auth_source: str = "password"):
         payload = {
             "username": username,
+            "token_version": self.token_version(),
             "exp": datetime.datetime.now(datetime.UTC) + datetime.timedelta(days=7),
         }
         if auth_source != "password":

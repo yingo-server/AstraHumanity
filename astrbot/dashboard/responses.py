@@ -10,6 +10,11 @@ class ApiError(Exception):
     status_code: int = 400
     data: Any = None
 
+    def __post_init__(self) -> None:
+        # dataclass Exceptions otherwise leave ``args`` empty when constructed
+        # with keyword arguments, making str(exc) and logging lose the message.
+        Exception.__init__(self, self.message)
+
 
 def ok(data: Any = None, message: str | None = None) -> dict[str, Any]:
     return {"status": "ok", "message": message, "data": {} if data is None else data}

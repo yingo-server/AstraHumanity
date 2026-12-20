@@ -307,7 +307,8 @@
       "file": "上传和访问 API 文件。",
       "plugin": "读取和管理插件。",
       "mcp": "读取和管理 MCP 服务。",
-      "skill": "读取和管理技能。"
+      "skill": "读取和管理技能。",
+      "pluginInstall": "允许安装、更新、卸载插件或修改插件配置"
     },
     "create": "创建 API Key",
     "revoke": "吊销",

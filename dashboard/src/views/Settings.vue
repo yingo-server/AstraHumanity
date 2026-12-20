@@ -667,7 +667,18 @@ const availableScopes = [
     },
     { value: 'data', label: 'data', descriptionKey: 'apiKey.scopeDescriptions.data' },
     { value: 'file', label: 'file', descriptionKey: 'apiKey.scopeDescriptions.file' },
-    { value: 'plugin', label: 'plugin', descriptionKey: 'apiKey.scopeDescriptions.plugin' },
+    {
+        value: 'plugin',
+        label: 'plugin',
+        descriptionKey: 'apiKey.scopeDescriptions.plugin',
+        children: [
+            {
+                value: 'plugin:install',
+                label: 'install',
+                descriptionKey: 'apiKey.scopeDescriptions.pluginInstall'
+            }
+        ]
+    },
     { value: 'mcp', label: 'mcp', descriptionKey: 'apiKey.scopeDescriptions.mcp' },
     { value: 'skill', label: 'skill', descriptionKey: 'apiKey.scopeDescriptions.skill' }
 ];

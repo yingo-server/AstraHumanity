@@ -13,7 +13,7 @@ from fastapi import (
 from fastapi.responses import FileResponse
 
 from astrbot.dashboard.async_utils import run_maybe_async
-from astrbot.dashboard.responses import error, ok
+from astrbot.dashboard.responses import ApiError, ok
 from astrbot.dashboard.schemas import ChatUploadInitRequest, ChatUploadSessionRequest
 from astrbot.dashboard.services.chat_service import ChatService, ChatServiceError
 from astrbot.dashboard.services.file_service import FileService, FileServiceError
@@ -40,7 +40,7 @@ async def _serve_token_file(file_token: str, service: FileService):
     try:
         return FileResponse(await service.resolve_token_file(file_token))
     except FileServiceError as exc:
-        raise HTTPException(status_code=404) from exc
+        raise ApiError("文件链接无效或已过期", status_code=404) from exc
 
 
 def _file_response(file_path: str, mimetype: str | None = None) -> FileResponse:
@@ -49,21 +49,20 @@ def _file_response(file_path: str, mimetype: str | None = None) -> FileResponse:
     return FileResponse(file_path)
 
 
-async def _run_file(operation, *, error_message: str = "File access error"):
+async def _run_file(operation, *, error_message: str = "文件访问失败"):
     try:
         result = await run_maybe_async(operation)
         return result
     except ChatServiceError as exc:
-        return error(str(exc))
-    except (FileNotFoundError, OSError):
-        return error(error_message)
+        raise ApiError(str(exc), status_code=400) from exc
+    except FileNotFoundError as exc:
+        raise ApiError("文件不存在", status_code=404) from exc
+    except OSError as exc:
+        raise ApiError(error_message, status_code=500) from exc
 
 
 async def _run_chat_upload(operation):
-    result = await _run_file(operation)
-    if isinstance(result, dict) and result.get("status") == "error":
-        return result
-    return ok(result)
+    return ok(await _run_file(operation))
 
 
 async def _upload_file(file: UploadFile, service: ChatService):
@@ -166,8 +165,6 @@ async def get_file_by_name(
     service: ChatService = Depends(get_chat_service),
 ):
     result = await _run_file(lambda: service.resolve_webchat_file(filename))
-    if isinstance(result, dict) and result.get("status") == "error":
-        return result
     file_path, mimetype = result
     return _file_response(file_path, mimetype)
 
@@ -180,8 +177,6 @@ async def get_file(
     service: ChatService = Depends(get_chat_service),
 ):
     result = await _run_file(lambda: service.resolve_attachment_file(attachment_id))
-    if isinstance(result, dict) and result.get("status") == "error":
-        return result
     file_path, mimetype = result
     return _file_response(file_path, mimetype)
 
@@ -192,7 +187,10 @@ async def delete_file(
     _auth: AuthContext = Depends(require_file_scope),
     service: ChatService = Depends(get_chat_service),
 ):
-    await service.delete_attachments([attachment_id])
+    try:
+        await service.delete_attachments([attachment_id])
+    except ChatServiceError as exc:
+        raise ApiError(str(exc), status_code=400) from exc
     return ok({"attachment_id": attachment_id})
 
 

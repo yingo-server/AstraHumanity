@@ -1,13 +1,14 @@
 from __future__ import annotations
 
 import asyncio
+import json
 
 from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
 from fastapi.responses import FileResponse
 
 from astrbot.core import logger
 from astrbot.dashboard.async_utils import run_maybe_async
-from astrbot.dashboard.responses import error, ok
+from astrbot.dashboard.responses import ApiError, error, ok
 from astrbot.dashboard.schemas import (
     BackupImportRequest,
     BackupRenameRequest,
@@ -58,11 +59,23 @@ def _safe_backup_filename(filename: str | None) -> str:
 
 
 async def _json_or_empty(request: Request) -> dict:
-    try:
-        data = await request.json()
-    except Exception:
+    raw = await request.body()
+    if not raw or not raw.strip():
         return {}
-    return data if isinstance(data, dict) else {}
+    try:
+        data = json.loads(raw)
+    except Exception as exc:
+        raise ApiError("请求体不是合法 JSON", status_code=400) from exc
+    if not isinstance(data, dict):
+        raise ApiError("请求体应为 JSON 对象", status_code=400)
+    return data
+
+
+def _backup_error_status(exc: Exception) -> int:
+    message = str(exc)
+    if any(token in message for token in ("不存在", "找不到", "未找到", "not found", "Not found")):
+        return 404
+    return 400
 
 
 async def _run(operation, *, prefix: str):
@@ -70,10 +83,12 @@ async def _run(operation, *, prefix: str):
         result = await run_maybe_async(operation)
         return _ok_result(result)
     except BackupServiceError as exc:
-        return error(str(exc))
+        raise ApiError(str(exc), status_code=_backup_error_status(exc)) from exc
+    except ApiError:
+        raise
     except Exception as exc:
         logger.error("%s: %s", prefix, exc, exc_info=True)
-        return error(f"{prefix}: {exc!s}")
+        raise ApiError(prefix, status_code=500) from exc
 
 
 def _download_response(download) -> FileResponse:
@@ -100,16 +115,16 @@ def _download_backup(
             )
         )
     except BackupServiceError as exc:
-        return error(str(exc))
+        raise ApiError(str(exc), status_code=_backup_error_status(exc)) from exc
     except Exception as exc:
         logger.error("下载备份失败: %s", exc, exc_info=True)
-        return error(f"下载备份失败: {exc!s}")
+        raise ApiError("下载备份失败", status_code=500) from exc
 
 
 @router.get("/backups")
 async def list_backups(
-    page: int = Query(default=1),
-    page_size: int = Query(default=20),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
     _auth: AuthContext = Depends(require_system_scope),
     service: BackupService = Depends(get_service),
 ):
@@ -127,8 +142,8 @@ async def list_backups(
 
 @legacy_router.get("/list")
 async def list_dashboard_backups(
-    page: int = Query(default=1),
-    page_size: int = Query(default=20),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
     _username: str = Depends(require_dashboard_user),
     service: BackupService = Depends(get_service),
 ):

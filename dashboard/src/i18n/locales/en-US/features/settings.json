@@ -307,7 +307,8 @@
       "file": "Upload and access API files.",
       "plugin": "Read and manage plugins.",
       "mcp": "Read and manage MCP servers.",
-      "skill": "Read and manage skills."
+      "skill": "Read and manage skills.",
+      "pluginInstall": "Allow installing, updating, uninstalling plugins or editing plugin config"
     },
     "create": "Create API Key",
     "revoke": "Revoke",

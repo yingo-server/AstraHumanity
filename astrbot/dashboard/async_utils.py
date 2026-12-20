@@ -6,7 +6,9 @@ from typing import Any, cast
 
 
 async def resolve_maybe_awaitable[T](value: T | Awaitable[T]) -> T:
-    while inspect.isawaitable(value):
+    # Await the coroutine once; a result that is still awaitable is a value the
+    # caller returned, not something we should loop on forever.
+    if inspect.isawaitable(value):
         value = await cast(Awaitable[T], value)
     return cast(T, value)
 

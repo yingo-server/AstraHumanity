@@ -414,6 +414,19 @@ class AstrBotDashboard:
                 return None, "Token 无效"
         elif "token_type" in payload:
             return None, "Token 无效"
+        if not PluginPageAuth.is_asset_token(payload):
+            try:
+                token_version = int(payload.get("token_version", 0) or 0)
+                expected_version = int(
+                    (self.config.get("dashboard", {}) or {}).get(
+                        "jwt_token_version", 0
+                    )
+                    or 0
+                )
+            except (TypeError, ValueError):
+                return None, "Token 无效"
+            if token_version != expected_version:
+                return None, "Token 无效"
 
         username = payload.get("username")
         if not isinstance(username, str) or not username.strip():

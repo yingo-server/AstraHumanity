@@ -54,7 +54,7 @@ def _parse_int(value: object, default: int, name: str) -> int:
 
 @router.get("/stats")
 async def get_stats(
-    offset_sec: int = Query(default=86400),
+    offset_sec: int = Query(default=86400, ge=0, le=86400 * 365),
     sections: str | None = Query(default=None),
     _auth: AuthContext = Depends(require_system_scope),
     service: StatService = Depends(get_service),
@@ -64,7 +64,7 @@ async def get_stats(
 
 @router.get("/stats/provider-tokens")
 async def get_provider_token_stats(
-    days: int = Query(default=1),
+    days: int = Query(default=1, ge=1, le=365),
     _auth: AuthContext = Depends(require_system_scope),
     service: StatService = Depends(get_service),
 ):

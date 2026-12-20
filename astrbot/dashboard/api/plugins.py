@@ -61,6 +61,7 @@ legacy_router = APIRouter(tags=["Dashboard Plugins"], include_in_schema=False)
 
 
 require_plugin_scope = ScopeDependency("plugin")
+require_plugin_install_scope = ScopeDependency("plugin", effective_scope="plugin:install")
 
 
 async def require_plugin_view_token(request: Request) -> str:
@@ -506,7 +507,7 @@ async def check_plugin_version_support(
 @router.post("/plugins/validate/repo")
 async def validate_plugin_repo(
     payload: PluginValidateRepoRequest,
-    _auth: AuthContext = Depends(require_plugin_scope),
+    _auth: AuthContext = Depends(require_plugin_install_scope),
     service: PluginService = Depends(get_service),
 ):
     return await _run_service(
@@ -528,7 +529,7 @@ async def validate_plugin_repo(
 async def install_plugin_from_repository(
     request: Request,
     payload: PluginInstallRequest,
-    _auth: AuthContext = Depends(require_plugin_scope),
+    _auth: AuthContext = Depends(require_plugin_install_scope),
     service: PluginService = Depends(get_service),
 ):
     body = _model_dict(payload)
@@ -559,7 +560,7 @@ async def install_plugin_from_repository(
 @router.post("/plugins/install/url")
 async def install_plugin_from_url(
     payload: PluginInstallRequest | None = Body(default=None),
-    _auth: AuthContext = Depends(require_plugin_scope),
+    _auth: AuthContext = Depends(require_plugin_install_scope),
     service: PluginService = Depends(get_service),
 ):
     body = _model_dict(payload)
@@ -589,7 +590,7 @@ async def install_plugin_from_url(
 @router.post("/plugins/install/upload")
 async def install_plugin_from_upload(
     request: Request,
-    _auth: AuthContext = Depends(require_plugin_scope),
+    _auth: AuthContext = Depends(require_plugin_install_scope),
     service: PluginService = Depends(get_service),
 ):
     return await _install_plugin_upload(
@@ -726,7 +727,7 @@ async def get_plugin_by_id(
 async def uninstall_plugin_by_id(
     payload: PluginUninstallRequest | None = None,
     plugin_id: str = Query(...),
-    _auth: AuthContext = Depends(require_plugin_scope),
+    _auth: AuthContext = Depends(require_plugin_install_scope),
     service: PluginService = Depends(get_service),
 ):
     body = _model_dict(payload)
@@ -754,7 +755,7 @@ async def get_plugin_config_by_id(
 @router.put("/plugins/config")
 async def update_plugin_config_by_id(
     payload: PluginConfigUpdateRequest,
-    _auth: AuthContext = Depends(require_plugin_scope),
+    _auth: AuthContext = Depends(require_plugin_install_scope),
     service: ConfigFileService = Depends(get_config_file_service),
 ):
     body = _model_dict(payload)
@@ -799,7 +800,7 @@ async def upload_plugin_config_files_by_id(
     request: Request,
     plugin_id: str = Query(...),
     config_key: str = Query(...),
-    _auth: AuthContext = Depends(require_plugin_scope),
+    _auth: AuthContext = Depends(require_plugin_install_scope),
     service: ConfigFileService = Depends(get_config_file_service),
 ):
     _, files = await multipart_parts(request)
@@ -817,7 +818,7 @@ async def upload_plugin_config_files_by_id(
 async def delete_plugin_config_file_by_id(
     payload: PluginConfigFileDeleteRequest | None = None,
     plugin_id: str = Query(...),
-    _auth: AuthContext = Depends(require_plugin_scope),
+    _auth: AuthContext = Depends(require_plugin_install_scope),
     service: ConfigFileService = Depends(get_config_file_service),
 ):
     return ok(
@@ -933,7 +934,7 @@ async def get_plugin(
 async def uninstall_plugin(
     plugin_id: str,
     payload: PluginUninstallRequest | None = None,
-    _auth: AuthContext = Depends(require_plugin_scope),
+    _auth: AuthContext = Depends(require_plugin_install_scope),
     service: PluginService = Depends(get_service),
 ):
     body = _model_dict(payload)
@@ -947,7 +948,7 @@ async def uninstall_plugin(
 async def uninstall_failed_plugin(
     plugin_id: str,
     payload: PluginUninstallRequest | None = None,
-    _auth: AuthContext = Depends(require_plugin_scope),
+    _auth: AuthContext = Depends(require_plugin_install_scope),
     service: PluginService = Depends(get_service),
 ):
     body = _model_dict(payload)
@@ -1005,7 +1006,7 @@ async def update_plugin_log_level(
 async def update_plugin_config(
     plugin_id: str,
     payload: PluginConfigPayload,
-    _auth: AuthContext = Depends(require_plugin_scope),
+    _auth: AuthContext = Depends(require_plugin_install_scope),
     service: ConfigFileService = Depends(get_config_file_service),
 ):
     body = _model_dict(payload)
@@ -1049,7 +1050,7 @@ async def upload_plugin_config_files(
     plugin_id: str,
     config_key: str,
     request: Request,
-    _auth: AuthContext = Depends(require_plugin_scope),
+    _auth: AuthContext = Depends(require_plugin_install_scope),
     service: ConfigFileService = Depends(get_config_file_service),
 ):
     _, files = await multipart_parts(request)
@@ -1067,7 +1068,7 @@ async def upload_plugin_config_files(
 async def delete_plugin_config_file(
     plugin_id: str,
     payload: PluginConfigFileDeleteRequest | None = None,
-    _auth: AuthContext = Depends(require_plugin_scope),
+    _auth: AuthContext = Depends(require_plugin_install_scope),
     service: ConfigFileService = Depends(get_config_file_service),
 ):
     return ok(
@@ -1119,7 +1120,7 @@ async def reload_plugin(
 async def bind_plugin_source(
     plugin_id: str,
     payload: PluginSourceBindRequest,
-    _auth: AuthContext = Depends(require_plugin_scope),
+    _auth: AuthContext = Depends(require_plugin_install_scope),
     service: PluginService = Depends(get_service),
 ):
     body = _model_dict(payload)
@@ -1146,7 +1147,7 @@ async def set_plugin_enabled(
 async def update_plugin(
     plugin_id: str,
     payload: PluginUpdateRequest | None = None,
-    _auth: AuthContext = Depends(require_plugin_scope),
+    _auth: AuthContext = Depends(require_plugin_install_scope),
     service: PluginService = Depends(get_service),
 ):
     body = _model_dict(payload)
