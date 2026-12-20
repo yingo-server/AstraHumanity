@@ -327,6 +327,7 @@ import {
   askForConfirmation as askForConfirmationDialog,
   useConfirmDialog,
 } from "@/utils/confirmDialog";
+import { resolveErrorMessage } from "@/utils/errorUtils";
 import PersonaCapabilitiesEditor from "./PersonaCapabilitiesEditor.vue";
 
 const props = defineProps({
@@ -444,7 +445,7 @@ async function loadTools() {
     }
   } catch (error) {
     availableTools.value = null;
-    emit("error", error?.response?.data?.message || tm("messages.loadToolsError"));
+    emit("error", resolveErrorMessage(error, tm("messages.loadToolsError")));
   } finally {
     loadingTools.value = false;
   }
@@ -464,7 +465,7 @@ async function loadSkills() {
     }
   } catch (error) {
     availableSkills.value = null;
-    emit("error", error?.response?.data?.message || tm("messages.loadSkillsError"));
+    emit("error", resolveErrorMessage(error, tm("messages.loadSkillsError")));
   } finally {
     loadingSkills.value = false;
   }
@@ -548,7 +549,7 @@ async function savePersona() {
     }
   } catch (error) {
     if (session === formSession && props.modelValue) {
-      emit("error", error?.response?.data?.message || tm("messages.saveError"));
+      emit("error", resolveErrorMessage(error, tm("messages.saveError")));
     }
   } finally {
     saving.value = false;
@@ -578,7 +579,7 @@ async function deletePersona() {
       emit("error", response.data?.message || tm("messages.deleteError"));
     }
   } catch (error) {
-    emit("error", error?.response?.data?.message || tm("messages.deleteError"));
+    emit("error", resolveErrorMessage(error, tm("messages.deleteError")));
   } finally {
     saving.value = false;
   }
@@ -673,7 +674,7 @@ async function syncDialogue(persona) {
       activePersonaId.value === personaId
     ) {
       dialogueError.value =
-        error?.response?.data?.message || tm("messages.loadError");
+        resolveErrorMessage(error, tm("messages.loadError"));
       emit("error", dialogueError.value);
     }
   } finally {
@@ -711,7 +712,7 @@ async function submitRequirement() {
       emit("error", response.data?.message || tm("dialogue.failed"));
     }
   } catch (error) {
-    emit("error", error?.response?.data?.message || tm("dialogue.failed"));
+    emit("error", resolveErrorMessage(error, tm("dialogue.failed")));
   } finally {
     requirementSaving.value = false;
   }

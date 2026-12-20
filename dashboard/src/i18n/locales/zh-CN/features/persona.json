@@ -107,7 +107,8 @@
     "loadToolsError": "加载工具列表失败",
     "loadSkillsError": "加载技能列表失败",
     "setDefaultSuccess": "已设为默认人格",
-    "setDefaultError": "设置默认人格失败"
+    "setDefaultError": "设置默认人格失败",
+    "importVersionUnsupported": "不支持该人格文件版本"
   },
   "persona": {
     "personasTitle": "人格",

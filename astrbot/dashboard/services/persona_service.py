@@ -191,9 +191,18 @@ class PersonaService:
         if isinstance(objectives, list) and objectives:
             create_kwargs["objectives"] = objectives
         try:
+            existing = await self.persona_mgr.get_persona(persona_id)
+        except (ValueError, LookupError, PersonaNotFoundError):
+            existing = None
+        if existing is not None:
+            raise PersonaServiceError(f"人格 {persona_id} 已存在", 409)
+        try:
             persona = await self.persona_mgr.create_persona(**create_kwargs)
         except ValueError as exc:
-            raise PersonaServiceError(str(exc), 409) from exc
+            message = str(exc) or "人格创建失败"
+            raise PersonaServiceError(
+                message, 409 if "already exists" in message.lower() else 400
+            ) from exc
 
         return {
             "message": "人格创建成功",
@@ -227,11 +236,11 @@ class PersonaService:
         if begin_dialogs is not None:
             self._validate_begin_dialogs(begin_dialogs)
 
-        update_kwargs = {
-            "persona_id": persona_id,
-            "system_prompt": system_prompt,
-            "begin_dialogs": begin_dialogs,
-        }
+        update_kwargs: dict[str, Any] = {"persona_id": persona_id}
+        if "system_prompt" in payload:
+            update_kwargs["system_prompt"] = system_prompt
+        if "begin_dialogs" in payload:
+            update_kwargs["begin_dialogs"] = begin_dialogs
         if has_tools:
             update_kwargs["tools"] = tools
         if has_skills:
@@ -267,13 +276,20 @@ class PersonaService:
             raise PersonaServiceError("缺少必要参数: persona_id")
 
         try:
-            await self.persona_mgr.get_persona(persona_id)
-        except ValueError as exc:
+            persona = await self.persona_mgr.get_persona(persona_id)
+        except (ValueError, LookupError, PersonaNotFoundError) as exc:
             raise PersonaServiceError("人格不存在", 404) from exc
+        if not persona:
+            raise PersonaServiceError("人格不存在", 404)
         try:
             await self.persona_mgr.delete_persona(persona_id)
+        except (PersonaNotFoundError, LookupError) as exc:
+            raise PersonaServiceError("人格不存在", 404) from exc
         except ValueError as exc:
-            raise PersonaServiceError(str(exc) or "人格删除失败", 400) from exc
+            message = str(exc) or "人格删除失败"
+            raise PersonaServiceError(
+                message, 404 if "does not exist" in message.lower() else 400
+            ) from exc
         return {"message": "人格删除成功"}
 
     async def move_persona(self, data: object) -> dict:
@@ -337,12 +353,12 @@ class PersonaService:
     async def update_folder(self, data: object) -> dict:
         payload = self._payload(data)
         folder_id = payload.get("folder_id")
-        name = payload.get("name")
+        name = payload.get("name") if "name" in payload else None
         parent_id = payload.get("parent_id") if "parent_id" in payload else NOT_GIVEN
         description = (
             payload.get("description") if "description" in payload else NOT_GIVEN
         )
-        sort_order = payload.get("sort_order")
+        sort_order = payload.get("sort_order") if "sort_order" in payload else None
 
         if not folder_id:
             raise PersonaServiceError("缺少必要参数: folder_id")

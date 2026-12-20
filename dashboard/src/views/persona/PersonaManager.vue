@@ -528,6 +528,7 @@ import { defineComponent } from "vue";
 import { useI18n, useModuleI18n } from "@/i18n/composables";
 import { usePersonaStore } from "@/stores/personaStore";
 import { personaApi, systemConfigApi } from "@/api/v1";
+import { resolveErrorMessage } from "@/utils/errorUtils";
 import { mapState, mapActions } from "pinia";
 
 import FolderTree from "./FolderTree.vue";
@@ -776,7 +777,7 @@ export default defineComponent({
         this.showSuccess(this.tm("messages.setDefaultSuccess"));
       } catch (error: any) {
         this.showError(
-          error?.response?.data?.message || this.tm("messages.setDefaultError"),
+          resolveErrorMessage(error, this.tm("messages.setDefaultError")),
         );
       } finally {
         this.settingDefaultLoading = false;
@@ -817,8 +818,12 @@ export default defineComponent({
         if (res.data?.status === "ok" && res.data?.data) {
           this.viewingPersona = { ...persona, ...res.data.data };
         }
-      } catch {
-        // Keep the list payload; detail fields are simply unavailable.
+      } catch (error) {
+        if (requestSeq === this.viewRequestSeq) {
+          this.showError(
+            resolveErrorMessage(error, this.tm("messages.loadError")),
+          );
+        }
       } finally {
         if (requestSeq === this.viewRequestSeq) {
           this.viewDetailsLoading = false;
@@ -979,8 +984,14 @@ export default defineComponent({
         }
 
         const version = Number(data.schema_version || 1);
+        if (!Number.isFinite(version) || version < 1 || version > 2) {
+          this.showError(this.tm("messages.importVersionUnsupported"));
+          return;
+        }
+        const hasMessages =
+          Array.isArray(data.messages) && data.messages.length > 0;
         // v2 may rely on conversation history instead of a base prompt.
-        if (version < 2 && !data.system_prompt) {
+        if (!data.system_prompt && (version < 2 || !hasMessages)) {
           this.showError(this.tm("messages.importMissingPrompt"));
           return;
         }
@@ -988,10 +999,18 @@ export default defineComponent({
         // 检查 persona_id 是否已存在
         let personaId = data.persona_id || "imported_persona";
         const listRes = await personaApi.list();
-        const existingIds =
-          listRes.data.status === "ok"
-            ? (listRes.data.data || []).map((p: any) => p.persona_id)
-            : [];
+        if (listRes.data?.status !== "ok") {
+          this.showError(
+            resolveErrorMessage(
+              { response: listRes },
+              this.tm("messages.importError", { error: "" }),
+            ),
+          );
+          return;
+        }
+        const existingIds = (listRes.data?.data || []).map(
+          (p: any) => p.persona_id,
+        );
 
         let renamed = false;
         if (existingIds.includes(personaId)) {
@@ -1020,7 +1039,16 @@ export default defineComponent({
           objectives: Array.isArray(data.objectives) ? data.objectives : [],
         };
 
-        await personaApi.create(newPersona);
+        const createRes = await personaApi.create(newPersona);
+        if (createRes.data?.status !== "ok") {
+          this.showError(
+            resolveErrorMessage(
+              { response: createRes },
+              this.tm("messages.importError", { error: "" }),
+            ),
+          );
+          return;
+        }
 
         // 刷新列表
         await this.refreshCurrentFolder();
@@ -1036,7 +1064,7 @@ export default defineComponent({
         console.error("导入人格失败:", error);
         this.showError(
           this.tm("messages.importError", {
-            error: error.message || String(error),
+            error: resolveErrorMessage(error, String(error)),
           }),
         );
       }

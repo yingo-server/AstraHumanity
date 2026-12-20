@@ -107,7 +107,8 @@
     "loadToolsError": "ツール一覧の読み込みに失敗しました",
     "loadSkillsError": "スキル一覧の読み込みに失敗しました",
     "setDefaultSuccess": "既定のペルソナに設定しました",
-    "setDefaultError": "既定のペルソナの設定に失敗しました"
+    "setDefaultError": "既定のペルソナの設定に失敗しました",
+    "importVersionUnsupported": "このペルソナファイルのバージョンは未対応です"
   },
   "persona": {
     "personasTitle": "ペルソナ",

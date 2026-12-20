@@ -571,6 +571,13 @@ class NewPersonaManager:
                 extra=extra,
                 base_prompt=system_prompt or None,
             )
+        except ValueError as exc:
+            if await self.service.get_persona(persona_id) is not None:
+                raise ValueError(
+                    f"Persona with ID {persona_id} already exists."
+                ) from exc
+            raise
+        try:
             if chat_prefix_prompt or postprocess_prompt or messages or objectives:
                 ctx = await self.service.update_persona(
                     persona_id,
@@ -580,11 +587,13 @@ class NewPersonaManager:
                 await self.service.replace_context(
                     persona_id, messages=messages, objectives=objectives
                 )
-        except ValueError as exc:
-            if await self.service.get_persona(persona_id) is not None:
-                raise ValueError(
-                    f"Persona with ID {persona_id} already exists."
-                ) from exc
+        except Exception:
+            # Do not leave a half-imported persona behind (created without the
+            # required prompt overrides / A+O context).
+            try:
+                await self.service.delete_persona(persona_id)
+            except Exception:
+                logger.warning("Failed to roll back persona %s", persona_id, exc_info=True)
             raise
         await self.reload()
         return self._to_record(ctx)
@@ -885,9 +894,12 @@ class NewPersonaManager:
         else:
             preferred, alternate = legacy_path, persona_path
             primary, fallback = flat, nested
+        # Only the path that the current runtime actually reads is authoritative;
+        # reading the other runtime's legacy path here would make review/listing
+        # disagree with the config actually injected for generation.
         override_id = overrides.get(preferred)
-        if override_id in (None, ""):
-            override_id = overrides.get(alternate)
+        if isinstance(override_id, str):
+            override_id = override_id.strip()
         if override_id not in (None, ""):
             persona_id = override_id
         else:

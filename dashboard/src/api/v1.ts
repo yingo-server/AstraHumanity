@@ -225,6 +225,13 @@ export function isLegacyFallbackError(error: unknown): boolean {
     message?: string;
   };
   if (axiosError.response?.status === 404) {
+    const data = axiosError.response?.data;
+    // A structured dashboard 404 is a real business error (missing resource),
+    // not "this v1 route does not exist on an older backend". Only fall back
+    // for legacy/plain 404 responses without the envelope.
+    if (data && typeof data === 'object' && 'status' in data) {
+      return false;
+    }
     return true;
   }
 

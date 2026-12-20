@@ -35,8 +35,8 @@ async def get_service(request: Request) -> PersonaService:
 
 
 require_persona_scope = ScopeDependency("persona")
-# The legacy /api/persona/* routes share the persona scope guard.
-legacy_router.dependencies.append(Depends(require_persona_scope))
+# Legacy /api/persona/* routes are dashboard-JWT only (require_dashboard_user).
+# They intentionally do not advertise a v1 API-key scope.
 
 
 async def _json_or_empty(request: Request) -> dict[str, Any]:

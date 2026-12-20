@@ -202,7 +202,9 @@ class SessionManagementService:
             prefs = result.scalars().all()
             for pref in prefs:
                 umo_id = pref.scope_id
-                binding = pref.value["val"]
+                pref_value = pref.value if isinstance(pref.value, dict) else {}
+                raw_binding = pref_value.get("val")
+                binding = raw_binding if isinstance(raw_binding, dict) else {}
                 profile_id = binding.get("profile_id")
                 if profile_id is not None and (
                     not isinstance(profile_id, str) or profile_id not in acm.confs
@@ -367,6 +369,8 @@ class SessionManagementService:
             )
             if profile is None:
                 raise SessionManagementServiceError("Unknown configuration profile")
+        if profile is None:
+            raise SessionManagementServiceError("Unknown configuration profile")
         base = acm.confs.get(profile["id"], acm.default_conf)
         values = {}
         for path in OVERRIDE_TYPES:
@@ -381,6 +385,16 @@ class SessionManagementService:
             or selected_profile_id not in acm.confs
         ):
             selected_profile_id = None
+        raw_overrides = binding.get("overrides", {})
+        if not isinstance(raw_overrides, dict):
+            raw_overrides = {}
+        overrides = {
+            key: value
+            for key, value in raw_overrides.items()
+            if key in OVERRIDE_TYPES
+            and value is not None
+            and not (isinstance(value, str) and not value.strip())
+        }
         return {
             **self.build_umo_info(umo, aliases),
             "profile": profile,
@@ -389,7 +403,7 @@ class SessionManagementService:
             "profiles": profiles,
             "runtime": base.get("agent", {}).get("runtime", "astrbot"),
             "inherited": values,
-            "overrides": binding.get("overrides", {}),
+            "overrides": overrides,
         }
 
     async def update_session_rule(self, data: object) -> dict:

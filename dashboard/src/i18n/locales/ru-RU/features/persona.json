@@ -107,7 +107,8 @@
     "loadToolsError": "Не удалось загрузить инструменты",
     "loadSkillsError": "Не удалось загрузить навыки",
     "setDefaultSuccess": "Персонаж по умолчанию изменён",
-    "setDefaultError": "Не удалось изменить персонажа по умолчанию"
+    "setDefaultError": "Не удалось изменить персонажа по умолчанию",
+    "importVersionUnsupported": "Неподдерживаемая версия файла персонажа"
   },
   "persona": {
     "personasTitle": "Персонаж",

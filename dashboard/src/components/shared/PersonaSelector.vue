@@ -294,9 +294,16 @@ onMounted(() => {
 });
 
 function onExternalPersonaSaved(event: Event) {
-  const detail = (event as CustomEvent)?.detail;
-  if (detail?.stale) {
+  const detail = (event as CustomEvent)?.detail || {};
+  if (detail.stale || detail.deleted || detail.created) {
     void loadPersonasInFolder(currentFolderId.value);
+  }
+  if (
+    detail.deleted &&
+    typeof detail.persona_id === "string" &&
+    props.modelValue === detail.persona_id
+  ) {
+    emit("update:modelValue", "");
   }
 }
 </script>

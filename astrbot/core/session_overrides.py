@@ -53,7 +53,11 @@ def apply_overrides(config: dict, overrides: dict) -> dict:
         target = result
         parts = path.split(".")
         for part in parts[:-1]:
-            target = target.setdefault(part, {})
+            child = target.get(part)
+            if not isinstance(child, dict):
+                child = {}
+                target[part] = child
+            target = child
         target[parts[-1]] = deepcopy(value)
     return result
 

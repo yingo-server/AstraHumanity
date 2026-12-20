@@ -107,7 +107,8 @@
     "loadToolsError": "Failed to load tools",
     "loadSkillsError": "Failed to load skills",
     "setDefaultSuccess": "Set as default persona",
-    "setDefaultError": "Failed to set default persona"
+    "setDefaultError": "Failed to set default persona",
+    "importVersionUnsupported": "Unsupported persona file version"
   },
   "persona": {
     "personasTitle": "Personas",

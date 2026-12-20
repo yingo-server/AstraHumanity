@@ -159,6 +159,7 @@ import {
   askForConfirmation as askForConfirmationDialog,
   useConfirmDialog,
 } from "@/utils/confirmDialog";
+import { resolveErrorMessage } from "@/utils/errorUtils";
 
 interface Persona {
   persona_id: string;
@@ -245,7 +246,15 @@ export default defineComponent({
 
       try {
         const detailRes = await personaApi.get(this.persona.persona_id);
-        const detail = detailRes.data?.status === "ok" ? detailRes.data.data : {};
+        if (detailRes.data?.status !== "ok") {
+          throw new Error(
+            resolveErrorMessage(
+              { response: detailRes },
+              this.tm("messages.exportError", { error: "" }),
+            ),
+          );
+        }
+        const detail = detailRes.data?.data || {};
         const exportData = {
           schema_version: 2,
           persona_id: this.persona.persona_id,
@@ -279,7 +288,7 @@ export default defineComponent({
         this.$emit(
           "export",
           this.tm("messages.exportError", {
-            error: error.message || String(error),
+            error: resolveErrorMessage(error, String(error)),
           }),
         );
       }

@@ -14,6 +14,19 @@ const pickResponseMessage = (responseData) => {
     if (typeof value === "string" && value.trim()) {
       return value.trim();
     }
+    if (Array.isArray(value)) {
+      const text = value
+        .map((item) => {
+          if (typeof item === "string") return item.trim();
+          if (item && typeof item === "object") {
+            return String(item.msg || item.message || "").trim();
+          }
+          return "";
+        })
+        .filter(Boolean)
+        .join("; ");
+      if (text) return text;
+    }
   }
   return "";
 };

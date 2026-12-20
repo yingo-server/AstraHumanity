@@ -561,6 +561,11 @@ export type PersonaRequest = {
     tools?: Array<(string | SourceSelectionGroup)> | null;
     skills?: Array<(string | SourceSelectionGroup)> | null;
     custom_error_message?: string;
+    chat_prefix_prompt?: string;
+    postprocess_prompt?: string;
+    messages?: Array<Record<string, unknown>>;
+    objectives?: Array<Record<string, unknown> | string>;
+    sort_order?: number;
     [key: string]: unknown | string;
 };
 
