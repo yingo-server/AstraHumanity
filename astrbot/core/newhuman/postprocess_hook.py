@@ -70,6 +70,12 @@ async def run_postprocess(
             Decision.REFUSE, "", "no persona available for review", parsed=False
         )
 
+    if not persona.objectives:
+        # No objective notes (O) means there is no persona requirement to judge
+        # the candidate against; review would have no criteria and could only
+        # hallucinate refusals.  Force a pass without calling the reviewer.
+        return PostprocessResult(Decision.PASS, candidate, "no objectives")
+
     system = service.postprocess_system_prompt(persona)
     prompt = service.postprocess_user_prompt(
         persona, candidate, group_context=group_context
@@ -138,6 +144,7 @@ def _clear_reasoning_extra(event: Any) -> None:
 
 
 def _refuse(llm_response: Any, reason: str, event: Any = None) -> PostprocessResult:
+    logger.warning("newhuman postprocess refuses reply: %s", reason)
     result = PostprocessResult(Decision.REFUSE, "", reason, parsed=False)
     _clear_text(llm_response)
     _clear_reasoning_extra(event)

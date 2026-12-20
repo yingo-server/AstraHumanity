@@ -180,11 +180,25 @@ class SQLitePersonaStore:
         """
         info = await (await db.execute("PRAGMA table_info(nh_personas)")).fetchall()
         columns = {row[1] for row in info}
-        if columns and "extra_json" not in columns:
-            await db.execute(
-                "ALTER TABLE nh_personas "
-                "ADD COLUMN extra_json TEXT NOT NULL DEFAULT '{}'"
-            )
+        additions = {
+            "name": "TEXT NOT NULL DEFAULT ''",
+            "base_prompt": "TEXT",
+            "chat_prefix_prompt": "TEXT",
+            "postprocess_prompt": "TEXT",
+            "created_at": "TEXT NOT NULL DEFAULT ''",
+            "updated_at": "TEXT NOT NULL DEFAULT ''",
+            "extra_json": "TEXT NOT NULL DEFAULT '{}'",
+        }
+        if columns:
+            for column, ddl in additions.items():
+                if column not in columns:
+                    try:
+                        await db.execute(
+                            f"ALTER TABLE nh_personas ADD COLUMN {column} {ddl}"
+                        )
+                    except aiosqlite.OperationalError as exc:
+                        if "duplicate column" not in str(exc).lower():
+                            raise
 
     async def initialize(self) -> None:
         """Create / migrate the ``nh_*`` tables if needed."""
@@ -289,9 +303,13 @@ class SQLitePersonaStore:
         await self.initialize()
         created = persona.created_at or _stamp()
         updated = persona.updated_at or created
+        if not isinstance(persona.extra, dict):
+            raise ValueError(
+                f"persona extra for {persona.persona_id!r} must be a dict"
+            )
         try:
             extra_json = json.dumps(
-                persona.extra or {}, ensure_ascii=False, allow_nan=False
+                persona.extra, ensure_ascii=False, allow_nan=False
             )
         except (TypeError, ValueError) as exc:
             raise ValueError(

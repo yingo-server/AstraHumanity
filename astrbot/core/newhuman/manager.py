@@ -26,6 +26,7 @@ model itself (``begin_dialogs``, ``tools``, ``skills``, ``custom_error_message``
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -256,6 +257,7 @@ class NewPersonaManager:
         self.db = _LegacyDbFacade(db_helper, self) if db_helper is not None else None
         self.default_persona: str = self._configured_default_persona()
         self._provider_getter: Any = None
+        self._requirement_locks: dict[str, asyncio.Lock] = {}
         self.personas: list[PersonaRecord] = []
         self.selected_default_persona: PersonaRecord | None = None
         self.personas_v3: list[dict] = []
@@ -568,9 +570,28 @@ class NewPersonaManager:
         """
         from .conversation import append_requirement_round
 
-        if llm_call is None:
-            import asyncio
+        lock = self._requirement_locks.setdefault(persona_id, asyncio.Lock())
+        async with lock:
+            return await self._append_requirement_with_llm_locked(
+                persona_id,
+                requirement_text,
+                llm_call,
+                umo=umo,
+                timeout=timeout,
+                append_requirement_round=append_requirement_round,
+            )
 
+    async def _append_requirement_with_llm_locked(
+        self,
+        persona_id: str,
+        requirement_text: str,
+        llm_call,
+        *,
+        umo: str | None,
+        timeout: float | None,
+        append_requirement_round,
+    ):
+        if llm_call is None:
             getter = getattr(self, "_provider_getter", None)
             if getter is None:
                 raise PersonaProviderUnavailableError(
@@ -832,7 +853,9 @@ class NewPersonaManager:
         return await self._require_db().update_persona_folder(*args, **kwargs)
 
     async def delete_folder(self, folder_id: str) -> None:
-        # Detach personas stored in extra_json before removing the host folder.
+        # Require host storage before mutating personas, so a missing DB does
+        # not silently leave the host folder behind while reporting success.
+        db = self._require_db()
         for record in await self.get_personas_by_folder(folder_id):
             try:
                 await self.service.update_persona(
@@ -840,8 +863,7 @@ class NewPersonaManager:
                 )
             except PersonaNotFoundError:
                 continue
-        if self.db is not None:
-            await self.db.delete_persona_folder(folder_id)
+        await db.delete_persona_folder(folder_id)
         await self.reload()
 
     async def get_folder_tree(self) -> list[dict]:

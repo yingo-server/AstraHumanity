@@ -298,7 +298,8 @@ async def test_unknown_persona_id_falls_back_to_default(tmp_path):
     result = await postprocess_agent_response(_ctx_with(_Mgr(service), getter), resp)
     assert result is not None and result.decision is Decision.PASS
     assert resp.completion_text == "在啊。"
-    assert provider.calls == 1
+    # The default persona has no objective notes yet -> reviewed without an LLM.
+    assert provider.calls == 0
 
 
 async def test_disabled_persona_skips_review(tmp_path):

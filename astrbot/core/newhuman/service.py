@@ -42,6 +42,7 @@ logger = get_logger(__name__)
 DEFAULT_PERSONA_ID = "default"
 MAX_REQUIREMENT_CHARS = 4000
 MAX_REPLY_CHARS = 8000
+MAX_OBJECTIVE_CHARS = 2000
 """Reserved id of the built-in default persona (mirrors AstrBot's contract)."""
 
 # Summarises one requirement round into an objective third-person note.
@@ -106,6 +107,13 @@ class PersonaContextService:
         extra: dict[str, Any] | None = None,
         base_prompt: str | None = None,
     ) -> PersonaContext:
+        if not isinstance(persona_id, str):
+            raise ValueError("persona_id must be a string")
+        persona_id = persona_id.strip()
+        if not persona_id:
+            raise ValueError("persona_id must not be empty")
+        if len(persona_id) > 128:
+            raise ValueError("persona_id is too long")
         if await self.store.get(persona_id) is not None:
             raise ValueError(f"Persona {persona_id!r} already exists.")
         stamp = now_iso()
@@ -229,7 +237,13 @@ class PersonaContextService:
                     "newhuman objective summariser failed", exc_info=True
                 )
                 resolved = None
-        resolved = (resolved or "").strip()
+        if not isinstance(resolved, str):
+            if resolved is not None:
+                logger.warning("newhuman objective summariser returned non-text; falling back")
+            resolved = ""
+        resolved = resolved.strip()
+        if len(resolved) > MAX_OBJECTIVE_CHARS:
+            resolved = resolved[:MAX_OBJECTIVE_CHARS].rstrip() + "…"
         if not resolved:
             resolved = fallback_objective(requirement_text)
 

@@ -194,11 +194,15 @@ class PersonaService:
             update_kwargs["sort_order"] = int(payload.get("sort_order") or 0)
 
         try:
-            await self.persona_mgr.update_persona(**update_kwargs)
-        except LookupError as exc:
-            raise PersonaServiceError("人格不存在", 404) from exc
+            await self.persona_mgr.get_persona(persona_id)
         except ValueError as exc:
-            raise PersonaServiceError(str(exc), 404 if "不存在" in str(exc) else 400) from exc
+            raise PersonaServiceError("人格不存在", 404) from exc
+        try:
+            await self.persona_mgr.update_persona(**update_kwargs)
+        except (PersonaNotFoundError, ValueError) as exc:
+            if isinstance(exc, PersonaNotFoundError) or "不存在" in str(exc):
+                raise PersonaServiceError("人格不存在", 404) from exc
+            raise PersonaServiceError(str(exc) or "人格更新失败", 400) from exc
         return {"message": "人格更新成功"}
 
     async def delete_persona(self, data: object) -> dict:
@@ -208,7 +212,14 @@ class PersonaService:
         if not persona_id:
             raise PersonaServiceError("缺少必要参数: persona_id")
 
-        await self.persona_mgr.delete_persona(persona_id)
+        try:
+            await self.persona_mgr.get_persona(persona_id)
+        except ValueError as exc:
+            raise PersonaServiceError("人格不存在", 404) from exc
+        try:
+            await self.persona_mgr.delete_persona(persona_id)
+        except ValueError as exc:
+            raise PersonaServiceError(str(exc) or "人格删除失败", 400) from exc
         return {"message": "人格删除成功"}
 
     async def move_persona(self, data: object) -> dict:
@@ -282,6 +293,27 @@ class PersonaService:
         if not folder_id:
             raise PersonaServiceError("缺少必要参数: folder_id")
 
+        folder = await self.persona_mgr.get_folder(folder_id)
+        if not folder:
+            raise PersonaServiceError("文件夹不存在", 404)
+        if parent_id is not NOT_GIVEN:
+            new_parent = parent_id or None
+            if new_parent is not None:
+                if new_parent == folder_id:
+                    raise PersonaServiceError("文件夹不能移动到自身")
+                all_folders = await self.persona_mgr.get_all_folders()
+                parent_map = {
+                    getattr(f, "folder_id", None): getattr(f, "parent_id", None)
+                    for f in all_folders
+                }
+                ancestors = set()
+                cursor = new_parent
+                while cursor is not None and cursor not in ancestors:
+                    ancestors.add(cursor)
+                    cursor = parent_map.get(cursor)
+                if folder_id in ancestors:
+                    raise PersonaServiceError("文件夹不能移动到自己的子文件夹")
+
         await self.persona_mgr.update_folder(
             folder_id=folder_id,
             name=name,
@@ -298,6 +330,9 @@ class PersonaService:
 
         if not folder_id:
             raise PersonaServiceError("缺少必要参数: folder_id")
+        folder = await self.persona_mgr.get_folder(folder_id)
+        if not folder:
+            raise PersonaServiceError("文件夹不存在", 404)
 
         await self.persona_mgr.delete_folder(folder_id)
         return {"message": "文件夹删除成功"}

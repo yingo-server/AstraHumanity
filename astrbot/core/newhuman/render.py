@@ -136,7 +136,8 @@ def render_postprocess_user_prompt(
             )
             items = items[-MAX_OBJECTIVES:]
         note_lines.extend(
-            f"{index}. {clip_text(objective.text, MAX_OBJECTIVE_CHARS)}"
+            f"{getattr(objective, 'round_index', 0) or index}. "
+            f"{clip_text(objective.text, MAX_OBJECTIVE_CHARS)}"
             for index, objective in enumerate(items, start=1)
         )
         parts.append(
