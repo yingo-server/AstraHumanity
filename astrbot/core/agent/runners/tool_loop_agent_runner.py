@@ -190,6 +190,29 @@ class ToolLoopAgentRunner(BaseAgentRunner[TContext]):
         "Use a narrower window when reading large files."
     )
 
+    def _newhuman_postprocess_enabled(self) -> bool:
+        """True when the dynamic persona layer will review this run's output."""
+        try:
+            star_ctx = getattr(self.run_context.context, "context", None)
+            mgr = getattr(star_ctx, "persona_manager", None)
+            return getattr(mgr, "service", None) is not None
+        except Exception:
+            return False
+
+    @staticmethod
+    def _drop_tool_calls(llm_resp: LLMResponse) -> None:
+        for attr in ("tools_call_name", "tools_call_args", "tools_call_ids"):
+            if hasattr(llm_resp, attr):
+                try:
+                    setattr(llm_resp, attr, [])
+                except Exception:
+                    pass
+        if hasattr(llm_resp, "tools_call_extra_content"):
+            try:
+                llm_resp.tools_call_extra_content = {}
+            except Exception:
+                pass
+
     async def _complete_with_assistant_response(self, llm_resp: LLMResponse) -> None:
         """Record a plain reply and continue if accepted steering is still pending.
 
@@ -203,6 +226,25 @@ class ToolLoopAgentRunner(BaseAgentRunner[TContext]):
             await self.agent_hooks.on_llm_response(self.run_context, llm_resp)
         except Exception as e:
             logger.error(f"Error in on_llm_response hook: {e}", exc_info=True)
+            try:
+                from astrbot.core.newhuman.postprocess_hook import _clear_text
+
+                _clear_text(llm_resp)
+            except Exception:
+                llm_resp.result_chain = None
+                if hasattr(llm_resp, "completion_text"):
+                    llm_resp.completion_text = ""
+
+        reviewed: list = []
+        if llm_resp.reasoning_content:
+            reviewed.append(ReasoningOutput(text=llm_resp.reasoning_content))
+        if llm_resp.result_chain:
+            reviewed.extend(content_from_chain(llm_resp.result_chain))
+        elif llm_resp.completion_text:
+            reviewed.append(PlainOutput(text=llm_resp.completion_text))
+        # _finish_message() prefers _message_content over the raw chunk buffer,
+        # so the reviewed text (never the unreviewed streamed deltas) is emitted.
+        self._message_content = tuple(reviewed)
 
         parts = []
         if llm_resp.reasoning_content or llm_resp.reasoning_signature:
@@ -1390,6 +1432,7 @@ class ToolLoopAgentRunner(BaseAgentRunner[TContext]):
             yield self._context_response(reason="compaction", origin="system")
         self._simple_print_message_role("[AftCompact]", self.run_context.messages)
 
+        stream_deltas_allowed = not self._newhuman_postprocess_enabled()
         async with aclosing(
             self._iter_llm_responses_with_fallback(trusted_token_usage=token_usage)
         ) as responses:
@@ -1435,9 +1478,10 @@ class ToolLoopAgentRunner(BaseAgentRunner[TContext]):
                             else PlainOutput(text=accumulated)
                         )
                         event_type = ReasoningDelta if reasoning else TextDelta
-                        yield event_type(
-                            message_id=self._message_id, part_index=index, text=text
-                        )
+                        if stream_deltas_allowed:
+                            yield event_type(
+                                message_id=self._message_id, part_index=index, text=text
+                            )
                     if self._is_stop_requested():
                         break
                     continue
@@ -1492,14 +1536,41 @@ class ToolLoopAgentRunner(BaseAgentRunner[TContext]):
                     postprocess_agent_response,
                 )
 
-                await postprocess_agent_response(self.run_context.context, llm_resp)
+                tool_post = await postprocess_agent_response(
+                    self.run_context.context, llm_resp
+                )
             except Exception as e:
                 logger.error(
                     f"newhuman postprocess hook error (tool text): {e}",
                     exc_info=True,
                 )
-                llm_resp.result_chain = None
-                llm_resp.completion_text = ""
+                try:
+                    from astrbot.core.newhuman.postprocess_hook import _clear_text
+
+                    _clear_text(llm_resp)
+                except Exception:
+                    llm_resp.result_chain = None
+                    llm_resp.completion_text = ""
+                self._drop_tool_calls(llm_resp)
+                self._message_content = ()
+                await self._complete_with_assistant_response(llm_resp)
+                return
+            else:
+                try:
+                    from astrbot.core.newhuman.postprocess import Decision
+
+                    refused = (
+                        tool_post is not None
+                        and getattr(tool_post, "decision", None) is Decision.REFUSE
+                    )
+                except Exception:
+                    refused = False
+                if refused:
+                    # A refused narration must not trigger its tool side effects.
+                    self._drop_tool_calls(llm_resp)
+                    self._message_content = ()
+                    await self._complete_with_assistant_response(llm_resp)
+                    return
 
         content = []
         if llm_resp.reasoning_content:
@@ -1508,8 +1579,7 @@ class ToolLoopAgentRunner(BaseAgentRunner[TContext]):
             content.extend(content_from_chain(llm_resp.result_chain))
         elif llm_resp.completion_text:
             content.append(PlainOutput(text=llm_resp.completion_text))
-        if content:
-            self._message_content = tuple(content)
+        self._message_content = tuple(content)
 
         # 如果有工具调用，还需处理工具调用
         if llm_resp.tools_call_name:

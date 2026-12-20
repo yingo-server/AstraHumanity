@@ -189,3 +189,30 @@ async def test_append_requirement_validates_and_does_not_deadlock(tmp_path):
     )
     assert objective.text == "用户希望简短。"
     assert [m.content for m in persona.messages] == ["简短点"]
+
+
+async def test_provider_error_role_refuses_round(tmp_path):
+    from types import SimpleNamespace
+
+    from astrbot.core.newhuman.conversation import PersonaConversationError
+    from astrbot.core.newhuman.manager import NewPersonaManager
+    from astrbot.core.newhuman.sqlite_store import SQLitePersonaStore
+
+    class _ErrProvider:
+        async def text_chat(self, prompt=None, system_prompt=None, **_):
+            return SimpleNamespace(role="err", completion_text="upstream error")
+
+    manager = NewPersonaManager(
+        store=SQLitePersonaStore(str(tmp_path / "err.db"))
+    )
+    await manager.initialize()
+    await manager.create_persona("p-err")
+
+    async def getter(umo):
+        return _ErrProvider()
+
+    manager.set_provider_getter(getter)
+    with pytest.raises(PersonaConversationError):
+        await manager.append_requirement_with_llm("p-err", "说话温柔一点")
+    ctx = await manager.get_persona_context("p-err")
+    assert ctx.messages == [] and ctx.objectives == []

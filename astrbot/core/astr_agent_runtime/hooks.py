@@ -62,23 +62,24 @@ class MainAgentHooks(BaseAgentRunHooks[AstrAgentContext]):
         )
 
     async def on_llm_response(self, run_context, llm_response) -> None:
-        if self._is_subagent(run_context):
-            return
-        if llm_response.reasoning_content:
-            # we will use this in result_decorate stage to inject reasoning content to chain
-            run_context.context.event.set_extra(
-                "_llm_reasoning_content", llm_response.reasoning_content
+        if not self._is_subagent(run_context):
+            if llm_response.reasoning_content:
+                # we will use this in result_decorate stage to inject reasoning content to chain
+                run_context.context.event.set_extra(
+                    "_llm_reasoning_content", llm_response.reasoning_content
+                )
+
+            await call_event_hook(
+                run_context.context.event,
+                EventType.OnLLMResponseEvent,
+                llm_response,
+                context_observer=self._context_observer,
             )
 
-        await call_event_hook(
-            run_context.context.event,
-            EventType.OnLLMResponseEvent,
-            llm_response,
-            context_observer=self._context_observer,
-        )
-
         # AstraHumanity: post-process the reply for the dynamic persona layer
-        # (decision: pass / rewrite / refuse) after plugin hooks.
+        # (decision: pass / rewrite / refuse).  Delegated sub-agents that carry
+        # a persona must also pass through the reviewer, and any failure is
+        # fail-closed (clear the reply rather than leaking it unreviewed).
         try:
             from astrbot.core.newhuman.postprocess_hook import (
                 postprocess_agent_response,
@@ -87,6 +88,13 @@ class MainAgentHooks(BaseAgentRunHooks[AstrAgentContext]):
             await postprocess_agent_response(run_context.context, llm_response)
         except Exception as e:
             logger.error(f"newhuman postprocess hook error: {e}", exc_info=True)
+            try:
+                from astrbot.core.newhuman.postprocess_hook import _clear_text
+
+                _clear_text(llm_response)
+            except Exception:
+                if hasattr(llm_response, "completion_text"):
+                    llm_response.completion_text = ""
 
     async def on_agent_done(self, run_context, llm_response) -> None:
         if self._is_subagent(run_context):

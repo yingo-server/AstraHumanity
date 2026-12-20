@@ -364,15 +364,21 @@ class NewPersonaManager:
                             else ""
                         )
                         imported.append((pid, prompt, extra))
+        failures = 0
         for pid, prompt, extra in imported:
             if await self.store.get(pid) is not None:
                 continue
             try:
-                await self.service.create_persona(pid, name=pid, extra=extra)
-                if prompt:
-                    await self.service.update_persona(pid, base_prompt=prompt)
+                await self.service.create_persona(
+                    pid, name=pid, extra=extra, base_prompt=prompt or None
+                )
             except Exception:
+                failures += 1
                 logger.warning("legacy persona import failed for %s", pid, exc_info=True)
+        if failures:
+            # Keep the marker unset so a later start retries the remaining rows.
+            logger.error("legacy persona import incomplete: %s failed", failures)
+            return len(imported) - failures
         async with aiosqlite.connect(str(path)) as db:
             await db.execute(
                 "INSERT INTO nh_meta (key, value) VALUES ('legacy_personas_migrated', '1') "
@@ -560,12 +566,19 @@ class NewPersonaManager:
                     provider.text_chat(prompt=prompt, system_prompt=system),
                     timeout=limit,
                 )
+                if getattr(response, "role", None) == "err":
+                    raise RuntimeError("provider returned an error response")
                 return getattr(response, "completion_text", "") or ""
 
         persona, objective = await append_requirement_round(
             self.service, persona_id, requirement_text, llm_call
         )
-        await self.reload()
+        # The round is already committed; a cache refresh failure must not turn
+        # a successful write into an error (which would invite a duplicate retry).
+        try:
+            await self.reload()
+        except Exception:
+            logger.warning("persona cache reload failed after requirement round", exc_info=True)
         return persona, objective
 
     async def append_requirement(

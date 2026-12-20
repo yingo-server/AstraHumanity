@@ -97,10 +97,10 @@ def _clear_text(llm_response: Any) -> None:
     if hasattr(llm_response, "completion_text"):
         # Setter writes _completion_text directly now that result_chain is None.
         llm_response.completion_text = ""
-    if getattr(llm_response, "reasoning_content", None):
+    if hasattr(llm_response, "reasoning_content"):
         llm_response.reasoning_content = None
-        if getattr(llm_response, "reasoning_signature", None):
-            llm_response.reasoning_signature = None
+    if hasattr(llm_response, "reasoning_signature"):
+        llm_response.reasoning_signature = None
 
 
 def _apply(result: PostprocessResult, llm_response: Any) -> None:
@@ -116,10 +116,10 @@ def _apply(result: PostprocessResult, llm_response: Any) -> None:
             llm_response.result_chain = None
         except Exception:  # pragma: no cover - defensive
             logger.debug("could not clear result_chain", exc_info=True)
-    if getattr(llm_response, "reasoning_content", None):
+    if hasattr(llm_response, "reasoning_content"):
         llm_response.reasoning_content = None
-        if getattr(llm_response, "reasoning_signature", None):
-            llm_response.reasoning_signature = None
+    if hasattr(llm_response, "reasoning_signature"):
+        llm_response.reasoning_signature = None
     if hasattr(llm_response, "completion_text"):
         llm_response.completion_text = result.text
 
@@ -182,6 +182,8 @@ async def postprocess_agent_response(
             provider.text_chat(prompt=prompt, system_prompt=system),
             timeout=POSTPROCESS_TIMEOUT,
         )
+        if getattr(response, "role", None) == "err":
+            raise RuntimeError("reviewer provider returned an error response")
         return getattr(response, "completion_text", "") or ""
 
     try:
@@ -190,7 +192,11 @@ async def postprocess_agent_response(
         logger.warning("newhuman postprocess: review failed", exc_info=True)
         return _refuse(llm_response, "postprocess failure")
 
-    _apply(result, llm_response)
+    try:
+        _apply(result, llm_response)
+    except Exception:
+        logger.warning("newhuman postprocess: apply failed", exc_info=True)
+        return _refuse(llm_response, "postprocess apply failure")
     if result.decision is not Decision.PASS:
         logger.info(
             "newhuman postprocess: persona=%s decision=%s reason=%s",
