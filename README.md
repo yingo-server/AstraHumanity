@@ -71,8 +71,11 @@ Build the bundled image from this repository (includes the branded WebUI):
 
 ```bash
 docker build -t astrahumanity .
-docker run -d --name astrahumanity -p 6185:6185 astrahumanity
+docker run -d --name astrahumanity -p 6185:6185 \
+  -v /path/AstraHumanity/data:/AstraHumanity/data astrahumanity
 ```
+
+> The data directory must be persisted on a volume; otherwise recreating the container loses config, database, plugins and personas. Use `-e DASHBOARD_PORT=3005 -p 3005:3005` to change the listen port. Prebuilt image: `ghcr.io/yingo-server/astra-humanity:latest`.
 
 ### Upstream AstrBot deployment options
 

@@ -41,4 +41,5 @@ file_token_service = FileTokenService()
 pip_installer = PipInstaller(
     astrbot_config.get("pip_install_arg", ""),
     astrbot_config.get("pypi_index_url", None),
+    core_dist_name="AstraHumanity",
 )

@@ -76,6 +76,8 @@ async def run_postprocess(
     group_context: str = "",
 ) -> PostprocessResult:
     """Judge + clean ``candidate`` against persona objective notes (O)."""
+    if persona_id == "[%None]":
+        return PostprocessResult(Decision.PASS, candidate, "persona disabled")
     persona = None
     if persona_id and persona_id not in ("[%None]", "_chatui_default_"):
         persona = await service.get_persona(persona_id)

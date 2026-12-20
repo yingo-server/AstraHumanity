@@ -275,7 +275,7 @@ class ResultDecorateStage(Stage):
                 )
             )
 
-            should_tts = (
+            tts_requested = (
                 bool(
                     self.ctx.plugin_manager.context.get_config(
                         umo=event.unified_msg_origin
@@ -283,13 +283,13 @@ class ResultDecorateStage(Stage):
                 )
                 and result.is_llm_result()
                 and random.random() <= self.tts_trigger_probability
-                and tts_provider
             )
-            if should_tts and not tts_provider:
+            if tts_requested and not tts_provider:
                 logger.warning(
                     f"Session {event.unified_msg_origin} has no text-to-speech "
                     "provider configured.",
                 )
+            should_tts = tts_requested and bool(tts_provider)
 
             show_reasoning = self.show_reasoning
             if (enable_reasoning := event.get_extra("enable_reasoning")) is not None:

@@ -71,7 +71,8 @@ AstrBot 是一个开源的一站式 Agent 聊天机器人平台，可接入主�
 
 ```bash
 docker build -t astrahumanity .
-docker run -d --name astrahumanity -p 6185:6185 astrahumanity
+docker run -d --name astrahumanity -p 6185:6185 \
+  -v /path/AstraHumanity/data:/AstraHumanity/data astrahumanity
 ```
 
 ### 上游 AstrBot 的其它部署方式（不适用于本分叉）

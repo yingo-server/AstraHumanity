@@ -23,13 +23,14 @@ def _resolve_core_dist_name(core_dist_name: str | None) -> str | None:
             importlib_metadata.distribution(core_dist_name)
             return core_dist_name
         except importlib_metadata.PackageNotFoundError:
-            return None
+            pass
 
-    try:
-        importlib_metadata.distribution("AstrBot")
-        return "AstrBot"
-    except importlib_metadata.PackageNotFoundError:
-        pass
+    for candidate in ("AstraHumanity", "AstrBot"):
+        try:
+            importlib_metadata.distribution(candidate)
+            return candidate
+        except importlib_metadata.PackageNotFoundError:
+            pass
 
     if not __package__:
         return None
