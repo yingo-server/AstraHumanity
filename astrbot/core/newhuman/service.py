@@ -206,14 +206,22 @@ class PersonaContextService:
                     if not isinstance(item, dict):
                         continue
                     role = str(item.get("role") or ROLE_USER)
+                    if role == "persona":
+                        role = "assistant"
+                    if role not in (ROLE_USER, "assistant"):
+                        role = ROLE_USER
                     content = str(item.get("content") or "")
                     if not content:
                         continue
+                    try:
+                        seq = int(item.get("seq") or index + 1)
+                    except (TypeError, ValueError):
+                        seq = index + 1
                     clean_messages.append(
                         PersonaMessage(
                             role=role,
                             content=content,
-                            seq=int(item.get("seq") or index + 1),
+                            seq=seq,
                             created_at=str(item.get("created_at") or now_iso()),
                         )
                     )
@@ -228,8 +236,14 @@ class PersonaContextService:
                         created_at = now_iso()
                     elif isinstance(item, dict):
                         text = str(item.get("text") or "")
-                        round_index = int(item.get("round_index") or index + 1)
-                        seq = int(item.get("seq") or index + 1)
+                        try:
+                            round_index = int(item.get("round_index") or index + 1)
+                        except (TypeError, ValueError):
+                            round_index = index + 1
+                        try:
+                            seq = int(item.get("seq") or index + 1)
+                        except (TypeError, ValueError):
+                            seq = index + 1
                         created_at = str(item.get("created_at") or now_iso())
                     else:
                         continue

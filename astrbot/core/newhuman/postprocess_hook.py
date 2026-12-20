@@ -28,6 +28,7 @@ from typing import Any
 
 from ._log import get_logger
 from .postprocess import Decision, PostprocessResult, parse_postprocess_result
+from .prompts import PromptTemplates
 from .render import MAX_CANDIDATE_CHARS
 from .service import DEFAULT_PERSONA_ID
 from .settings import bool_setting, int_setting, newhuman_settings
@@ -334,13 +335,18 @@ async def postprocess_agent_response(
             raise RuntimeError("reviewer provider returned an error response")
         return getattr(response, "completion_text", "") or ""
 
-    templates = None
+    templates = PromptTemplates()
     templates_for = getattr(persona_mgr, "templates_for", None)
     if callable(templates_for):
         try:
-            templates = templates_for(umo)
+            templates = templates_for(umo) or templates
         except Exception:
-            templates = None
+            logger.warning(
+                "Failed to resolve prompt templates for session %s; using defaults",
+                umo,
+                exc_info=True,
+            )
+            templates = PromptTemplates()
 
     async def review_with_retry(text: str) -> PostprocessResult:
         last: PostprocessResult | None = None

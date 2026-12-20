@@ -64,7 +64,7 @@
     "advancedPrompts": "ペルソナ用プロンプトの上書き",
     "advancedPromptsHelp": "空欄の場合はグローバル設定に従います。このペルソナにのみ適用されます。",
     "chatPrefixPrompt": "チャット前置きプロンプト",
-    "chatPrefixPromptHelp": "通常チャット時に人格プロンプトの前に付ける案内文。",
+    "chatPrefixPromptHelp": "チャット時にペルソナのプロンプトの前に付ける前置き文。",
     "postprocessPrompt": "ペルソナ審査プロンプト",
     "postprocessPromptHelp": "第三者審査員が返信の適合性を判断するためのシステムプロンプト。"
   },

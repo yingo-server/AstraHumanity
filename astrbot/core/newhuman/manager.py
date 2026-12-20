@@ -292,8 +292,10 @@ class NewPersonaManager:
         """Host hook resolving a configured provider id (sync or async)."""
         self._provider_lookup = lookup
 
-    def _configured_default_persona(self) -> str:
-        conf = getattr(self.acm, "default_conf", None) if self.acm is not None else None
+    def _configured_default_persona(self, umo: Any = None) -> str:
+        conf = self._config_for(umo)
+        if not isinstance(conf, dict) or not conf:
+            conf = getattr(self.acm, "default_conf", None) if self.acm is not None else None
         if not isinstance(conf, dict):
             return SYSTEM_DEFAULT_PERSONA_ID
         agent_runner = conf.get("agent", {}) or {}
@@ -471,31 +473,38 @@ class NewPersonaManager:
         return self._load_prompt_templates(umo)
 
     async def reload(self, umo: Any = None) -> None:
-        self.default_persona = self._configured_default_persona()
         if self._allow_template_refresh:
-            self.service.templates = self._load_prompt_templates(umo)
+            templates = self._load_prompt_templates(umo)
+            if umo is None:
+                self.service.templates = templates
+        else:
+            templates = self.service.templates
+        self.default_persona = self._configured_default_persona(umo)
         contexts = await self.service.list_personas()
-        records = [self._to_record(c) for c in contexts]
+        records = [self._to_record(c, templates) for c in contexts]
         floor = datetime.min.replace(tzinfo=UTC)
         records.sort(
             key=lambda r: (r.sort_order, r.created_at or floor, r.persona_id)
         )
         self.personas = records
-        self.get_v3_persona_data()
+        self.get_v3_persona_data(templates=templates, default_persona=self.default_persona)
 
     # ---- mapping to legacy record ---------------------------------------
 
-    def _to_record(self, persona: PersonaContext) -> PersonaRecord:
+    def _to_record(self, persona: PersonaContext, templates: Any = None) -> PersonaRecord:
+        template_set = templates or self.service.templates
         extra = dict(persona.extra or {})
         base = (
             persona.base_prompt
             if persona.base_prompt is not None
-            else self.service.templates.base
+            else template_set.base
         )
         return PersonaRecord(
             persona_id=persona.persona_id,
             system_prompt=base,
-            rendered_prompt=self.service.chat_system_prompt(persona),
+            rendered_prompt=self.service.chat_system_prompt(
+                persona, templates=template_set
+            ),
             begin_dialogs=extra.get("begin_dialogs"),
             tools=extra.get("tools"),
             skills=extra.get("skills"),
@@ -808,9 +817,10 @@ class NewPersonaManager:
             return self._default_personality()
         return None
 
-    def _default_personality(self) -> dict:
+    def _default_personality(self, templates: Any = None) -> dict:
         rendered = self.service.chat_system_prompt(
-            PersonaContext(persona_id=SYSTEM_DEFAULT_PERSONA_ID)
+            PersonaContext(persona_id=SYSTEM_DEFAULT_PERSONA_ID),
+            templates=templates,
         )
         return {
             "prompt": rendered,
@@ -835,7 +845,9 @@ class NewPersonaManager:
             if agent_runner.get("runtime") == "astrbot"
             else runner_config.get("persona_id", SYSTEM_DEFAULT_PERSONA_ID)
         )
-        return self.get_persona_v3_by_id(default_persona_id) or self._default_personality()
+        return self.get_persona_v3_by_id(default_persona_id) or self._default_personality(
+            self.templates_for(umo)
+        )
 
     async def resolve_selected_persona(
         self,
@@ -844,6 +856,7 @@ class NewPersonaManager:
         platform_name: str,
     ) -> tuple[str | None, dict | None, bool]:
         await self.reload(umo)
+        personas_snapshot = list(self.personas_v3)
         cfg = self.acm.get_conf(umo) if self.acm is not None else {}
         agent_runner = (cfg or {}).get("agent", {})
         runner_config = agent_runner.get("config", {})
@@ -872,7 +885,7 @@ class NewPersonaManager:
             persona_id = primary or fallback or SYSTEM_DEFAULT_PERSONA_ID
         persona_id = persona_id or SYSTEM_DEFAULT_PERSONA_ID
         persona = next(
-            (item for item in self.personas_v3 if item["name"] == persona_id),
+            (item for item in personas_snapshot if item["name"] == persona_id),
             None,
         )
         # WebChat used to silently replace the implicit default persona with a
@@ -886,7 +899,8 @@ class NewPersonaManager:
             use_webchat_special_default = True
         return persona_id, persona, use_webchat_special_default
 
-    def get_v3_persona_data(self):
+    def get_v3_persona_data(self, templates: Any = None, default_persona: str | None = None):
+        selected_default_id = default_persona or self.default_persona
         v3_persona_config = [
             {
                 "prompt": persona.rendered_prompt,
@@ -926,7 +940,7 @@ class NewPersonaManager:
                 "_begin_dialogs_processed": bd_processed,
                 "_mood_imitation_dialogs_processed": "",
             }
-            if persona["name"] == self.default_persona:
+            if persona["name"] == selected_default_id:
                 selected_default_persona = persona
             personas_v3.append(persona)
         if not selected_default_persona and personas_v3:
@@ -935,7 +949,7 @@ class NewPersonaManager:
                 personas_v3[0],
             )
         if not selected_default_persona:
-            selected_default_persona = self._default_personality()
+            selected_default_persona = self._default_personality(templates)
             personas_v3.append(selected_default_persona)
         self.personas_v3 = personas_v3
         self.selected_default_persona_v3 = selected_default_persona

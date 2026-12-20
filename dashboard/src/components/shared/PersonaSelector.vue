@@ -1,6 +1,6 @@
 <template>
   <BaseFolderItemSelector
-    :model-value="modelValue"
+    :model-value="pickerValue"
     @update:model-value="handleUpdate"
     :folder-tree="folderTree"
     :items="selectablePersonas as any"
@@ -82,6 +82,11 @@ const currentFolderId = ref<string | null>(null);
 const noticeVisible = ref(false);
 const noticeMessage = ref("");
 const noticeColor = ref<"success" | "error">("success");
+const INHERIT_VALUE = "[%Inherit]";
+
+const pickerValue = computed(() =>
+  props.modelValue === "" ? INHERIT_VALUE : props.modelValue,
+);
 
 function showNotice(message: string, color: "success" | "error" = "success") {
   noticeMessage.value = message;
@@ -101,7 +106,7 @@ const selectablePersonas = computed(() => {
     name: formatDisplayValue(persona.persona_id),
   }));
   const inheritPersona: Persona = {
-    persona_id: "",
+    persona_id: INHERIT_VALUE,
     name: tm("personaSelector.inherit"),
     system_prompt: tm("personaSelector.inheritDescription"),
   };
@@ -166,6 +171,9 @@ const labels = computed(() => ({
 
 // 格式化显示值
 function formatDisplayValue(value: string): string {
+  if (value === "" || value === INHERIT_VALUE) {
+    return tm("personaSelector.inherit");
+  }
   if (value === "default") {
     return tm("personaSelector.defaultPersona");
   }
@@ -177,7 +185,7 @@ function formatDisplayValue(value: string): string {
 
 // 处理值更新
 function handleUpdate(value: string) {
-  emit("update:modelValue", value);
+  emit("update:modelValue", value === INHERIT_VALUE ? "" : value);
 }
 
 // 加载文件夹树
@@ -226,7 +234,11 @@ function openCreatePersona() {
 
 // 打开编辑人格对话框
 function openEditPersona(persona: Persona) {
-  if (persona.persona_id === "[%None]") {
+  if (
+    !persona.persona_id ||
+    persona.persona_id === "[%None]" ||
+    persona.persona_id === INHERIT_VALUE
+  ) {
     return;
   }
   editingPersona.value = persona;
@@ -234,16 +246,17 @@ function openEditPersona(persona: Persona) {
 }
 
 // 人格保存成功（创建或编辑）
-async function handlePersonaSaved(message: string) {
-  console.log("人格保存成功:", message);
-  const savedPersonaId = editingPersona.value?.persona_id || "";
-  showPersonaDialog.value = false;
-  editingPersona.value = null;
-  // 刷新当前文件夹的人格列表
+async function handlePersonaSaved(message: string, meta?: any) {
+  const savedPersonaId =
+    meta?.persona_id || editingPersona.value?.persona_id || "";
+  if (!meta?.created) {
+    showPersonaDialog.value = false;
+    editingPersona.value = null;
+  }
   await loadPersonasInFolder(currentFolderId.value);
   window.dispatchEvent(
     new CustomEvent("astrbot:persona-saved", {
-      detail: { persona_id: savedPersonaId },
+      detail: { persona_id: savedPersonaId, created: Boolean(meta?.created) },
     }),
   );
 }

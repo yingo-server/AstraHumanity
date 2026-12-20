@@ -380,7 +380,7 @@ class PersonaRequest(OpenModel):
     chat_prefix_prompt: str | None = None
     postprocess_prompt: str | None = None
     messages: list[dict] | None = None
-    objectives: list[dict] | None = None
+    objectives: list[dict | str] | None = None
     folder_id: str | None = None
     sort_order: int | None = None
 

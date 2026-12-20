@@ -197,7 +197,11 @@
     />
 
     <!-- 查看 Persona 详情对话框 -->
-    <v-dialog v-model="showViewDialog" max-width="700px">
+    <v-dialog
+      v-model="showViewDialog"
+      max-width="700px"
+      @update:model-value="onViewDialogToggle"
+    >
       <v-card v-if="viewingPersona">
         <v-card-title
           class="text-h3 pa-4 pb-0 pl-6 d-flex justify-space-between align-center"
@@ -601,6 +605,8 @@ export default defineComponent({
 
       defaultPersonaId: "" as string,
       defaultPersonaListener: null as (() => void) | null,
+      settingDefaultLoading: false,
+      viewRequestSeq: 0,
 
       // 消息提示
       showMessage: false,
@@ -709,23 +715,41 @@ export default defineComponent({
     async loadDefaultPersona() {
       try {
         const res = await systemConfigApi.get();
+        if (res.data?.status !== "ok") {
+          this.defaultPersonaId = "";
+          return;
+        }
         const cfg: any = res.data?.data?.config || {};
         const agent = cfg.agent || {};
+        const nested = agent?.config?.persona?.persona_id;
+        const flat = agent?.config?.persona_id;
         const id =
           agent?.runtime === "astrbot"
-            ? agent?.config?.persona?.persona_id
-            : agent?.config?.persona_id;
-        this.defaultPersonaId = typeof id === "string" ? id : "";
+            ? nested || flat
+            : flat || nested;
+        this.defaultPersonaId =
+          id === null || id === undefined ? "" : String(id);
       } catch {
         this.defaultPersonaId = "";
       }
     },
 
     async setAsDefaultPersona(persona: Persona) {
-      if (!persona?.persona_id) return;
+      if (!persona?.persona_id || this.settingDefaultLoading) return;
+      this.settingDefaultLoading = true;
       try {
         const res = await systemConfigApi.get();
-        const cfg: any = structuredClone(res.data?.data?.config || {});
+        const current = res.data?.data?.config;
+        if (
+          res.data?.status !== "ok" ||
+          !current ||
+          typeof current !== "object" ||
+          Array.isArray(current)
+        ) {
+          this.showError(this.tm("messages.setDefaultError"));
+          return;
+        }
+        const cfg: any = structuredClone(current);
         if (!cfg.agent) cfg.agent = {};
         cfg.agent.config = cfg.agent.config || {};
         if (cfg.agent.runtime === "astrbot") {
@@ -754,6 +778,8 @@ export default defineComponent({
         this.showError(
           error?.response?.data?.message || this.tm("messages.setDefaultError"),
         );
+      } finally {
+        this.settingDefaultLoading = false;
       }
     },
 
@@ -775,18 +801,28 @@ export default defineComponent({
     },
 
     async viewPersona(persona: Persona) {
+      const requestSeq = ++this.viewRequestSeq;
       this.viewingPersona = persona;
       this.showViewDialog = true;
       this.viewDetailsLoading = true;
       try {
         const res = await personaApi.get(persona.persona_id);
+        if (
+          requestSeq !== this.viewRequestSeq ||
+          !this.showViewDialog ||
+          this.viewingPersona?.persona_id !== persona.persona_id
+        ) {
+          return;
+        }
         if (res.data?.status === "ok" && res.data?.data) {
           this.viewingPersona = { ...persona, ...res.data.data };
         }
       } catch {
         // Keep the list payload; detail fields are simply unavailable.
       } finally {
-        this.viewDetailsLoading = false;
+        if (requestSeq === this.viewRequestSeq) {
+          this.viewDetailsLoading = false;
+        }
       }
     },
 
@@ -795,6 +831,13 @@ export default defineComponent({
       this.editingPersona = this.viewingPersona;
       this.showViewDialog = false;
       this.showPersonaDialog = true;
+    },
+
+    onViewDialogToggle(open: boolean) {
+      if (!open) {
+        this.viewRequestSeq += 1;
+        this.viewDetailsLoading = false;
+      }
     },
 
     openDialogueFromViewDialog() {

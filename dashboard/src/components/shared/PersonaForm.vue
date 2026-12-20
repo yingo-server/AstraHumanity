@@ -296,12 +296,13 @@
           v-if="activePersonaId && activePersonaId !== 'default'"
           color="error"
           variant="text"
+          :disabled="saving"
           @click="deletePersona"
         >
           {{ tm("buttons.delete") }}
         </v-btn>
         <v-spacer />
-        <v-btn color="grey" variant="text" @click="closeDialog">
+        <v-btn color="grey" variant="text" :disabled="saving" @click="closeDialog">
           {{ tm("buttons.cancel") }}
         </v-btn>
         <v-btn
@@ -371,6 +372,8 @@ const existingPersonaIds = ref([]);
 const requirementText = ref("");
 const requirementSaving = ref(false);
 const activePersonaId = ref<string | null>(null);
+let formSession = 0;
+let dialogueRequestSeq = 0;
 const dialogueLoading = ref(false);
 const dialogueError = ref("");
 const dialogueMessages = ref([]);
@@ -495,6 +498,7 @@ async function savePersona() {
   }
 
   saving.value = true;
+  const session = formSession;
   const payload = {
     ...personaForm,
     persona_id: activePersonaId.value || personaForm.persona_id,
@@ -507,24 +511,34 @@ async function savePersona() {
     const response = activePersonaId.value
       ? await personaApi.update(activePersonaId.value, payload)
       : await personaApi.create(payload);
+    if (session !== formSession || !props.modelValue) {
+      return;
+    }
     if (response.data?.status === "ok") {
-      emit("saved", response.data?.message || tm("messages.saveSuccess"));
-      window.dispatchEvent(new CustomEvent("astrbot:persona-saved"));
       if (wasCreating) {
         const created = response.data?.data;
         const createdId =
           (typeof created === "string" ? created : created?.persona_id) ||
           personaForm.persona_id;
         activePersonaId.value = createdId;
+        emit("saved", response.data?.message || tm("messages.saveSuccess"), {
+          created: true,
+          persona_id: createdId,
+        });
+        window.dispatchEvent(new CustomEvent("astrbot:persona-saved"));
         await syncDialogue({ persona_id: createdId });
       } else {
+        emit("saved", response.data?.message || tm("messages.saveSuccess"));
+        window.dispatchEvent(new CustomEvent("astrbot:persona-saved"));
         closeDialog();
       }
     } else {
       emit("error", response.data?.message || tm("messages.saveError"));
     }
   } catch (error) {
-    emit("error", error?.response?.data?.message || tm("messages.saveError"));
+    if (session === formSession && props.modelValue) {
+      emit("error", error?.response?.data?.message || tm("messages.saveError"));
+    }
   } finally {
     saving.value = false;
   }
@@ -587,10 +601,14 @@ let dialoguePersonaId = null;
 watch(
   [() => props.modelValue, () => props.editingPersona],
   ([open, persona]) => {
+    formSession += 1;
     if (!open) {
+      dialogueRequestSeq += 1;
       requirementText.value = "";
       activePersonaId.value = null;
       dialoguePersonaId = null;
+      dialogueLoading.value = false;
+      dialogueError.value = "";
       return;
     }
     activePersonaId.value = persona?.persona_id || null;
@@ -606,6 +624,7 @@ watch(
 );
 
 async function syncDialogue(persona) {
+  const requestSeq = ++dialogueRequestSeq;
   const nextId = persona?.persona_id || activePersonaId.value || null;
   if (nextId !== dialoguePersonaId) {
     dialoguePersonaId = nextId;
@@ -628,6 +647,7 @@ async function syncDialogue(persona) {
     const response = await personaApi.get(personaId);
     const data = response.data?.data;
     if (
+      requestSeq === dialogueRequestSeq &&
       data &&
       props.modelValue &&
       activePersonaId.value === personaId
@@ -636,13 +656,17 @@ async function syncDialogue(persona) {
       dialogueObjectives.value = data.objectives || [];
     }
   } catch (error) {
-    if (props.modelValue && activePersonaId.value === personaId) {
+    if (
+      requestSeq === dialogueRequestSeq &&
+      props.modelValue &&
+      activePersonaId.value === personaId
+    ) {
       dialogueError.value =
         error?.response?.data?.message || tm("messages.loadError");
       emit("error", dialogueError.value);
     }
   } finally {
-    if (props.modelValue && activePersonaId.value === personaId) {
+    if (requestSeq === dialogueRequestSeq) {
       dialogueLoading.value = false;
     }
   }
@@ -654,10 +678,15 @@ async function submitRequirement() {
   if (!personaId || !text) {
     return;
   }
+  const requestSeq = ++dialogueRequestSeq;
   requirementSaving.value = true;
   try {
     const response = await personaApi.addRequirement(personaId, text);
-    if (!props.modelValue || activePersonaId.value !== personaId) {
+    if (
+      requestSeq !== dialogueRequestSeq ||
+      !props.modelValue ||
+      activePersonaId.value !== personaId
+    ) {
       return;
     }
     const data = response.data?.data;

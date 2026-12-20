@@ -26,7 +26,7 @@
       "kimi_code": "Специальная интеграция Kimi CodingPlan / Kimi Code с отдельной совместимой адаптацией Anthropic API.",
       "opencode_go": "Интеграция подписки OpenCode Go. Список моделей загружается из Go API динамически, текстовые запросы отправляются через OpenAI Chat Completions API.",
       "vllm_rerank": "Также поддерживает Jina AI, Cohere, PPIO и другие.",
-      "default": "Преобразование речи в текст"
+      "default": ""
     },
     "decisionHints": {
       "apiBase": "Адрес System One. К базовому URL автоматически добавляется /systemone; завершите URL символом /, чтобы использовать его без изменений.",
@@ -70,10 +70,10 @@
       "tabs": {
         "basic": "Диалоги",
         "decision": "Решения",
-        "speechToText": "Преобразование текста в речь",
-        "textToSpeech": "Переранжирование",
+        "speechToText": "Речь в текст (STT)",
+        "textToSpeech": "Текст в речь (TTS)",
         "embedding": "Эмбеддинги",
-        "rerank": "API Key"
+        "rerank": "Реражирование"
       },
       "noTemplates": "Шаблоны для этого типа не найдены"
     },
