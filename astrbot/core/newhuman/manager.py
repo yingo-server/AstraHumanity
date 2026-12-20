@@ -650,69 +650,27 @@ class NewPersonaManager:
         platform_name: str,
     ) -> tuple[str | None, dict | None, bool]:
         await self.reload()
-        overrides: set[str]
-        scope = None
-        try:
-            from astrbot.core.config.runtime import current_message_config
-
-            scope = current_message_config.get()
-        except Exception:  # pragma: no cover - optional in standalone use
-            scope = None
-        if scope is not None and getattr(scope, "active", False) and str(
-            getattr(scope, "umo", "") or ""
-        ) == str(umo) and (
-            self.acm is None
-            or getattr(
-                getattr(
-                    getattr(scope, "context", None), "plugin_manager", None
-                ),
-                "context",
-                None,
-            )
-            is None
-            or getattr(
-                getattr(
-                    getattr(scope, "context", None), "plugin_manager", None
-                ).context,
-                "astrbot_config_mgr",
-                None,
-            )
-            is self.acm
-        ):
-            overrides = set(getattr(scope, "override_paths", set()) or set())
-        else:
-            try:
-                from astrbot.core.session_overrides import get_overrides
-
-                overrides = set(await get_overrides(str(umo)))
-            except Exception:  # pragma: no cover - optional in standalone use
-                logger.warning(
-                    "newhuman: could not read session overrides for %s", umo,
-                    exc_info=True,
-                )
-                overrides = set()
-
         cfg = self.acm.get_conf(umo) if self.acm is not None else {}
         agent_runner = (cfg or {}).get("agent", {})
         runner_config = agent_runner.get("config", {})
-        persona_id = (
-            runner_config.get("persona", {}).get(
-                "persona_id", SYSTEM_DEFAULT_PERSONA_ID
+        if agent_runner.get("runtime") == "astrbot":
+            persona_id = (
+                (runner_config.get("persona", {}) or {}).get("persona_id")
+                or SYSTEM_DEFAULT_PERSONA_ID
             )
-            if agent_runner.get("runtime") == "astrbot"
-            else runner_config.get("persona_id", SYSTEM_DEFAULT_PERSONA_ID)
-        )
+        else:
+            persona_id = (
+                runner_config.get("persona_id") or SYSTEM_DEFAULT_PERSONA_ID
+            )
         persona = next(
             (item for item in self.personas_v3 if item["name"] == persona_id),
             None,
         )
-        is_implicit_system_default = (
-            "agent.config.persona.persona_id" not in overrides
-            and "agent.config.persona_id" not in overrides
-            and persona_id == SYSTEM_DEFAULT_PERSONA_ID
-        )
-        if is_implicit_system_default and platform_name == "webchat":
-            persona = None
+        # WebChat used to silently replace the implicit default persona with a
+        # hard-coded prompt while the reviewer still judged against the dynamic
+        # default persona's notes.  The dynamic default persona is now used for
+        # both generation and review; only a truly missing persona falls back
+        # to the ChatUI special prompt.
         use_webchat_special_default = False
         if not persona and platform_name == "webchat" and persona_id != "[%None]":
             persona_id = "_chatui_default_"

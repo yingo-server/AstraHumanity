@@ -299,3 +299,27 @@ async def test_unknown_persona_id_falls_back_to_default(tmp_path):
     assert result is not None and result.decision is Decision.PASS
     assert resp.completion_text == "在啊。"
     assert provider.calls == 1
+
+
+async def test_disabled_persona_skips_review(tmp_path):
+    service = await _service_with_persona(tmp_path)
+    await service.ensure_default()
+    provider = _FakeProvider('{"decision": "refuse"}')
+    ctx = _agent_ctx(service, provider, persona_id="[%None]")
+    response = SimpleNamespace(completion_text="原文", result_chain=None)
+    result = await postprocess_agent_response(ctx, response)
+    assert result is None
+    assert response.completion_text == "原文"
+    assert provider.calls == 0
+
+
+async def test_unknown_persona_skips_review(tmp_path):
+    service = await _service_with_persona(tmp_path)
+    await service.ensure_default()
+    provider = _FakeProvider('{"decision": "refuse"}')
+    ctx = _agent_ctx(service, provider, persona_id="deleted-persona")
+    response = SimpleNamespace(completion_text="原文", result_chain=None)
+    result = await postprocess_agent_response(ctx, response)
+    assert result is None
+    assert response.completion_text == "原文"
+    assert provider.calls == 0

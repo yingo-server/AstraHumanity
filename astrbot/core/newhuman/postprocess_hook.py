@@ -53,11 +53,15 @@ async def run_postprocess(
 ) -> PostprocessResult:
     """Judge + clean ``candidate`` against persona objective notes (O)."""
     persona = None
-    if persona_id:
+    if persona_id and persona_id not in ("[%None]", "_chatui_default_"):
         persona = await service.get_persona(persona_id)
+        if persona is None:
+            return PostprocessResult(
+                Decision.REFUSE, "", f"persona {persona_id!r} not found", parsed=False
+            )
     if persona is None:
-        # Special ids such as ``_chatui_default_`` / ``[%None]`` still get
-        # reviewed against the built-in default persona instead of skipping.
+        # ``_chatui_default_`` (WebChat implicit default) is reviewed against
+        # the built-in default persona.
         persona = await service.get_persona(DEFAULT_PERSONA_ID)
         if persona is not None:
             persona_id = DEFAULT_PERSONA_ID
@@ -171,8 +175,20 @@ async def postprocess_agent_response(
     except Exception:
         logger.warning("newhuman postprocess: persona resolution failed", exc_info=True)
         return _refuse(llm_response, "persona resolution failed")
-    if not persona_id or persona_id in ("[%None]", "_chatui_default_"):
+    if persona_id == "[%None]":
+        # Persona explicitly disabled for this session: generation injects no
+        # persona, so there is no persona objective to review against.
+        return None
+    if not persona_id or persona_id == "_chatui_default_":
         persona_id = DEFAULT_PERSONA_ID
+    else:
+        try:
+            if await service.get_persona(persona_id) is None:
+                # Generation also injects no persona for an unknown id.
+                return None
+        except Exception:
+            logger.warning("newhuman postprocess: persona lookup failed", exc_info=True)
+            return _refuse(llm_response, "persona lookup failed")
 
     try:
         provider = await star_ctx.get_using_provider_async(umo)

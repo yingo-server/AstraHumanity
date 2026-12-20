@@ -239,3 +239,41 @@ async def test_update_folder_sort_and_delete_folder_detaches(tmp_path):
     await mgr.delete_folder("f1")
     assert raw.deleted_folders == ["f1"]
     assert (await mgr.get_persona("p1")).folder_id is None
+
+
+async def test_webchat_implicit_default_uses_dynamic_default(tmp_path):
+    acm = _FakeACM(persona_id="default")
+    mgr = _manager(tmp_path, acm=acm)
+    await mgr.initialize()
+    await mgr.append_requirement(
+        "default", "说话简短", objective_text="用户希望回复简短。"
+    )
+
+    persona_id, persona, is_special = await mgr.resolve_selected_persona(
+        umo="webchat:FriendMessage:1", platform_name="webchat"
+    )
+    assert persona_id == "default"
+    assert persona is not None and "说话简短" in persona["prompt"]
+    assert is_special is False
+
+
+async def test_empty_persona_id_falls_back_to_default(tmp_path):
+    acm = _FakeACM(persona_id="")
+    mgr = _manager(tmp_path, acm=acm)
+    await mgr.initialize()
+    persona_id, persona, _ = await mgr.resolve_selected_persona(
+        umo="qq:GroupMessage:1", platform_name="qq_official"
+    )
+    assert persona_id == "default"
+    assert persona is not None and persona["name"] == "default"
+
+
+async def test_none_persona_id_disables_persona(tmp_path):
+    acm = _FakeACM(persona_id="[%None]")
+    mgr = _manager(tmp_path, acm=acm)
+    await mgr.initialize()
+    persona_id, persona, is_special = await mgr.resolve_selected_persona(
+        umo="webchat:FriendMessage:1", platform_name="webchat"
+    )
+    assert persona_id == "[%None]"
+    assert persona is None and is_special is False

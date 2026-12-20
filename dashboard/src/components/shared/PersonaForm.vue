@@ -521,8 +521,10 @@ async function syncDialogue(persona) {
       dialogueMessages.value = data.messages || [];
       dialogueObjectives.value = data.objectives || [];
     }
-  } catch {
-    // keep what the list payload supplied
+  } catch (error) {
+    if (props.modelValue && props.editingPersona?.persona_id === personaId) {
+      emit("error", error?.response?.data?.message || tm("messages.loadError"));
+    }
   }
 }
 
