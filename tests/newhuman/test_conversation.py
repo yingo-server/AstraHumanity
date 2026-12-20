@@ -156,10 +156,12 @@ async def test_manager_provider_getter_drives_round(tmp_path):
     assert objective.text == "用户希望人格简短。"
     assert [m.role for m in persona.messages] == ["user", "assistant"]
 
+    from astrbot.core.newhuman.manager import PersonaProviderUnavailableError
+
     manager2 = NewPersonaManager(store=SQLitePersonaStore(str(tmp_path / "m2.db")))
     await manager2.initialize()
     await manager2.create_persona("p2")
-    with pytest.raises(ValueError):
+    with pytest.raises(PersonaProviderUnavailableError):
         await manager2.append_requirement_with_llm("p2", "要求")
 
 

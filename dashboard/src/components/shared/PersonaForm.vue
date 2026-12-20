@@ -192,6 +192,8 @@
             variant="outlined"
             density="comfortable"
             rows="2"
+            maxlength="4000"
+            counter="4000"
             class="mb-2"
           />
           <v-btn
@@ -472,15 +474,18 @@ function getDialogRules(index) {
   ];
 }
 
+let dialoguePersonaId = null;
+
 watch(
-  () => props.modelValue,
-  (open) => {
+  [() => props.modelValue, () => props.editingPersona],
+  ([open, persona]) => {
     if (!open) {
+      requirementText.value = "";
       return;
     }
-    initializeForm(props.editingPersona);
-    syncDialogue(props.editingPersona);
-    if (!props.editingPersona) {
+    initializeForm(persona);
+    syncDialogue(persona);
+    if (!persona) {
       loadExistingPersonaIds();
     }
     loadTools();
@@ -489,17 +494,12 @@ watch(
   { immediate: true },
 );
 
-watch(
-  () => props.editingPersona,
-  (persona) => {
-    if (props.modelValue) {
-      initializeForm(persona);
-    }
-    syncDialogue(persona);
-  },
-);
-
 async function syncDialogue(persona) {
+  const nextId = persona?.persona_id || null;
+  if (nextId !== dialoguePersonaId) {
+    dialoguePersonaId = nextId;
+    requirementText.value = "";
+  }
   dialogueMessages.value = Array.isArray(persona?.messages)
     ? persona.messages
     : [];
@@ -513,7 +513,11 @@ async function syncDialogue(persona) {
   try {
     const response = await personaApi.get(personaId);
     const data = response.data?.data;
-    if (data && props.editingPersona?.persona_id === personaId) {
+    if (
+      data &&
+      props.modelValue &&
+      props.editingPersona?.persona_id === personaId
+    ) {
       dialogueMessages.value = data.messages || [];
       dialogueObjectives.value = data.objectives || [];
     }
@@ -531,6 +535,12 @@ async function submitRequirement() {
   requirementSaving.value = true;
   try {
     const response = await personaApi.addRequirement(personaId, text);
+    if (
+      !props.modelValue ||
+      props.editingPersona?.persona_id !== personaId
+    ) {
+      return;
+    }
     const data = response.data?.data;
     if (response.data?.status === "ok" && data) {
       dialogueMessages.value = data.messages || [];

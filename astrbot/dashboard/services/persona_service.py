@@ -3,7 +3,8 @@ from __future__ import annotations
 import logging
 
 from astrbot.core.core_lifecycle import AstrBotCoreLifecycle
-from astrbot.core.newhuman.service import PersonaNotFoundError
+from astrbot.core.newhuman.manager import PersonaProviderUnavailableError
+from astrbot.core.newhuman.service import MAX_REQUIREMENT_CHARS, PersonaNotFoundError
 from astrbot.core.resource_settings import without_sandbox_skill_selections
 from astrbot.core.sentinels import NOT_GIVEN
 
@@ -81,19 +82,31 @@ class PersonaService:
         """One persona-creation conversation round: requirement -> reply + O."""
         if not persona_id:
             raise PersonaServiceError("缺少必要参数: persona_id")
-        text = str(text or "").strip()
+        if not isinstance(text, str):
+            raise PersonaServiceError("要求内容必须为字符串", 400)
+        text = text.strip()
         if not text:
             raise PersonaServiceError("要求内容不能为空")
+        if len(text) > MAX_REQUIREMENT_CHARS:
+            raise PersonaServiceError(
+                f"要求内容不能超过 {MAX_REQUIREMENT_CHARS} 字", 400
+            )
         try:
             await self.persona_mgr.append_requirement_with_llm(persona_id, text)
         except PersonaNotFoundError as exc:
             raise PersonaServiceError("人格不存在", 404) from exc
+        except PersonaProviderUnavailableError as exc:
+            logger.warning("persona requirement round unavailable", exc_info=True)
+            raise PersonaServiceError("人格对话服务暂不可用，请稍后重试", 503) from exc
         except ValueError as exc:
             raise PersonaServiceError(str(exc) or "请求参数无效", 400) from exc
         except Exception as exc:  # provider/model failure, already logged by conversation
             logger.warning("persona requirement round failed", exc_info=True)
             raise PersonaServiceError("人格对话失败，请稍后重试", 502) from exc
-        record = await self.persona_mgr.get_persona(persona_id)
+        try:
+            record = await self.persona_mgr.get_persona(persona_id)
+        except ValueError as exc:
+            raise PersonaServiceError("人格不存在", 404) from exc
         payload = await self._persona_with_context(record)
         payload["message"] = "已记录要求"
         return payload

@@ -39,6 +39,10 @@ logger = logging.getLogger(__name__)
 
 SYSTEM_DEFAULT_PERSONA_ID = DEFAULT_PERSONA_ID
 
+
+class PersonaProviderUnavailableError(RuntimeError):
+    """No LLM provider is configured/available for persona conversations."""
+
 DEFAULT_SYSTEM_PROMPT = "You are a helpful and friendly assistant."
 
 try:  # reuse the host's public sentinel so legacy call sites match by identity
@@ -541,13 +545,15 @@ class NewPersonaManager:
 
             getter = getattr(self, "_provider_getter", None)
             if getter is None:
-                raise ValueError(
+                raise PersonaProviderUnavailableError(
                     "no LLM provider configured for persona conversation"
                 )
             limit = timeout or self.PROVIDER_TIMEOUT
             provider = await asyncio.wait_for(getter(umo), timeout=limit)
             if provider is None:
-                raise ValueError("no LLM provider available for persona conversation")
+                raise PersonaProviderUnavailableError(
+                    "no LLM provider available for persona conversation"
+                )
 
             async def llm_call(system: str, prompt: str) -> str:
                 response = await asyncio.wait_for(
