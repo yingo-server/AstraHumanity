@@ -59,6 +59,38 @@
                 clearable
                 class="mb-4"
               />
+
+              <v-expansion-panels v-model="promptPanels" multiple class="mb-4">
+                <v-expansion-panel value="advanced-prompts">
+                  <v-expansion-panel-title>
+                    {{ tm("form.advancedPrompts") }}
+                  </v-expansion-panel-title>
+                  <v-expansion-panel-text>
+                    <p class="persona-section-description mb-3">
+                      {{ tm("form.advancedPromptsHelp") }}
+                    </p>
+                    <v-textarea
+                      v-model="personaForm.chat_prefix_prompt"
+                      :label="tm('form.chatPrefixPrompt')"
+                      :hint="tm('form.chatPrefixPromptHelp')"
+                      variant="outlined"
+                      rows="3"
+                      persistent-hint
+                      clearable
+                      class="mb-3"
+                    />
+                    <v-textarea
+                      v-model="personaForm.postprocess_prompt"
+                      :label="tm('form.postprocessPrompt')"
+                      :hint="tm('form.postprocessPromptHelp')"
+                      variant="outlined"
+                      rows="3"
+                      persistent-hint
+                      clearable
+                    />
+                  </v-expansion-panel-text>
+                </v-expansion-panel>
+              </v-expansion-panels>
             </v-col>
 
             <v-col cols="12" md="6" class="persona-panels-col">
@@ -330,6 +362,7 @@ const { smAndDown } = useDisplay();
 const saving = ref(false);
 const formValid = ref(false);
 const expandedPanels = ref([]);
+const promptPanels = ref([]);
 const availableTools = ref(null);
 const availableSkills = ref(null);
 const loadingTools = ref(false);
@@ -345,6 +378,8 @@ const personaForm = reactive({
   persona_id: "",
   system_prompt: "",
   custom_error_message: "",
+  chat_prefix_prompt: "",
+  postprocess_prompt: "",
   begin_dialogs: [],
   tools: null,
   skills: null,
@@ -379,6 +414,8 @@ function initializeForm(persona = null) {
     persona_id: persona?.persona_id || "",
     system_prompt: persona?.system_prompt || "",
     custom_error_message: persona?.custom_error_message || "",
+    chat_prefix_prompt: persona?.chat_prefix_prompt || "",
+    postprocess_prompt: persona?.postprocess_prompt || "",
     begin_dialogs: [...(persona?.begin_dialogs || [])],
     tools:
       persona?.tools === null || !persona ? null : [...(persona.tools || [])],

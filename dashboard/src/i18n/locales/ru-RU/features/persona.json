@@ -59,7 +59,13 @@
     "noSkillsSelected": "Навыки не выбраны",
     "skillsRuntimeNoneWarning": "Среда выполнения Computer Use не задана. Навыки могут не работать, так как нет активного окружения.",
     "createInFolder": "Будет создан в папке «{folder}»",
-    "rootFolder": "Все персонажи"
+    "rootFolder": "Все персонажи",
+    "advancedPrompts": "Переопределения промптов персонажа",
+    "advancedPromptsHelp": "Оставьте пустым, чтобы использовать глобальные настройки. Применяется только к этому персонажу.",
+    "chatPrefixPrompt": "Префиксный промпт чата",
+    "chatPrefixPromptHelp": "Вводная фраза перед промптом персонажа в чате.",
+    "postprocessPrompt": "Промпт проверки персонажа",
+    "postprocessPromptHelp": "Системный промпт стороннего проверяющего."
   },
   "dialog": {
     "create": {

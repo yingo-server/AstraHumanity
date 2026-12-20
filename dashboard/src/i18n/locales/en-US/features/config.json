@@ -66,7 +66,9 @@
       "media": "Image and Voice",
       "mediaHint": "Configure image understanding, speech-to-text, and text-to-speech.",
       "behavior": "Message Handling",
-      "behaviorHint": "These settings apply to every execution mode in this profile."
+      "behaviorHint": "These settings apply to every execution mode in this profile.",
+      "scenario": "Persona Scenario Models",
+      "scenarioHint": "Choose models for persona dialogue, requirement summaries and chat review. Leave blank to follow the chat model. Switches and timeouts are on the Persona tab."
     },
     "common": {
       "title": "Common Settings",

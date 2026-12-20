@@ -59,7 +59,13 @@
     "noSkillsSelected": "No skills selected",
     "skillsRuntimeNoneWarning": "Computer Use runtime is set to None; Skills may not run correctly because no runtime is enabled.",
     "createInFolder": "Will be created in \"{folder}\"",
-    "rootFolder": "All Personas"
+    "rootFolder": "All Personas",
+    "advancedPrompts": "Persona prompt overrides",
+    "advancedPromptsHelp": "Leave blank to follow global settings. These apply only to this persona.",
+    "chatPrefixPrompt": "Chat prefix prompt",
+    "chatPrefixPromptHelp": "Guidance prepended to the persona prompt during chat.",
+    "postprocessPrompt": "Persona review prompt",
+    "postprocessPromptHelp": "System prompt used by the third-person reviewer."
   },
   "dialog": {
     "create": {

@@ -59,7 +59,13 @@
     "noSkillsSelected": "スキルが選択されていません",
     "skillsRuntimeNoneWarning": "Computer Use の実行環境が「none」に設定されています。実行環境が無効なため、エージェントがスキルを正しく実行できない可能性があります。",
     "createInFolder": "「{folder}」に作成します",
-    "rootFolder": "すべてのペルソナ"
+    "rootFolder": "すべてのペルソナ",
+    "advancedPrompts": "ペルソナ用プロンプトの上書き",
+    "advancedPromptsHelp": "空欄の場合はグローバル設定に従います。このペルソナにのみ適用されます。",
+    "chatPrefixPrompt": "チャット前置きプロンプト",
+    "chatPrefixPromptHelp": "通常チャット時に人格プロンプトの前に付ける案内文。",
+    "postprocessPrompt": "ペルソナ審査プロンプト",
+    "postprocessPromptHelp": "第三者審査員が返信の適合性を判断するためのシステムプロンプト。"
   },
   "dialog": {
     "create": {

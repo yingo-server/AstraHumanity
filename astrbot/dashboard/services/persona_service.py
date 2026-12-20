@@ -125,6 +125,8 @@ class PersonaService:
         custom_error_message = self._normalize_custom_error_message(
             payload.get("custom_error_message")
         )
+        chat_prefix_prompt = payload.get("chat_prefix_prompt")
+        postprocess_prompt = payload.get("postprocess_prompt")
         folder_id = payload.get("folder_id") or None
         sort_order = payload.get("sort_order", 0)
 
@@ -145,6 +147,8 @@ class PersonaService:
                 custom_error_message=custom_error_message,
                 folder_id=folder_id,
                 sort_order=sort_order,
+                chat_prefix_prompt=chat_prefix_prompt or "",
+                postprocess_prompt=postprocess_prompt or "",
             )
         except ValueError as exc:
             raise PersonaServiceError(str(exc), 409) from exc
@@ -165,6 +169,10 @@ class PersonaService:
         skills = payload.get("skills")
         has_custom_error_message = "custom_error_message" in payload
         custom_error_message = payload.get("custom_error_message")
+        has_chat_prefix_prompt = "chat_prefix_prompt" in payload
+        chat_prefix_prompt = payload.get("chat_prefix_prompt")
+        has_postprocess_prompt = "postprocess_prompt" in payload
+        postprocess_prompt = payload.get("postprocess_prompt")
 
         if not persona_id:
             raise PersonaServiceError("缺少必要参数: persona_id")
@@ -188,6 +196,10 @@ class PersonaService:
             update_kwargs["skills"] = skills
         if has_custom_error_message:
             update_kwargs["custom_error_message"] = custom_error_message
+        if has_chat_prefix_prompt:
+            update_kwargs["chat_prefix_prompt"] = chat_prefix_prompt or ""
+        if has_postprocess_prompt:
+            update_kwargs["postprocess_prompt"] = postprocess_prompt or ""
         if "folder_id" in payload:
             update_kwargs["folder_id"] = payload.get("folder_id") or None
         if "sort_order" in payload:
@@ -365,6 +377,8 @@ class PersonaService:
             "tools": (persona.tools or []) if empty_lists_for_tools else persona.tools,
             "skills": (skills or []) if empty_lists_for_tools else skills,
             "custom_error_message": persona.custom_error_message,
+            "chat_prefix_prompt": getattr(persona, "chat_prefix_prompt", None),
+            "postprocess_prompt": getattr(persona, "postprocess_prompt", None),
             "folder_id": persona.folder_id,
             "sort_order": persona.sort_order,
             "created_at": persona.created_at.isoformat()

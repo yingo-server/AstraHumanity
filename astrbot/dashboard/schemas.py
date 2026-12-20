@@ -377,6 +377,8 @@ class PersonaRequest(OpenModel):
     tools: list[str | SourceSelectionGroup] | None = None
     skills: list[str | SourceSelectionGroup] | None = None
     custom_error_message: str | None = None
+    chat_prefix_prompt: str | None = None
+    postprocess_prompt: str | None = None
     folder_id: str | None = None
     sort_order: int | None = None
 

@@ -114,6 +114,9 @@ class PersonaRecord:
     created_at: datetime | None = None
     updated_at: datetime | None = None
     extra: dict = field(default_factory=dict)
+    #: Per-persona prompt overrides (None -> global newhuman.prompts.*).
+    chat_prefix_prompt: str | None = None
+    postprocess_prompt: str | None = None
     #: Role-play prompt rendered from base + chat prefix + context A (read-only).
     rendered_prompt: str = ""
 
@@ -135,6 +138,8 @@ class PersonaRecord:
             "sort_order": self.sort_order,
             "created_at": self.created_at,
             "updated_at": self.updated_at,
+            "chat_prefix_prompt": self.chat_prefix_prompt,
+            "postprocess_prompt": self.postprocess_prompt,
             "rendered_prompt": self.rendered_prompt,
         }
 
@@ -494,6 +499,8 @@ class NewPersonaManager:
             sort_order=_safe_int(extra.get("sort_order")),
             created_at=_parse_dt(persona.created_at),
             updated_at=_parse_dt(persona.updated_at),
+            chat_prefix_prompt=persona.chat_prefix_prompt,
+            postprocess_prompt=persona.postprocess_prompt,
             extra={k: v for k, v in extra.items() if k not in LEGACY_FIELDS},
         )
 
@@ -519,6 +526,8 @@ class NewPersonaManager:
         custom_error_message: str | None = None,
         folder_id: str | None = None,
         sort_order: int = 0,
+        chat_prefix_prompt: str | None = None,
+        postprocess_prompt: str | None = None,
     ) -> PersonaRecord:
         if persona_id == SYSTEM_DEFAULT_PERSONA_ID:
             raise ValueError(
@@ -542,6 +551,12 @@ class NewPersonaManager:
                 extra=extra,
                 base_prompt=system_prompt or None,
             )
+            if chat_prefix_prompt or postprocess_prompt:
+                ctx = await self.service.update_persona(
+                    persona_id,
+                    chat_prefix_prompt=chat_prefix_prompt or None,
+                    postprocess_prompt=postprocess_prompt or None,
+                )
         except ValueError as exc:
             if await self.service.get_persona(persona_id) is not None:
                 raise ValueError(
@@ -561,6 +576,8 @@ class NewPersonaManager:
         custom_error_message: str | None = NOT_GIVEN,
         folder_id: str | None = NOT_GIVEN,
         sort_order: int = NOT_GIVEN,
+        chat_prefix_prompt: str | None = NOT_GIVEN,
+        postprocess_prompt: str | None = NOT_GIVEN,
     ) -> PersonaRecord:
         if await self.service.get_persona(persona_id) is None:
             raise ValueError(f"Persona with ID {persona_id} does not exist.")
@@ -580,9 +597,22 @@ class NewPersonaManager:
             extra["skills"] = skills
         if custom_error_message is not NOT_GIVEN:
             extra["custom_error_message"] = custom_error_message
+        def _prompt_value(value: Any, provided: bool) -> str | None:
+            if not provided:
+                return None
+            if isinstance(value, str):
+                return value.strip()
+            return ""
+
         ctx = await self.service.update_persona(
             persona_id,
             base_prompt=system_prompt if system_prompt is not None else None,
+            chat_prefix_prompt=_prompt_value(
+                chat_prefix_prompt, chat_prefix_prompt is not NOT_GIVEN
+            ),
+            postprocess_prompt=_prompt_value(
+                postprocess_prompt, postprocess_prompt is not NOT_GIVEN
+            ),
             extra=extra or None,
         )
         await self.reload()

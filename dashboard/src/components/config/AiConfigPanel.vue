@@ -300,13 +300,18 @@ function filterMetadataGroup(groupKey, itemFilter, overrides = {}) {
 const localTabGroups = computed(() => {
   const modelGroup = filterMetadataGroup(
     'ai',
-    (itemKey) => (
-      itemKey.startsWith('agent.config.model.') ||
-      itemKey.startsWith('newhuman.')
-    ),
+    (itemKey) => itemKey.startsWith('agent.config.model.'),
     {
       description: tm('aiSettings.groups.model'),
       hint: tm('aiSettings.groups.modelHint')
+    }
+  );
+  const scenarioModelGroup = filterMetadataGroup(
+    'ai',
+    (itemKey) => itemKey.startsWith('newhuman.'),
+    {
+      description: tm('aiSettings.groups.scenario'),
+      hint: tm('aiSettings.groups.scenarioHint')
     }
   );
   const executionGroup = filterMetadataGroup(
@@ -319,7 +324,7 @@ const localTabGroups = computed(() => {
   );
 
   return {
-    model: [modelGroup].filter(Boolean),
+    model: [modelGroup, scenarioModelGroup].filter(Boolean),
     persona: props.metadata?.persona
       ? [{ key: 'persona', metadata: props.metadata.persona }]
       : [],
@@ -357,8 +362,9 @@ const commonGroups = computed(() => [
   filterMetadataGroup(
     'ai',
     (itemKey) => (
-      !itemKey.startsWith('agent.config.') &&
-      !itemKey.startsWith('newhuman.')
+      itemKey.startsWith('provider_settings.') ||
+      itemKey.startsWith('provider_stt_settings.') ||
+      itemKey.startsWith('provider_tts_settings.')
     ),
     {
       description: tm('aiSettings.groups.media'),
