@@ -34,7 +34,15 @@ from typing import Any
 
 from ._log import get_logger
 from .models import PersonaContext
+from .prompts import (
+    DEFAULT_BASE_PROMPT,
+    DEFAULT_CHAT_PREFIX_PROMPT,
+    DEFAULT_OBJECTIVE_SUMMARY_PROMPT,
+    DEFAULT_POSTPROCESS_PROMPT,
+    PromptTemplates,
+)
 from .service import DEFAULT_PERSONA_ID, PersonaContextService, PersonaNotFoundError
+from .settings import int_setting, newhuman_settings
 from .sqlite_store import SQLitePersonaStore, default_data_v4_path, open_default_store
 
 logger = get_logger(__name__)
@@ -257,11 +265,13 @@ class NewPersonaManager:
             )
         self.store = store or open_default_store()
         self.service = service or PersonaContextService(self.store, templates=templates)
+        self._allow_template_refresh = service is None and templates is None
         self.acm = acm
         self._raw_db = db_helper
         self.db = _LegacyDbFacade(db_helper, self) if db_helper is not None else None
         self.default_persona: str = self._configured_default_persona()
         self._provider_getter: Any = None
+        self._provider_lookup: Any = None
         self._requirement_locks: dict[str, asyncio.Lock] = {}
         self.personas: list[PersonaRecord] = []
         self.selected_default_persona: PersonaRecord | None = None
@@ -272,6 +282,10 @@ class NewPersonaManager:
     def set_provider_getter(self, getter: Any) -> None:
         """Host hook returning the active provider for a session (async)."""
         self._provider_getter = getter
+
+    def set_provider_lookup(self, lookup: Any) -> None:
+        """Host hook resolving a configured provider id (sync or async)."""
+        self._provider_lookup = lookup
 
     def _configured_default_persona(self) -> str:
         conf = getattr(self.acm, "default_conf", None) if self.acm is not None else None
@@ -418,8 +432,38 @@ class NewPersonaManager:
             logger.info("Imported %s legacy personas into the dynamic layer.", len(imported))
         return len(imported)
 
+    def _config_for(self, umo: Any = None) -> Any:
+        if self.acm is None:
+            return {}
+        try:
+            if umo:
+                return self.acm.get_conf(umo)
+            confs = getattr(self.acm, "confs", None)
+            if isinstance(confs, dict) and confs.get("default") is not None:
+                return confs["default"]
+            return self.acm.get_conf(None)
+        except Exception:
+            return {}
+
+    def _load_prompt_templates(self) -> PromptTemplates:
+        prompts = newhuman_settings(self._config_for(None)).get("prompts", {})
+        def pick(key: str, default: str) -> str:
+            value = prompts.get(key) if isinstance(prompts, dict) else None
+            return value.strip() if isinstance(value, str) and value.strip() else default
+
+        return PromptTemplates(
+            base=pick("base", DEFAULT_BASE_PROMPT),
+            chat_prefix=pick("chat_prefix", DEFAULT_CHAT_PREFIX_PROMPT),
+            postprocess=pick("postprocess", DEFAULT_POSTPROCESS_PROMPT),
+            objective_summary=pick(
+                "objective_summary", DEFAULT_OBJECTIVE_SUMMARY_PROMPT
+            ),
+        )
+
     async def reload(self) -> None:
         self.default_persona = self._configured_default_persona()
+        if self._allow_template_refresh:
+            self.service.templates = self._load_prompt_templates()
         contexts = await self.service.list_personas()
         records = [self._to_record(c) for c in contexts]
         floor = datetime.min.replace(tzinfo=UTC)
@@ -597,30 +641,90 @@ class NewPersonaManager:
         timeout: float | None,
         append_requirement_round,
     ):
+        summary_llm_call = None
         if llm_call is None:
             getter = getattr(self, "_provider_getter", None)
             if getter is None:
                 raise PersonaProviderUnavailableError(
                     "no LLM provider configured for persona conversation"
                 )
-            limit = timeout or self.PROVIDER_TIMEOUT
-            provider = await asyncio.wait_for(getter(umo), timeout=limit)
-            if provider is None:
-                raise PersonaProviderUnavailableError(
-                    "no LLM provider available for persona conversation"
+            settings = newhuman_settings(self._config_for(umo))
+            creation_cfg = settings.get("creation", {})
+            summary_cfg = settings.get("summary", {})
+            limit = timeout or float(
+                int_setting(
+                    creation_cfg.get("timeout_seconds"),
+                    int(self.PROVIDER_TIMEOUT),
+                    minimum=1,
+                    maximum=600,
                 )
+            )
+            summary_limit = timeout or float(
+                int_setting(
+                    summary_cfg.get("timeout_seconds"),
+                    0,
+                    minimum=0,
+                    maximum=600,
+                )
+            ) or limit
 
-            async def llm_call(system: str, prompt: str) -> str:
-                response = await asyncio.wait_for(
-                    provider.text_chat(prompt=prompt, system_prompt=system),
-                    timeout=limit,
+            async def resolve_provider(provider_id: Any, call_timeout: float):
+                if isinstance(provider_id, str) and provider_id.strip():
+                    lookup = getattr(self, "_provider_lookup", None)
+                    if lookup is not None:
+                        try:
+                            found = lookup(provider_id.strip())
+                            if asyncio.iscoroutine(found):
+                                found = await found
+                            if found is not None:
+                                return found
+                            logger.warning(
+                                "configured provider %s was not found; falling back",
+                                provider_id,
+                            )
+                        except Exception:
+                            logger.warning(
+                                "configured provider lookup failed; falling back",
+                                exc_info=True,
+                            )
+                provider = await asyncio.wait_for(
+                    getter(umo), timeout=call_timeout
                 )
-                if getattr(response, "role", None) == "err":
-                    raise RuntimeError("provider returned an error response")
-                return getattr(response, "completion_text", "") or ""
+                if provider is None:
+                    raise PersonaProviderUnavailableError(
+                        "no LLM provider available for persona conversation"
+                    )
+                return provider
+
+            def make_call(provider: Any, call_timeout: float):
+                async def _call(system: str, prompt: str) -> str:
+                    response = await asyncio.wait_for(
+                        provider.text_chat(prompt=prompt, system_prompt=system),
+                        timeout=call_timeout,
+                    )
+                    if getattr(response, "role", None) == "err":
+                        raise RuntimeError("provider returned an error response")
+                    return getattr(response, "completion_text", "") or ""
+
+                return _call
+
+            creation_provider = await resolve_provider(
+                creation_cfg.get("provider_id"), limit
+            )
+            llm_call = make_call(creation_provider, limit)
+            summary_provider_id = summary_cfg.get("provider_id")
+            if isinstance(summary_provider_id, str) and summary_provider_id.strip():
+                summary_provider = await resolve_provider(summary_provider_id, summary_limit)
+                summary_llm_call = make_call(summary_provider, summary_limit)
+            else:
+                summary_llm_call = make_call(creation_provider, summary_limit)
 
         persona, objective = await append_requirement_round(
-            self.service, persona_id, requirement_text, llm_call
+            self.service,
+            persona_id,
+            requirement_text,
+            llm_call,
+            summary_llm_call=summary_llm_call,
         )
         # The round is already committed; a cache refresh failure must not turn
         # a successful write into an error (which would invite a duplicate retry).

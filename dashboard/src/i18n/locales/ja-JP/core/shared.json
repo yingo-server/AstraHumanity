@@ -80,7 +80,7 @@
     "selectPersonaPool": "ペルソナプールを選択…",
     "rootFolder": "すべてのペルソナ",
     "emptyFolder": "このフォルダーは空です",
-    "noPersona": "ペルソナなし（[%None]）",
+    "noPersona": "ペルソナなし",
     "noPersonaDescription": "ペルソナプロンプトの注入とペルソナ後処理レビューを明示的に無効にします"
   },
   "personaQuickPreview": {

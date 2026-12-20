@@ -1,0 +1,84 @@
+"""Read the ``newhuman`` configuration namespace with safe defaults."""
+
+from __future__ import annotations
+
+from copy import deepcopy
+from typing import Any
+
+DEFAULT_NEWHUMAN_SETTINGS: dict[str, Any] = {
+    "creation": {
+        "provider_id": "",
+        "timeout_seconds": 60,
+    },
+    "summary": {
+        "provider_id": "",
+        "timeout_seconds": 0,
+    },
+    "postprocess": {
+        "enable": True,
+        "provider_id": "",
+        "timeout_seconds": 20,
+        "max_attempts": 2,
+        "max_review_segments": 8,
+    },
+    "prompts": {
+        "base": "",
+        "chat_prefix": "",
+        "postprocess": "",
+        "objective_summary": "",
+    },
+}
+
+
+def _merge(base: dict[str, Any], override: Any) -> dict[str, Any]:
+    merged = deepcopy(base)
+    if not isinstance(override, dict):
+        return merged
+    for key, value in override.items():
+        if isinstance(value, dict) and isinstance(merged.get(key), dict):
+            merged[key] = _merge(merged[key], value)
+        else:
+            merged[key] = deepcopy(value)
+    return merged
+
+
+def newhuman_settings(config: Any) -> dict[str, Any]:
+    """Return the merged ``newhuman`` settings for a config/profile object."""
+    section = None
+    if isinstance(config, dict):
+        section = config.get("newhuman")
+    else:
+        getter = getattr(config, "get", None)
+        if callable(getter):
+            try:
+                section = getter("newhuman")
+            except Exception:
+                section = None
+    return _merge(DEFAULT_NEWHUMAN_SETTINGS, section)
+
+
+def config_section(config: Any, *path: str, default: Any = None) -> Any:
+    """Read a nested config path safely."""
+    current = config
+    for part in path:
+        if isinstance(current, dict):
+            current = current.get(part)
+        else:
+            getter = getattr(current, "get", None)
+            if not callable(getter):
+                return default
+            try:
+                current = getter(part)
+            except Exception:
+                return default
+        if current is None:
+            return default
+    return default if current is None else current
+
+
+def int_setting(value: Any, default: int, *, minimum: int, maximum: int) -> int:
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        number = default
+    return max(minimum, min(maximum, number))

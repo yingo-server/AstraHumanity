@@ -80,7 +80,7 @@
     "selectPersonaPool": "Выбрать пул персонажей...",
     "rootFolder": "Все персонажи",
     "emptyFolder": "Папка пуста",
-    "noPersona": "Без персонажа ([%None])",
+    "noPersona": "Без персонажа",
     "noPersonaDescription": "Явно отключить внедрение промпта персонажа и проверку постобработки"
   },
   "personaQuickPreview": {

@@ -41,15 +41,6 @@ DEFAULT_POSTPROCESS_PROMPT = """你是第三方审查员，负责审查一条即
 {"decision": "pass" | "rewrite" | "refuse", "text": "处理后的回复文本（rewrite 时必填；pass/refuse 可留空）", "reason": "简短理由"}"""
 
 
-@dataclass(frozen=True)
-class PromptTemplates:
-    """Global defaults for the three static prompts."""
-
-    base: str = DEFAULT_BASE_PROMPT
-    chat_prefix: str = DEFAULT_CHAT_PREFIX_PROMPT
-    postprocess: str = DEFAULT_POSTPROCESS_PROMPT
-
-
 # Internal helper prompt (not one of the three static prompts): summarise one
 # requirement round of the persona dialogue into an objective third-person note
 # that the post-processor uses as a review criterion.
@@ -57,6 +48,14 @@ DEFAULT_OBJECTIVE_SUMMARY_PROMPT = """你是记录员。下面是一段「人格
 请把这一轮要求总结成一句简短、客观、第三人称的说明（例如「用户希望人格说话简短、不要说教」）。
 只输出这句说明本身，不要加引号、编号或其它文字。"""
 
+@dataclass(frozen=True)
+class PromptTemplates:
+    """Global defaults for the three static prompts + objective summariser."""
+
+    base: str = DEFAULT_BASE_PROMPT
+    chat_prefix: str = DEFAULT_CHAT_PREFIX_PROMPT
+    postprocess: str = DEFAULT_POSTPROCESS_PROMPT
+    objective_summary: str = DEFAULT_OBJECTIVE_SUMMARY_PROMPT
 
 def resolve_prompt(override: str | None, default: str) -> str:
     """Return the per-persona override when set (non-blank), else ``default``."""

@@ -30,6 +30,7 @@ from ._log import get_logger
 from .postprocess import Decision, PostprocessResult, parse_postprocess_result
 from .render import MAX_CANDIDATE_CHARS
 from .service import DEFAULT_PERSONA_ID
+from .settings import int_setting, newhuman_settings
 
 logger = get_logger(__name__)
 
@@ -46,12 +47,14 @@ MAX_REVIEW_SEGMENTS = 8
 POSTPROCESS_MAX_ATTEMPTS = 2
 
 
-def _split_review_segments(text: str, limit: int) -> list[str]:
+def _split_review_segments(
+    text: str, limit: int, max_segments: int = MAX_REVIEW_SEGMENTS
+) -> list[str]:
     if len(text) <= limit:
         return [text]
     segments: list[str] = []
     remaining = text
-    while remaining and len(segments) < MAX_REVIEW_SEGMENTS + 1:
+    while remaining and len(segments) < max_segments + 1:
         if len(remaining) <= limit:
             segments.append(remaining)
             break
@@ -226,6 +229,28 @@ async def postprocess_agent_response(
     if service is None:
         return None
 
+    config = None
+    try:
+        get_config = getattr(star_ctx, "get_config", None)
+        if callable(get_config):
+            config = get_config(
+                getattr(event, "unified_msg_origin", None) if event is not None else None
+            )
+    except Exception:
+        config = None
+    pp_settings = newhuman_settings(config).get("postprocess", {})
+    if not bool(pp_settings.get("enable", True)):
+        return None
+    pp_timeout = float(
+        int_setting(pp_settings.get("timeout_seconds"), 20, minimum=1, maximum=120)
+    )
+    pp_max_attempts = int_setting(
+        pp_settings.get("max_attempts"), 2, minimum=1, maximum=5
+    )
+    pp_max_segments = int_setting(
+        pp_settings.get("max_review_segments"), 8, minimum=1, maximum=16
+    )
+
     if getattr(llm_response, "role", None) == "err":
         # Upstream error text is not a persona reply; let the host's error
         # delivery path handle it instead of reviewing/rewriting it.
@@ -265,11 +290,29 @@ async def postprocess_agent_response(
             return _refuse(llm_response, "persona lookup failed", event)
 
     provider = None
-    try:
-        if hasattr(event, "get_extra"):
-            provider = event.get_extra("_newhuman_active_provider")
-    except Exception:
-        provider = None
+    configured_provider_id = pp_settings.get("provider_id")
+    if isinstance(configured_provider_id, str) and configured_provider_id.strip():
+        lookup = getattr(star_ctx, "get_provider_by_id", None)
+        if callable(lookup):
+            try:
+                provider = lookup(configured_provider_id.strip())
+            except Exception:
+                logger.warning(
+                    "newhuman postprocess: configured provider lookup failed",
+                    exc_info=True,
+                )
+                provider = None
+            if provider is None:
+                logger.warning(
+                    "newhuman postprocess: configured provider %s not found; falling back",
+                    configured_provider_id,
+                )
+    if provider is None:
+        try:
+            if hasattr(event, "get_extra"):
+                provider = event.get_extra("_newhuman_active_provider")
+        except Exception:
+            provider = None
     if provider is None:
         try:
             provider = await star_ctx.get_using_provider_async(umo)
@@ -284,7 +327,7 @@ async def postprocess_agent_response(
     async def llm_call(system: str, prompt: str) -> str:
         response = await asyncio.wait_for(
             provider.text_chat(prompt=prompt, system_prompt=system),
-            timeout=POSTPROCESS_TIMEOUT,
+            timeout=pp_timeout,
         )
         if getattr(response, "role", None) == "err":
             raise RuntimeError("reviewer provider returned an error response")
@@ -292,7 +335,7 @@ async def postprocess_agent_response(
 
     async def review_with_retry(text: str) -> PostprocessResult:
         last: PostprocessResult | None = None
-        for attempt in range(POSTPROCESS_MAX_ATTEMPTS):
+        for attempt in range(pp_max_attempts):
             try:
                 result = await run_postprocess(
                     service, persona_id, text, llm_call
@@ -308,15 +351,17 @@ async def postprocess_agent_response(
                 last = result
                 if result.parsed:
                     return result
-            if attempt + 1 < POSTPROCESS_MAX_ATTEMPTS:
-                logger.info("newhuman postprocess: retrying once after failure")
+            if attempt + 1 < pp_max_attempts:
+                logger.info("newhuman postprocess: retrying after failure")
         return last or PostprocessResult(
             Decision.REFUSE, "", "postprocess failure", parsed=False
         )
 
     try:
-        segments = _split_review_segments(candidate, MAX_CANDIDATE_CHARS)
-        if len(segments) > MAX_REVIEW_SEGMENTS:
+        segments = _split_review_segments(
+            candidate, MAX_CANDIDATE_CHARS, pp_max_segments
+        )
+        if len(segments) > pp_max_segments:
             return _refuse(
                 llm_response, "candidate reply too long to review", event
             )

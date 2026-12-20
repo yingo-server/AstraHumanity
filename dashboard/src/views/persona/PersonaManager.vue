@@ -189,6 +189,7 @@
       :current-folder-id="currentFolderId ?? undefined"
       :current-folder-name="currentFolderName ?? undefined"
       @saved="handlePersonaSaved"
+      @dialogue-sent="handlePersonaSaved"
       @deleted="handlePersonaDeleted"
       @error="showError"
     />

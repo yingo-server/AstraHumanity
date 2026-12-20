@@ -30,7 +30,7 @@
     "userMessage": "User Message",
     "assistantMessage": "Assistant Message",
     "capabilities": "Persona Capabilities",
-    "capabilitiesHelp": "Choose Select specific tools or Select specific skills to configure them by source. Use the cog button to pick individual items from that source.",
+    "capabilitiesHelp": "Select specific tools or skills to configure them by source. Use the gear button to choose individual items from that source.",
     "tools": "Tool Selection",
     "toolsHelp": "Select available tools for this persona. Tools allow the bot to perform specific functions such as searching, calculating, getting information, etc.",
     "toolsSelection": "Tool Selection Actions",
@@ -80,7 +80,7 @@
     "minLength": "Minimum {min} characters required",
     "alphanumeric": "Only letters, numbers, underscores and hyphens are allowed",
     "dialogRequired": "{type} cannot be empty",
-    "personaIdExists": "This persona name already exists"
+    "personaIdExists": "This persona ID already exists"
   },
   "messages": {
     "loadError": "Failed to load persona list",
@@ -96,7 +96,9 @@
     "importError": "Import failed: {error}",
     "importFormatError": "Invalid file format, please select a valid persona export file",
     "importMissingPrompt": "Incomplete file content, missing system prompt",
-    "importIdExists": "Persona name already exists, renamed to \"{id}\""
+    "importIdExists": "Persona name already exists, renamed to \"{id}\"",
+    "loadToolsError": "Failed to load tools",
+    "loadSkillsError": "Failed to load skills"
   },
   "persona": {
     "personasTitle": "Personas",
@@ -159,14 +161,14 @@
   },
   "dialogue": {
     "title": "Talk to the Persona",
-    "description": "Submit a requirement below; the persona replies and the model records an objective note (O) for the round. The conversation (A) becomes part of the persona definition.",
+    "description": "Send a requirement and the persona replies while an objective note is recorded. The conversation and notes are saved and used as the persona definition in later chats.",
     "empty": "No conversation yet. Send the first requirement below.",
-    "operator": "You",
+    "operator": "User",
     "persona": "Persona",
-    "objectives": "Objective notes (O)",
+    "objectives": "Objective notes",
     "requirement": "Requirement",
     "send": "Send requirement",
-    "sent": "Requirement saved",
+    "sent": "Requirement sent and saved",
     "failed": "Failed to send requirement"
   }
 }

@@ -80,7 +80,7 @@
     "minLength": "{min} 文字以上で入力してください",
     "alphanumeric": "英字、数字、アンダースコア、ハイフンのみ使用できます",
     "dialogRequired": "{type} は空にできません",
-    "personaIdExists": "このペルソナ名はすでに存在します"
+    "personaIdExists": "このペルソナ ID はすでに存在します"
   },
   "messages": {
     "loadError": "ペルソナ一覧の読み込みに失敗しました",
@@ -96,7 +96,9 @@
     "importError": "インポートに失敗しました：{error}",
     "importFormatError": "ファイル形式が正しくありません。有効なペルソナのエクスポートファイルを選択してください",
     "importMissingPrompt": "ファイルの内容が不完全で、システムプロンプトがありません",
-    "importIdExists": "ペルソナ名がすでに存在するため、「{id}」に変更しました"
+    "importIdExists": "ペルソナ名がすでに存在するため、「{id}」に変更しました",
+    "loadToolsError": "ツール一覧の読み込みに失敗しました",
+    "loadSkillsError": "スキル一覧の読み込みに失敗しました"
   },
   "persona": {
     "personasTitle": "ペルソナ",
@@ -159,14 +161,14 @@
   },
   "dialogue": {
     "title": "ペルソナとの対話",
-    "description": "下に要件を入力すると、ペルソナが応答し、その内容は客観メモ（O）として記録されます。会話（A）はペルソナ設定の一部になります。",
+    "description": "要件を送信するとペルソナが返信し、客観的な要点が 1 件記録されます。会話履歴と要点は保存され、今後のチャットでの人格の根拠になります。",
     "empty": "まだ会話がありません。最初の要件を送信してください。",
-    "operator": "あなた",
+    "operator": "ユーザー",
     "persona": "ペルソナ",
-    "objectives": "客観メモ（O）",
+    "objectives": "客観的な要点",
     "requirement": "要件",
     "send": "要件を送信",
-    "sent": "要件を保存しました",
+    "sent": "要件を送信して保存しました",
     "failed": "要件の送信に失敗しました"
   }
 }

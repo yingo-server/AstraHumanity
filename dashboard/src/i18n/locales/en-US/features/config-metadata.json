@@ -50,78 +50,160 @@
     },
     "dify_runner": {
       "description": "Dify Configuration",
-      "agent": { "config": {
-        "dify_api_type": { "description": "Application Type" },
-        "dify_api_key": { "description": "API Key" },
-        "dify_api_base": { "description": "API Base URL" },
-        "dify_workflow_output_key": { "description": "Workflow Output Variable" },
-        "dify_query_input_key": { "description": "Prompt Input Variable" },
-        "variables": { "description": "Variables" },
-        "timeout": { "description": "Timeout (seconds)" },
-        "proxy": { "description": "Proxy URL" }
-      } }
+      "agent": {
+        "config": {
+          "dify_api_type": {
+            "description": "Application Type"
+          },
+          "dify_api_key": {
+            "description": "API Key"
+          },
+          "dify_api_base": {
+            "description": "API Base URL"
+          },
+          "dify_workflow_output_key": {
+            "description": "Workflow Output Variable"
+          },
+          "dify_query_input_key": {
+            "description": "Prompt Input Variable"
+          },
+          "variables": {
+            "description": "Variables"
+          },
+          "timeout": {
+            "description": "Timeout (seconds)"
+          },
+          "proxy": {
+            "description": "Proxy URL"
+          }
+        }
+      }
     },
     "coze_runner": {
       "description": "Coze Configuration",
-      "agent": { "config": {
-        "coze_api_key": { "description": "API Key" },
-        "bot_id": { "description": "Bot ID" },
-        "coze_api_base": { "description": "API Base URL" },
-        "auto_save_history": { "description": "Let Coze Manage Conversation History" },
-        "timeout": { "description": "Timeout (seconds)" },
-        "proxy": { "description": "Proxy URL" }
-      } }
+      "agent": {
+        "config": {
+          "coze_api_key": {
+            "description": "API Key"
+          },
+          "bot_id": {
+            "description": "Bot ID"
+          },
+          "coze_api_base": {
+            "description": "API Base URL"
+          },
+          "auto_save_history": {
+            "description": "Let Coze Manage Conversation History"
+          },
+          "timeout": {
+            "description": "Timeout (seconds)"
+          },
+          "proxy": {
+            "description": "Proxy URL"
+          }
+        }
+      }
     },
     "dashscope_runner": {
       "description": "Alibaba Cloud Bailian Application Configuration",
-      "agent": { "config": {
-        "dashscope_app_type": { "description": "Application Type" },
-        "dashscope_api_key": { "description": "API Key" },
-        "dashscope_app_id": { "description": "Application ID" },
-        "rag_options": {
-          "pipeline_ids": { "description": "Knowledge Base Pipeline IDs" },
-          "file_ids": { "description": "File IDs" },
-          "output_reference": { "description": "Include References" }
-        },
-        "variables": { "description": "Variables" },
-        "timeout": { "description": "Timeout (seconds)" },
-        "proxy": { "description": "Proxy URL" }
-      } }
+      "agent": {
+        "config": {
+          "dashscope_app_type": {
+            "description": "Application Type"
+          },
+          "dashscope_api_key": {
+            "description": "API Key"
+          },
+          "dashscope_app_id": {
+            "description": "Application ID"
+          },
+          "rag_options": {
+            "pipeline_ids": {
+              "description": "Knowledge Base Pipeline IDs"
+            },
+            "file_ids": {
+              "description": "File IDs"
+            },
+            "output_reference": {
+              "description": "Include References"
+            }
+          },
+          "variables": {
+            "description": "Variables"
+          },
+          "timeout": {
+            "description": "Timeout (seconds)"
+          },
+          "proxy": {
+            "description": "Proxy URL"
+          }
+        }
+      }
     },
     "deerflow_runner": {
       "description": "DeerFlow Configuration",
-      "agent": { "config": {
-        "deerflow_api_base": { "description": "API Base URL" },
-        "deerflow_api_key": { "description": "API Key" },
-        "deerflow_auth_header": { "description": "Authorization Header" },
-        "deerflow_assistant_id": { "description": "Assistant ID" },
-        "deerflow_model_name": { "description": "Model Name Override" },
-        "deerflow_thinking_enabled": { "description": "Enable Thinking Mode" },
-        "deerflow_plan_mode": { "description": "Enable Plan Mode" },
-        "deerflow_subagent_enabled": { "description": "Enable Subagents" },
-        "deerflow_max_concurrent_subagents": { "description": "Maximum Concurrent Subagents" },
-        "deerflow_recursion_limit": { "description": "Recursion Limit" },
-        "timeout": { "description": "Timeout (seconds)" },
-        "proxy": { "description": "Proxy URL" }
-      } }
+      "agent": {
+        "config": {
+          "deerflow_api_base": {
+            "description": "API Base URL"
+          },
+          "deerflow_api_key": {
+            "description": "API Key"
+          },
+          "deerflow_auth_header": {
+            "description": "Authorization Header"
+          },
+          "deerflow_assistant_id": {
+            "description": "Assistant ID"
+          },
+          "deerflow_model_name": {
+            "description": "Model Name Override"
+          },
+          "deerflow_thinking_enabled": {
+            "description": "Enable Thinking Mode"
+          },
+          "deerflow_plan_mode": {
+            "description": "Enable Plan Mode"
+          },
+          "deerflow_subagent_enabled": {
+            "description": "Enable Subagents"
+          },
+          "deerflow_max_concurrent_subagents": {
+            "description": "Maximum Concurrent Subagents"
+          },
+          "deerflow_recursion_limit": {
+            "description": "Recursion Limit"
+          },
+          "timeout": {
+            "description": "Timeout (seconds)"
+          },
+          "proxy": {
+            "description": "Proxy URL"
+          }
+        }
+      }
     },
     "ai": {
       "description": "Model",
       "hint": "Configure the built-in Agent's chat models and shared image caption and speech models.",
-      "agent": { "config": { "model": {
-        "provider_id": {
-          "description": "Chat Model",
-          "hint": "Uses the first model when left empty"
-        },
-        "fallback_provider_ids": {
-          "description": "Fallback Chat Models",
-          "hint": "Try these chat models in order when the primary model request fails."
-        },
-        "request_max_retries": {
-          "description": "Retries on Error",
-          "hint": "Maximum attempts for a single model request when retryable errors occur."
+      "agent": {
+        "config": {
+          "model": {
+            "provider_id": {
+              "description": "Chat Model",
+              "hint": "Uses the first model when left empty"
+            },
+            "fallback_provider_ids": {
+              "description": "Fallback Chat Models",
+              "hint": "Try these chat models in order when the primary model request fails."
+            },
+            "request_max_retries": {
+              "description": "Retries on Error",
+              "hint": "Maximum attempts for a single model request when retryable errors occur."
+            }
+          }
         }
-      } } },
+      },
       "provider_settings": {
         "default_image_caption_provider_id": {
           "description": "Image Caption Model",
@@ -155,22 +237,98 @@
           "description": "TTS Trigger Probability",
           "hint": "Trigger voice replies based on a random probability."
         }
+      },
+      "newhuman": {
+        "creation": {
+          "provider_id": {
+            "description": "Persona Chat Model",
+            "hint": "Used for persona creation dialogue and persona replies; leave blank to follow the chat model."
+          }
+        },
+        "summary": {
+          "provider_id": {
+            "description": "Persona Summary Model",
+            "hint": "Used to turn each requirement into an objective note; leave blank to follow the persona chat model."
+          }
+        },
+        "postprocess": {
+          "provider_id": {
+            "description": "Persona Review Model",
+            "hint": "Used to review replies against persona requirements; leave blank to follow the session chat model."
+          }
+        }
       }
     },
     "persona": {
       "description": "Persona",
       "hint": "Set the default persona for AI conversations. Personas can be managed in the Persona tab.",
-      "agent": { "config": { "persona": {
-        "persona_id": { "description": "Default Persona" },
-        "safety_mode": {
-          "description": "Safety Mode",
-          "hint": "Guide the model toward safe content and away from harmful or sensitive topics."
-        },
-        "safety_mode_strategy": {
-          "description": "Safety Mode Strategy",
-          "hint": "Select how safety mode is applied."
+      "agent": {
+        "config": {
+          "persona": {
+            "persona_id": {
+              "description": "Default Persona"
+            },
+            "safety_mode": {
+              "description": "Safety Mode",
+              "hint": "Guide the model toward safe content and away from harmful or sensitive topics."
+            },
+            "safety_mode_strategy": {
+              "description": "Safety Mode Strategy",
+              "hint": "Select how safety mode is applied."
+            }
+          }
         }
-      } } }
+      },
+      "newhuman": {
+        "postprocess": {
+          "enable": {
+            "description": "Enable Chat Post-processing Review",
+            "hint": "Review and clean replies against persona objective notes; when disabled replies are sent directly."
+          },
+          "timeout_seconds": {
+            "description": "Review Timeout (seconds)",
+            "hint": "Timeout for each persona review request; timeouts count as a review failure."
+          },
+          "max_attempts": {
+            "description": "Max Review Attempts",
+            "hint": "Maximum attempts when review fails or returns unparsable output."
+          },
+          "max_review_segments": {
+            "description": "Max Segments for Long Replies",
+            "hint": "Long replies are reviewed in segments; replies exceeding this limit are refused."
+          }
+        },
+        "creation": {
+          "timeout_seconds": {
+            "description": "Persona Chat Timeout (seconds)",
+            "hint": "Timeout for each persona creation/reply request."
+          }
+        },
+        "summary": {
+          "timeout_seconds": {
+            "description": "Requirement Summary Timeout (seconds)",
+            "hint": "Timeout for summarizing objective notes; 0 uses the persona chat timeout."
+          }
+        },
+        "prompts": {
+          "base": {
+            "description": "Persona Base Prompt",
+            "hint": "Static prompt 1: base instructions for persona creation and role-play; leave blank for the built-in default."
+          },
+          "chat_prefix": {
+            "description": "Chat Prefix Prompt",
+            "hint": "Static prompt 2: guide prepended during chat; leave blank for the built-in default."
+          },
+          "postprocess": {
+            "description": "Persona Review Prompt",
+            "hint": "Static prompt 3: system prompt for the third-person reviewer; leave blank for the built-in default."
+          },
+          "objective_summary": {
+            "description": "Requirement Summary Prompt",
+            "hint": "Prompt used to summarize each requirement into an objective note; leave blank for the built-in default."
+          }
+        }
+      }
     },
     "knowledgebase": {
       "description": "Knowledge Base",
@@ -292,7 +450,11 @@
         "computer_use_runtime": {
           "description": "Computer Use Runtime",
           "hint": "Environment the Agent is allowed to access.",
-          "labels": ["No environment", "Local machine", "Third-party sandbox"]
+          "labels": [
+            "No environment",
+            "Local machine",
+            "Third-party sandbox"
+          ]
         },
         "computer_use_local_permissions": {
           "description": "Local Permission Policies"
@@ -452,47 +614,63 @@
     "truncate_and_compress": {
       "hint": "[Context Management](https://docs.astrbot.app/en/use/context-compress.html)",
       "description": "Context Management Strategy",
-      "agent": { "config": { "compression": {
-        "instruction": {
-          "description": "Context Compression Instruction",
-          "hint": "If empty, the default prompt will be used."
-        },
-        "keep_recent_ratio": {
-          "description": "Recent Context Token Ratio to Keep",
-          "hint": "Keep recent exact context by current context token ratio, from 0-0.3. 0.15 means keeping 15%; values above 0 keep at least the latest round."
-        },
-        "provider_id": {
-          "description": "Compression Model",
-          "hint": "The model used for context compression. Defaults to the current chat model."
-        },
-        "fallback_max_tokens": {
-          "description": "Fallback context window size",
-          "hint": "When max_context_tokens is 0 and the model is not in built-in metadata, use this value as the context window size. Default: 128000."
+      "agent": {
+        "config": {
+          "compression": {
+            "instruction": {
+              "description": "Context Compression Instruction",
+              "hint": "If empty, the default prompt will be used."
+            },
+            "keep_recent_ratio": {
+              "description": "Recent Context Token Ratio to Keep",
+              "hint": "Keep recent exact context by current context token ratio, from 0-0.3. 0.15 means keeping 15%; values above 0 keep at least the latest round."
+            },
+            "provider_id": {
+              "description": "Compression Model",
+              "hint": "The model used for context compression. Defaults to the current chat model."
+            },
+            "fallback_max_tokens": {
+              "description": "Fallback context window size",
+              "hint": "When max_context_tokens is 0 and the model is not in built-in metadata, use this value as the context window size. Default: 128000."
+            }
+          }
         }
-      } } }
+      }
     },
     "others": {
       "description": "Other Settings",
-      "agent": { "config": { "misc": {
-        "max_steps": { "description": "Maximum Tool Call Rounds" },
-        "tool_schema_mode": {
-          "description": "Tool Schema Mode",
-          "hint": "Skills-like sends name/description first and re-queries for parameters; Full sends the complete schema in one step.",
-          "labels": ["Skills-like (two-stage)", "Full schema"]
-        },
-        "follow_up_mode": {
-          "description": "Message Handling During Generation",
-          "hint": "Steer cancels the current request and folds the new message into the active turn; Queue waits for the current turn to finish and processes the message as a new turn.",
-          "labels": ["Steer", "Queue"]
-        },
-        "tool_call_timeout": {
-          "description": "Tool Call Timeout (seconds)"
-        },
-        "sanitize_context_by_modalities": {
-          "description": "Sanitize History by Modalities",
-          "hint": "When enabled, sanitizes contexts before each LLM request by removing image blocks and tool-call structures that the current provider's modalities do not support (this changes what the model sees)."
+      "agent": {
+        "config": {
+          "misc": {
+            "max_steps": {
+              "description": "Maximum Tool Call Rounds"
+            },
+            "tool_schema_mode": {
+              "description": "Tool Schema Mode",
+              "hint": "Skills-like sends name/description first and re-queries for parameters; Full sends the complete schema in one step.",
+              "labels": [
+                "Skills-like (two-stage)",
+                "Full schema"
+              ]
+            },
+            "follow_up_mode": {
+              "description": "Message Handling During Generation",
+              "hint": "Steer cancels the current request and folds the new message into the active turn; Queue waits for the current turn to finish and processes the message as a new turn.",
+              "labels": [
+                "Steer",
+                "Queue"
+              ]
+            },
+            "tool_call_timeout": {
+              "description": "Tool Call Timeout (seconds)"
+            },
+            "sanitize_context_by_modalities": {
+              "description": "Sanitize History by Modalities",
+              "hint": "When enabled, sanitizes contexts before each LLM request by removing image blocks and tool-call structures that the current provider's modalities do not support (this changes what the model sees)."
+            }
+          }
         }
-      } } },
+      },
       "provider_settings": {
         "display_reasoning_text": {
           "description": "Display Reasoning Content",
@@ -1573,7 +1751,6 @@
           "Tool use"
         ]
       },
-
       "custom_headers": {
         "description": "Custom request headers",
         "hint": "Key/value pairs added here are sent by AstrBot as custom HTTP headers to the provider. Values must be strings."
@@ -1907,7 +2084,10 @@
       "deepseek-tts-voice": {
         "description": "Voice",
         "hint": "DeepSeek TTS voice. The corresponding voice_id is sent to the API.",
-        "labels": ["Stella (female, default)", "Tide (male)"]
+        "labels": [
+          "Stella (female, default)",
+          "Tide (male)"
+        ]
       },
       "deepseek-tts-filter-markdown": {
         "description": "Filter Markdown",

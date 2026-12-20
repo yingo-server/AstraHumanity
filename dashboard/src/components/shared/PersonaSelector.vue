@@ -25,9 +25,19 @@
     :current-folder-id="currentFolderId ?? undefined"
     :current-folder-name="currentFolderName ?? undefined"
     @saved="handlePersonaSaved"
+    @dialogue-sent="handleDialogueSent"
     @deleted="handlePersonaDeleted"
     @error="handleError"
   />
+
+  <v-snackbar
+    v-model="noticeVisible"
+    :color="noticeColor"
+    timeout="4000"
+    location="bottom"
+  >
+    {{ noticeMessage }}
+  </v-snackbar>
 </template>
 
 <script setup lang="ts">
@@ -69,6 +79,20 @@ const itemsLoading = ref(false);
 const showPersonaDialog = ref(false);
 const editingPersona = ref<Persona | null>(null);
 const currentFolderId = ref<string | null>(null);
+const noticeVisible = ref(false);
+const noticeMessage = ref("");
+const noticeColor = ref<"success" | "error">("success");
+
+function showNotice(message: string, color: "success" | "error" = "success") {
+  noticeMessage.value = message;
+  noticeColor.value = color;
+  noticeVisible.value = true;
+}
+
+function handleDialogueSent(message: string) {
+  showNotice(message || tm("dialogue.sent"), "success");
+  loadPersonasInFolder(currentFolderId.value);
+}
 
 // 默认人格：映射显示名，并在根目录保持置顶（与旧版选择器行为一致）
 const selectablePersonas = computed(() => {
@@ -238,7 +262,7 @@ async function handlePersonaDeleted(message: string) {
 
 // 错误处理
 function handleError(error: string) {
-  console.error("创建人格失败:", error);
+  showNotice(error || tm("messages.saveError"), "error");
 }
 
 // 初始化加载文件夹树

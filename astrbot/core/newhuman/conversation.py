@@ -37,6 +37,7 @@ async def summarize_objective(
     llm_call: LLMCall,
     *,
     recent_context: str = "",
+    system_prompt: str | None = None,
 ) -> str:
     """One objective third-person note (O) for one requirement round.
 
@@ -46,7 +47,9 @@ async def summarize_objective(
     """
     prompt = render_objective_summary_user_prompt(requirement_text, recent_context)
     try:
-        raw = await llm_call(DEFAULT_OBJECTIVE_SUMMARY_PROMPT, prompt)
+        raw = await llm_call(
+            system_prompt or DEFAULT_OBJECTIVE_SUMMARY_PROMPT, prompt
+        )
     except Exception as exc:
         logger.warning("newhuman objective summary failed", exc_info=True)
         raise PersonaConversationError("objective summary failed") from exc
@@ -89,14 +92,24 @@ async def append_requirement_round(
     persona_id: str,
     requirement_text: str,
     llm_call: LLMCall,
+    *,
+    summary_llm_call: LLMCall | None = None,
 ) -> tuple[PersonaContext, PersonaObjective]:
     """Run one persona-creation round: reply + objective note + persist A/O."""
     persona = await service.require_persona(persona_id)
     recent = _recent_context(persona)
 
     reply = await generate_persona_reply(service, persona, requirement_text, llm_call)
+    summary_system = (
+        service.objective_summary_prompt()
+        if hasattr(service, "objective_summary_prompt")
+        else None
+    )
     objective = await summarize_objective(
-        requirement_text, llm_call, recent_context=recent
+        requirement_text,
+        summary_llm_call or llm_call,
+        recent_context=recent,
+        system_prompt=summary_system,
     )
     return await service.append_requirement(
         persona_id,

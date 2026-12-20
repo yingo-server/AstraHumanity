@@ -151,60 +151,111 @@
           v-if="editingPersona"
           class="persona-dialogue-section mt-4"
         >
-          <h3 class="persona-section-title">{{ tm("dialogue.title") }}</h3>
-          <p class="persona-section-description">
-            {{ tm("dialogue.description") }}
-          </p>
-          <p
-            v-if="dialogueMessages.length === 0"
-            class="text-medium-emphasis mb-2"
-          >
-            {{ tm("dialogue.empty") }}
-          </p>
-          <div
-            v-for="(item, index) in dialogueMessages"
-            :key="index"
-            class="mb-2"
-          >
-            <strong>
-              {{
-                item.role === "user"
-                  ? tm("dialogue.operator")
-                  : tm("dialogue.persona")
-              }}:
-            </strong>
-            <span class="text-pre-wrap">{{ item.content }}</span>
-          </div>
-          <div v-if="dialogueObjectives.length > 0" class="mt-3 mb-2">
-            <strong>{{ tm("dialogue.objectives") }}</strong>
-            <ul>
-              <li
-                v-for="(objective, index) in dialogueObjectives"
+          <v-card variant="outlined" class="persona-dialogue-card">
+            <div class="persona-dialogue-header">
+              <div>
+                <h3 class="persona-section-title">
+                  <v-icon icon="mdi-forum-outline" size="18" class="mr-1" />
+                  {{ tm("dialogue.title") }}
+                </h3>
+                <p class="persona-section-description">
+                  {{ tm("dialogue.description") }}
+                </p>
+              </div>
+              <v-chip size="small" variant="tonal" color="primary">
+                {{ dialogueMessages.length }}
+              </v-chip>
+            </div>
+            <v-progress-linear
+              v-if="dialogueLoading"
+              indeterminate
+              color="primary"
+              class="mb-2"
+            />
+            <v-alert
+              v-else-if="dialogueError"
+              type="error"
+              variant="tonal"
+              density="compact"
+              class="mb-2"
+            >
+              {{ dialogueError }}
+            </v-alert>
+            <p
+              v-else-if="dialogueMessages.length === 0"
+              class="text-medium-emphasis mb-2"
+            >
+              {{ tm("dialogue.empty") }}
+            </p>
+            <div
+              v-if="dialogueMessages.length > 0"
+              class="persona-dialogue-messages mb-3"
+            >
+              <div
+                v-for="(item, index) in dialogueMessages"
                 :key="index"
+                class="persona-dialogue-message"
+                :class="item.role === 'user' ? 'is-user' : 'is-persona'"
               >
-                {{ objective.text }}
-              </li>
-            </ul>
-          </div>
-          <v-textarea
-            v-model="requirementText"
-            :label="tm('dialogue.requirement')"
-            variant="outlined"
-            density="comfortable"
-            rows="2"
-            maxlength="4000"
-            counter="4000"
-            class="mb-2"
-          />
-          <v-btn
-            color="primary"
-            variant="tonal"
-            :loading="requirementSaving"
-            :disabled="!requirementText.trim()"
-            @click="submitRequirement"
-          >
-            {{ tm("dialogue.send") }}
-          </v-btn>
+                <v-chip
+                  size="x-small"
+                  variant="tonal"
+                  :color="item.role === 'user' ? 'primary' : 'secondary'"
+                  class="mr-2"
+                >
+                  {{
+                    item.role === "user"
+                      ? tm("dialogue.operator")
+                      : tm("dialogue.persona")
+                  }}
+                </v-chip>
+                <span class="text-pre-wrap">{{ item.content }}</span>
+              </div>
+            </div>
+            <div v-if="dialogueObjectives.length > 0" class="mb-3">
+              <div class="persona-section-title mb-1">
+                {{ tm("dialogue.objectives") }}
+              </div>
+              <v-list density="compact" class="persona-objectives-list">
+                <v-list-item
+                  v-for="(objective, index) in dialogueObjectives"
+                  :key="index"
+                  prepend-icon="mdi-check-circle-outline"
+                >
+                  <v-list-item-title class="text-body-2">
+                    {{
+                      typeof objective === "string"
+                        ? objective
+                        : objective?.text
+                    }}
+                  </v-list-item-title>
+                </v-list-item>
+              </v-list>
+            </div>
+            <v-textarea
+              v-model="requirementText"
+              :label="tm('dialogue.requirement')"
+              variant="outlined"
+              density="comfortable"
+              rows="2"
+              maxlength="4000"
+              counter="4000"
+              hide-details="auto"
+              class="mb-2"
+            />
+            <div class="d-flex justify-end">
+              <v-btn
+                color="primary"
+                variant="tonal"
+                prepend-icon="mdi-send"
+                :loading="requirementSaving"
+                :disabled="!requirementText.trim()"
+                @click="submitRequirement"
+              >
+                {{ tm("dialogue.send") }}
+              </v-btn>
+            </div>
+          </v-card>
         </section>
       </v-card-text>
 
@@ -265,7 +316,13 @@ const props = defineProps({
   },
 });
 
-const emit = defineEmits(["update:modelValue", "saved", "error", "deleted"]);
+const emit = defineEmits([
+  "update:modelValue",
+  "saved",
+  "dialogue-sent",
+  "error",
+  "deleted",
+]);
 const { tm } = useModuleI18n("features/persona");
 const confirmDialog = useConfirmDialog();
 const { smAndDown } = useDisplay();
@@ -280,6 +337,8 @@ const loadingSkills = ref(false);
 const existingPersonaIds = ref([]);
 const requirementText = ref("");
 const requirementSaving = ref(false);
+const dialogueLoading = ref(false);
+const dialogueError = ref("");
 const dialogueMessages = ref([]);
 const dialogueObjectives = ref([]);
 const personaForm = reactive({
@@ -342,11 +401,11 @@ async function loadTools() {
       availableTools.value = response.data?.data || [];
     } else {
       availableTools.value = null;
-      emit("error", response.data?.message || "Failed to load tools");
+      emit("error", response.data?.message || tm("messages.loadToolsError"));
     }
   } catch (error) {
     availableTools.value = null;
-    emit("error", error?.response?.data?.message || "Failed to load tools");
+    emit("error", error?.response?.data?.message || tm("messages.loadToolsError"));
   } finally {
     loadingTools.value = false;
   }
@@ -362,11 +421,11 @@ async function loadSkills() {
       availableSkills.value = skills;
     } else {
       availableSkills.value = null;
-      emit("error", response.data?.message || "Failed to load skills");
+      emit("error", response.data?.message || tm("messages.loadSkillsError"));
     }
   } catch (error) {
     availableSkills.value = null;
-    emit("error", error?.response?.data?.message || "Failed to load skills");
+    emit("error", error?.response?.data?.message || tm("messages.loadSkillsError"));
   } finally {
     loadingSkills.value = false;
   }
@@ -506,10 +565,13 @@ async function syncDialogue(persona) {
   dialogueObjectives.value = Array.isArray(persona?.objectives)
     ? persona.objectives
     : [];
+  dialogueError.value = "";
   if (!persona?.persona_id) {
+    dialogueLoading.value = false;
     return;
   }
   const personaId = persona.persona_id;
+  dialogueLoading.value = true;
   try {
     const response = await personaApi.get(personaId);
     const data = response.data?.data;
@@ -523,7 +585,13 @@ async function syncDialogue(persona) {
     }
   } catch (error) {
     if (props.modelValue && props.editingPersona?.persona_id === personaId) {
-      emit("error", error?.response?.data?.message || tm("messages.loadError"));
+      dialogueError.value =
+        error?.response?.data?.message || tm("messages.loadError");
+      emit("error", dialogueError.value);
+    }
+  } finally {
+    if (props.modelValue && props.editingPersona?.persona_id === personaId) {
+      dialogueLoading.value = false;
     }
   }
 }
@@ -548,7 +616,7 @@ async function submitRequirement() {
       dialogueMessages.value = data.messages || [];
       dialogueObjectives.value = data.objectives || [];
       requirementText.value = "";
-      emit("saved", response.data?.message || tm("dialogue.sent"));
+      emit("dialogue-sent", response.data?.message || tm("dialogue.sent"));
       window.dispatchEvent(new CustomEvent("astrbot:persona-saved"));
     } else {
       emit("error", response.data?.message || tm("dialogue.failed"));
@@ -650,5 +718,45 @@ async function submitRequirement() {
   .persona-form-actions .v-btn {
     min-width: 0;
   }
+}
+
+.persona-dialogue-card {
+  padding: 16px;
+  border-radius: 8px;
+}
+
+.persona-dialogue-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.persona-dialogue-messages {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+.persona-dialogue-message {
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: rgba(var(--v-theme-on-surface), 0.04);
+}
+
+.persona-dialogue-message.is-user {
+  background: rgba(var(--v-theme-primary), 0.08);
+}
+
+.persona-dialogue-message.is-persona {
+  background: rgba(var(--v-theme-secondary), 0.08);
+}
+
+.persona-objectives-list {
+  border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+  border-radius: 8px;
 }
 </style>

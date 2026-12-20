@@ -237,6 +237,26 @@
           "description": "TTS の実行確率",
           "hint": "ランダムな確率で音声返信を行います。"
         }
+      },
+      "newhuman": {
+        "creation": {
+          "provider_id": {
+            "description": "ペルソナ対話モデル",
+            "hint": "ペルソナ作成対話とペルソナの返信に使用します。空欄ならチャットモデルに従います。"
+          }
+        },
+        "summary": {
+          "provider_id": {
+            "description": "ペルソナ要件要約モデル",
+            "hint": "各要件を客観的な要点にまとめるために使用します。空欄ならペルソナ対話モデルに従います。"
+          }
+        },
+        "postprocess": {
+          "provider_id": {
+            "description": "ペルソナ審査モデル",
+            "hint": "チャット時に返信がペルソナ要件を満たすか審査します。空欄なら現在のセッションのチャットモデルに従います。"
+          }
+        }
       }
     },
     "persona": {
@@ -256,6 +276,56 @@
               "description": "セーフティモードの方式",
               "hint": "セーフティモードの適用方式を選択します。"
             }
+          }
+        }
+      },
+      "newhuman": {
+        "postprocess": {
+          "enable": {
+            "description": "チャット後処理審査を有効にする",
+            "hint": "ペルソナ要件の要点に基づいて返信を審査・整形します。無効にすると返信はそのまま送信されます。"
+          },
+          "timeout_seconds": {
+            "description": "審査タイムアウト（秒）",
+            "hint": "1 回のペルソナ審査リクエストのタイムアウトです。タイムアウトは審査失敗として扱います。"
+          },
+          "max_attempts": {
+            "description": "審査の最大試行回数",
+            "hint": "審査が失敗した場合、または解釈できない出力を返した場合の最大試行回数です。"
+          },
+          "max_review_segments": {
+            "description": "長い返信の最大分割数",
+            "hint": "長い返信は分割して審査されます。この数を超える返信は拒否されます。"
+          }
+        },
+        "creation": {
+          "timeout_seconds": {
+            "description": "ペルソナ対話タイムアウト（秒）",
+            "hint": "ペルソナ作成対話と返信の 1 回のリクエストのタイムアウトです。"
+          }
+        },
+        "summary": {
+          "timeout_seconds": {
+            "description": "要件要約タイムアウト（秒）",
+            "hint": "客観的な要点を要約する際のタイムアウトです。0 の場合はペルソナ対話のタイムアウトを使用します。"
+          }
+        },
+        "prompts": {
+          "base": {
+            "description": "ペルソナ基本プロンプト",
+            "hint": "3 つの固定プロンプトの 1 つ：ペルソナ作成と演じ方の基本設定。空欄で組み込みの既定値を使用します。"
+          },
+          "chat_prefix": {
+            "description": "チャット前置きプロンプト",
+            "hint": "3 つの固定プロンプトの 2 つ：通常チャット時に人格プロンプトの前に付ける案内文。空欄で既定値を使用します。"
+          },
+          "postprocess": {
+            "description": "ペルソナ審査プロンプト",
+            "hint": "3 つの固定プロンプトの 3 つ：第三者審査員用のシステムプロンプト。空欄で既定値を使用します。"
+          },
+          "objective_summary": {
+            "description": "要件要約プロンプト",
+            "hint": "各要件を客観的な要点にまとめるプロンプト。空欄で既定値を使用します。"
           }
         }
       }
@@ -586,7 +656,10 @@
             "follow_up_mode": {
               "description": "生成中に届いたメッセージの処理方法",
               "hint": "steer は現在のリクエストをキャンセルして新しいメッセージを現在のターンに統合します。queue は現在のターンの完了を待ち、新しいターンとして処理します。",
-              "labels": ["ステア（Steer）", "キュー（Queue）"]
+              "labels": [
+                "ステア（Steer）",
+                "キュー（Queue）"
+              ]
             },
             "tool_call_timeout": {
               "description": "ツール呼び出しタイムアウト（秒）"
@@ -2011,7 +2084,10 @@
       "deepseek-tts-voice": {
         "description": "ボイス",
         "hint": "DeepSeek TTS のボイスです。対応する voice_id が API に送信されます。",
-        "labels": ["Stella（女性、デフォルト）", "Tide（男性）"]
+        "labels": [
+          "Stella（女性、デフォルト）",
+          "Tide（男性）"
+        ]
       },
       "deepseek-tts-filter-markdown": {
         "description": "Markdown をフィルター",

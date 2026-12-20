@@ -80,7 +80,7 @@
     "selectPersonaPool": "选择人格池...",
     "rootFolder": "全部人格",
     "emptyFolder": "此文件夹为空",
-    "noPersona": "不使用人格（[%None]）",
+    "noPersona": "不使用人格",
     "noPersonaDescription": "显式关闭人格提示词注入与人格后处理审查"
   },
   "personaQuickPreview": {

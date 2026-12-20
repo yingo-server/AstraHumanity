@@ -141,6 +141,23 @@ DEFAULT_CONFIG = {
     },
     "provider_sources": [],  # provider sources
     "provider": [],  # models from provider_sources
+    "newhuman": {
+        "creation": {"provider_id": "", "timeout_seconds": 60},
+        "summary": {"provider_id": "", "timeout_seconds": 0},
+        "postprocess": {
+            "enable": True,
+            "provider_id": "",
+            "timeout_seconds": 20,
+            "max_attempts": 2,
+            "max_review_segments": 8,
+        },
+        "prompts": {
+            "base": "",
+            "chat_prefix": "",
+            "postprocess": "",
+            "objective_summary": "",
+        },
+    },
     "provider_settings": {
         "enable": True,
         "default_image_caption_provider_id": "",
@@ -3791,6 +3808,24 @@ CONFIG_METADATA_3 = {
                         "type": "text",
                         "collapsed": True,
                     },
+                    "newhuman.creation.provider_id": {
+                        "description": "人格对话模型",
+                        "type": "string",
+                        "_special": "select_provider",
+                        "hint": "用于人格创建对话与人格回复，留空跟随对话模型。",
+                    },
+                    "newhuman.summary.provider_id": {
+                        "description": "人格要求摘要模型",
+                        "type": "string",
+                        "_special": "select_provider",
+                        "hint": "用于把每轮要求总结成客观要点，留空跟随人格对话模型。",
+                    },
+                    "newhuman.postprocess.provider_id": {
+                        "description": "人格审查模型",
+                        "type": "string",
+                        "_special": "select_provider",
+                        "hint": "用于聊天时审查回复是否符合人格；留空跟随当前会话的对话模型。",
+                    },
                 },
                 "condition": {
                     "provider_settings.enable": True,
@@ -3820,6 +3855,69 @@ CONFIG_METADATA_3 = {
                         "condition": {
                             "agent.config.persona.safety_mode": True,
                         },
+                    },
+                    "newhuman.postprocess.enable": {
+                        "description": "启用聊天后处理审查",
+                        "type": "bool",
+                        "hint": "使用人格要求摘要审查并清洗机器人的回复；关闭后回复将直接发送。",
+                    },
+                    "newhuman.postprocess.timeout_seconds": {
+                        "description": "审查超时（秒）",
+                        "type": "int",
+                        "hint": "单次人格审查请求的超时时间，超时按审查失败处理。",
+                        "condition": {
+                            "newhuman.postprocess.enable": True,
+                        },
+                    },
+                    "newhuman.creation.timeout_seconds": {
+                        "description": "人格对话超时（秒）",
+                        "type": "int",
+                        "hint": "人格创建对话与回复的单次请求超时时间。",
+                    },
+                    "newhuman.summary.timeout_seconds": {
+                        "description": "要求摘要超时（秒）",
+                        "type": "int",
+                        "hint": "总结客观要点的超时时间；填 0 表示与人格对话超时相同。",
+                    },
+                    "newhuman.postprocess.max_attempts": {
+                        "description": "审查最大尝试次数",
+                        "type": "int",
+                        "hint": "审查失败或返回无法解析时最多尝试的次数。",
+                        "condition": {
+                            "newhuman.postprocess.enable": True,
+                        },
+                    },
+                    "newhuman.postprocess.max_review_segments": {
+                        "description": "长回复最多分段数",
+                        "type": "int",
+                        "hint": "超长回复会分段审查，超过该分段数将拒绝发送。",
+                        "condition": {
+                            "newhuman.postprocess.enable": True,
+                        },
+                    },
+                    "newhuman.prompts.base": {
+                        "description": "人格基础提示词",
+                        "type": "text",
+                        "collapsed": True,
+                        "hint": "三段静态提示词之一：人格创作与扮演的基础设定；留空使用内置默认。",
+                    },
+                    "newhuman.prompts.chat_prefix": {
+                        "description": "聊天前缀提示词",
+                        "type": "text",
+                        "collapsed": True,
+                        "hint": "三段静态提示词之一：日常聊天时附加在人格提示词前的引导语；留空使用内置默认。",
+                    },
+                    "newhuman.prompts.postprocess": {
+                        "description": "人格审查提示词",
+                        "type": "text",
+                        "collapsed": True,
+                        "hint": "三段静态提示词之一：第三方审查员使用的系统提示词；留空使用内置默认。",
+                    },
+                    "newhuman.prompts.objective_summary": {
+                        "description": "要求摘要提示词",
+                        "type": "text",
+                        "collapsed": True,
+                        "hint": "把每轮人格要求总结成客观要点的提示词；留空使用内置默认。",
                     },
                 },
                 "condition": {

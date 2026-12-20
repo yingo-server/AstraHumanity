@@ -80,7 +80,7 @@
     "selectPersonaPool": "Select Persona Pool...",
     "rootFolder": "All Personas",
     "emptyFolder": "This folder is empty",
-    "noPersona": "No persona ([%None])",
+    "noPersona": "No persona",
     "noPersonaDescription": "Explicitly disable persona prompt injection and persona post-processing review"
   },
   "personaQuickPreview": {

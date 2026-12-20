@@ -300,7 +300,10 @@ function filterMetadataGroup(groupKey, itemFilter, overrides = {}) {
 const localTabGroups = computed(() => {
   const modelGroup = filterMetadataGroup(
     'ai',
-    (itemKey) => itemKey.startsWith('agent.config.model.'),
+    (itemKey) => (
+      itemKey.startsWith('agent.config.model.') ||
+      itemKey.startsWith('newhuman.')
+    ),
     {
       description: tm('aiSettings.groups.model'),
       hint: tm('aiSettings.groups.modelHint')
@@ -353,7 +356,10 @@ const thirdPartyRunnerGroup = computed(() => {
 const commonGroups = computed(() => [
   filterMetadataGroup(
     'ai',
-    (itemKey) => !itemKey.startsWith('agent.config.'),
+    (itemKey) => (
+      !itemKey.startsWith('agent.config.') &&
+      !itemKey.startsWith('newhuman.')
+    ),
     {
       description: tm('aiSettings.groups.media'),
       hint: tm('aiSettings.groups.mediaHint')

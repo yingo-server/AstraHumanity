@@ -80,7 +80,7 @@
     "minLength": "最少需要 {min} 个字符",
     "alphanumeric": "只能包含字母、数字、下划线和连字符",
     "dialogRequired": "{type}不能为空",
-    "personaIdExists": "该人格名称已存在"
+    "personaIdExists": "该人格 ID 已存在"
   },
   "messages": {
     "loadError": "加载人格列表失败",
@@ -96,7 +96,9 @@
     "importError": "导入失败：{error}",
     "importFormatError": "文件格式错误，请选择有效的人格导出文件",
     "importMissingPrompt": "文件内容不完整，缺少系统提示词",
-    "importIdExists": "人格名称已存在，已重命名为 \"{id}\""
+    "importIdExists": "人格名称已存在，已重命名为 \"{id}\"",
+    "loadToolsError": "加载工具列表失败",
+    "loadSkillsError": "加载技能列表失败"
   },
   "persona": {
     "personasTitle": "人格",
@@ -159,14 +161,14 @@
   },
   "dialogue": {
     "title": "与人格对话",
-    "description": "在下方提出你的要求，人格会回复，同时模型会把本轮要求总结为客观说明（O）。对话记录（A）会作为人格设定的一部分。",
+    "description": "发送要求后，人格会立即回复，并自动整理一条客观要点。对话记录与客观要点都会保存，并作为之后聊天时的人格依据。",
     "empty": "还没有对话记录。先提出第一条要求吧。",
-    "operator": "你",
+    "operator": "用户",
     "persona": "人格",
-    "objectives": "客观说明（O）",
+    "objectives": "客观要点",
     "requirement": "要求内容",
     "send": "发送要求",
-    "sent": "已发送要求",
+    "sent": "要求已发送并保存",
     "failed": "发送要求失败"
   }
 }
