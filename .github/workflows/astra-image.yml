@@ -50,21 +50,26 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       - name: Build and push self-contained image
-        uses: docker/build-push-action@v7.4.0
-        with:
-          context: .
-          platforms: linux/amd64
-          push: true
-          tags: ${{ steps.tags.outputs.tags }}
-          labels: |
-            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-            org.opencontainers.image.revision=${{ github.sha }}
-            org.opencontainers.image.title=AstraHumanity
-          compression: zstd
-          compression-level: 9
-          force-compression: true
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+        shell: bash
+        env:
+          TAGS: ${{ steps.tags.outputs.tags }}
+        run: |
+          args=()
+          while IFS= read -r tag; do
+            if [ -n "$tag" ]; then
+              args+=(-t "$tag")
+            fi
+          done <<< "$TAGS"
+          docker buildx build \
+            --platform linux/amd64 \
+            --output "type=registry,compression=zstd,compression-level=9,force-compression=true" \
+            --cache-from type=gha \
+            --cache-to type=gha,mode=max \
+            --label "org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}" \
+            --label "org.opencontainers.image.revision=${{ github.sha }}" \
+            --label "org.opencontainers.image.title=AstraHumanity" \
+            "${args[@]}" \
+            .
 
       - name: Smoke test built image
         shell: bash
