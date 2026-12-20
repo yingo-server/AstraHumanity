@@ -75,6 +75,7 @@ COPY --from=python-builder /src /AstraHumanity
 RUN mkdir -p /AstraHumanity/data /AstraHumanity/data/logs \
     && touch /AstraHumanity/.astrbot
 
+# WebUI port inside the container (default 6185). Override with DASHBOARD_PORT, e.g. -e DASHBOARD_PORT=3005.
 EXPOSE 6185
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=45s --retries=3 \
