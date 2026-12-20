@@ -81,7 +81,9 @@
     "rootFolder": "All Personas",
     "emptyFolder": "This folder is empty",
     "noPersona": "No persona",
-    "noPersonaDescription": "Explicitly disable persona prompt injection and persona post-processing review"
+    "noPersonaDescription": "Explicitly disable persona prompt injection and persona post-processing review",
+    "inherit": "Inherit default",
+    "inheritDescription": "Restore inheritance from the default persona setting"
   },
   "personaQuickPreview": {
     "legacySelection": "This persona still has selections saved by name.",

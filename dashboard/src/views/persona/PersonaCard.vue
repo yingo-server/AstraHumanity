@@ -211,7 +211,6 @@ export default defineComponent({
       return new Date(dateString).toLocaleString();
     },
     async exportPersona() {
-      // 确认提示：告知用户导出仅包含系统提示词和预设对话
       const confirmed = await askForConfirmationDialog(
         this.tm("messages.exportConfirm"),
         this.confirmDialog,
@@ -219,11 +218,20 @@ export default defineComponent({
       if (!confirmed) return;
 
       try {
-        // 仅导出 persona_id, system_prompt, begin_dialogs
+        const detailRes = await personaApi.get(this.persona.persona_id);
+        const detail = detailRes.data?.status === "ok" ? detailRes.data.data : {};
         const exportData = {
+          schema_version: 2,
           persona_id: this.persona.persona_id,
           system_prompt: this.persona.system_prompt,
           begin_dialogs: this.persona.begin_dialogs || [],
+          tools: this.persona.tools ?? null,
+          skills: this.persona.skills ?? null,
+          custom_error_message: this.persona.custom_error_message ?? null,
+          chat_prefix_prompt: this.persona.chat_prefix_prompt ?? "",
+          postprocess_prompt: this.persona.postprocess_prompt ?? "",
+          messages: detail.messages || [],
+          objectives: detail.objectives || [],
         };
 
         const jsonStr = JSON.stringify(exportData, null, 2);

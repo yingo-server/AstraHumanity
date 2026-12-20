@@ -782,8 +782,9 @@ export default defineComponent({
           return;
         }
 
-        // 校验字段
-        if (!data.system_prompt) {
+        const version = Number(data.schema_version || 1);
+        // v2 may rely on conversation history instead of a base prompt.
+        if (version < 2 && !data.system_prompt) {
           this.showError(this.tm("messages.importMissingPrompt"));
           return;
         }
@@ -809,13 +810,18 @@ export default defineComponent({
         }
 
         // 构造新的人格数据
-        const newPersona = {
+        const newPersona: any = {
           persona_id: personaId,
-          system_prompt: data.system_prompt,
+          system_prompt: data.system_prompt || "",
           begin_dialogs: data.begin_dialogs || [],
-          tools: null, // 默认使用所有工具
-          skills: null, // 默认使用所有 Skills
+          tools: data.tools ?? null,
+          skills: data.skills ?? null,
+          custom_error_message: data.custom_error_message ?? null,
+          chat_prefix_prompt: data.chat_prefix_prompt || "",
+          postprocess_prompt: data.postprocess_prompt || "",
           folder_id: this.currentFolderId,
+          messages: Array.isArray(data.messages) ? data.messages : [],
+          objectives: Array.isArray(data.objectives) ? data.objectives : [],
         };
 
         await personaApi.create(newPersona);

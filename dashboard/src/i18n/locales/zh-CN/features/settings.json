@@ -27,6 +27,12 @@
     },
     "resources": {
       "title": "关于"
+    },
+    "ai": {
+      "title": "AI 与人格"
+    },
+    "persona": {
+      "title": "人格"
     }
   },
   "resources": {

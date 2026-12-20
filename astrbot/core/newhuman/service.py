@@ -190,6 +190,64 @@ class PersonaContextService:
             await self.store.save(persona)
             return persona
 
+    async def replace_context(
+        self,
+        persona_id: str,
+        *,
+        messages: list[dict] | None = None,
+        objectives: list[dict] | None = None,
+    ) -> PersonaContext:
+        """Replace A/O from an imported persona (used only by import flows)."""
+        async with self._lock:
+            persona = await self.require_persona(persona_id)
+            if messages is not None:
+                clean_messages: list[PersonaMessage] = []
+                for index, item in enumerate(messages):
+                    if not isinstance(item, dict):
+                        continue
+                    role = str(item.get("role") or ROLE_USER)
+                    content = str(item.get("content") or "")
+                    if not content:
+                        continue
+                    clean_messages.append(
+                        PersonaMessage(
+                            role=role,
+                            content=content,
+                            seq=int(item.get("seq") or index + 1),
+                            created_at=str(item.get("created_at") or now_iso()),
+                        )
+                    )
+                persona.messages = clean_messages
+            if objectives is not None:
+                clean_objectives: list[PersonaObjective] = []
+                for index, item in enumerate(objectives):
+                    if isinstance(item, str):
+                        text = item
+                        round_index = index + 1
+                        seq = index + 1
+                        created_at = now_iso()
+                    elif isinstance(item, dict):
+                        text = str(item.get("text") or "")
+                        round_index = int(item.get("round_index") or index + 1)
+                        seq = int(item.get("seq") or index + 1)
+                        created_at = str(item.get("created_at") or now_iso())
+                    else:
+                        continue
+                    if not text:
+                        continue
+                    clean_objectives.append(
+                        PersonaObjective(
+                            text=text,
+                            round_index=round_index,
+                            seq=seq,
+                            created_at=created_at,
+                        )
+                    )
+                persona.objectives = clean_objectives
+            persona.updated_at = now_iso()
+            await self.store.save(persona)
+            return persona
+
     async def append_requirement(
         self,
         persona_id: str,

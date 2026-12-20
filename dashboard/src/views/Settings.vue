@@ -16,7 +16,7 @@
                         'settings-nav__item--divider': item.dividerBefore
                     }"
                     :aria-pressed="activeSettingsSection === item.id"
-                    @click="activeSettingsSection = item.id"
+                    @click="onSettingsNavClick(item)"
                 >
                     <span class="settings-nav__icon" :class="item.icon" aria-hidden="true"></span>
                     <span>{{ item.label }}</span>
@@ -545,9 +545,11 @@ import { useI18n, useModuleI18n } from '@/i18n/composables';
 import { useTheme } from 'vuetify';
 import { PurpleTheme } from '@/theme/LightTheme';
 import { useCustomizerStore } from '@/stores/customizer';
+import { useRouter } from 'vue-router';
 import { useToastStore } from '@/stores/toast';
 import { askForConfirmation, useConfirmDialog } from '@/utils/confirmDialog';
 
+const router = useRouter();
 const { tm } = useModuleI18n('features/settings');
 const { tm: tmMeta } = useModuleI18n('features/config-metadata');
 const { t, locale } = useI18n();
@@ -676,6 +678,8 @@ const apiKeyScopeOrder = availableScopes.flatMap((scope) => [
 
 const settingsNavItems = computed(() => [
     { id: 'general', label: tm('sections.general.title'), icon: 'mdi mdi-tune-variant' },
+    { id: 'ai', label: tm('sections.ai.title'), icon: 'mdi mdi-brain', to: '/config?tab=ai' },
+    { id: 'persona', label: tm('sections.persona.title'), icon: 'mdi mdi-heart-outline', to: '/persona' },
     { id: 'appearance', label: tm('sections.appearance.title'), icon: 'mdi mdi-palette-outline' },
     { id: 'network', label: tm('sections.network.title'), icon: 'mdi mdi-lan-connect' },
     { id: 'security', label: tm('sections.security.title'), icon: 'mdi mdi-shield-lock-outline' },
@@ -683,6 +687,14 @@ const settingsNavItems = computed(() => [
     { id: 'openapi', label: tm('sections.openapi.title'), icon: 'mdi mdi-api' },
     { id: 'resources', label: tm('sections.resources.title'), icon: 'mdi mdi-information-outline', dividerBefore: true }
 ]);
+
+function onSettingsNavClick(item) {
+    if (item.to) {
+        router.push(item.to);
+        return;
+    }
+    activeSettingsSection.value = item.id;
+}
 
 const openExternalLink = (url) => {
     if (typeof window === 'undefined') return;

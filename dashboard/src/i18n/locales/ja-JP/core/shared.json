@@ -81,7 +81,9 @@
     "rootFolder": "すべてのペルソナ",
     "emptyFolder": "このフォルダーは空です",
     "noPersona": "ペルソナなし",
-    "noPersonaDescription": "ペルソナプロンプトの注入とペルソナ後処理レビューを明示的に無効にします"
+    "noPersonaDescription": "ペルソナプロンプトの注入とペルソナ後処理レビューを明示的に無効にします",
+    "inherit": "既定値に従う",
+    "inheritDescription": "既定のペルソナ設定の継承を復元します"
   },
   "personaQuickPreview": {
     "legacySelection": "このペルソナには名前で保存された選択があります。",

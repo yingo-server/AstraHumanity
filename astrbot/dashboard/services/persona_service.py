@@ -127,13 +127,15 @@ class PersonaService:
         )
         chat_prefix_prompt = payload.get("chat_prefix_prompt")
         postprocess_prompt = payload.get("postprocess_prompt")
+        messages = payload.get("messages")
+        objectives = payload.get("objectives")
         folder_id = payload.get("folder_id") or None
         sort_order = payload.get("sort_order", 0)
 
         if not persona_id:
             raise PersonaServiceError("人格ID不能为空")
-        if not system_prompt:
-            raise PersonaServiceError("系统提示词不能为空")
+        if not system_prompt and not messages:
+            raise PersonaServiceError("系统提示词或对话记录不能为空")
 
         self._validate_begin_dialogs(begin_dialogs)
 
@@ -149,6 +151,8 @@ class PersonaService:
                 sort_order=sort_order,
                 chat_prefix_prompt=chat_prefix_prompt or "",
                 postprocess_prompt=postprocess_prompt or "",
+                messages=messages if isinstance(messages, list) else None,
+                objectives=objectives if isinstance(objectives, list) else None,
             )
         except ValueError as exc:
             raise PersonaServiceError(str(exc), 409) from exc

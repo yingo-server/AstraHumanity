@@ -109,12 +109,19 @@ async def update_overrides(
             raise ValueError(f"Expected a list of strings for {path}")
         if path == "kb_final_top_k" and not 1 <= value <= 1000:
             raise ValueError("Retrieval count must be between 1 and 1000")
+    persona_paths = {path for path in changes if path in PERSONA_PATHS}
+    if len(persona_paths) > 1:
+        raise ValueError("Only one persona override path may be set at a time")
+
     async with _locks[hash(umo) % len(_locks)]:
         binding = await sp.session_get(umo, BINDING_KEY, {}) or {}
         binding.setdefault("profile_id", None)
         if update_profile:
             binding["profile_id"] = profile_id
         overrides = {} if clear_overrides else deepcopy(binding.get("overrides", {}))
+        if persona_paths:
+            for path in PERSONA_PATHS:
+                overrides.pop(path, None)
         for path, value in changes.items():
             if value is None or (
                 path in PERSONA_PATHS

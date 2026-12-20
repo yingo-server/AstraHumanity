@@ -249,7 +249,7 @@
           <v-btn
             variant="tonal"
             @click="confirmSelection"
-            :disabled="!selectedItemId"
+            :disabled="selectedItemId === null || selectedItemId === undefined"
           >
             {{ labels.confirmButton || "确认" }}
           </v-btn>

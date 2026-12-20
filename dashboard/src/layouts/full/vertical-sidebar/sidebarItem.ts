@@ -80,14 +80,14 @@ const sidebarItem: menu[] = [
     to: '/data'
   },
   {
-    header: EXTENSION_GROUP_KEY,
-    collapsible: true,
-    groupToggle: true,
-  },
-  {
     title: 'core.navigation.persona',
     icon: markRaw(Heart),
     to: '/persona'
+  },
+  {
+    header: EXTENSION_GROUP_KEY,
+    collapsible: true,
+    groupToggle: true,
   },
   {
     title: 'core.navigation.knowledgeBase',

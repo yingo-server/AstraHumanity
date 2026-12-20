@@ -27,6 +27,12 @@
     },
     "resources": {
       "title": "概要"
+    },
+    "ai": {
+      "title": "AI とペルソナ"
+    },
+    "persona": {
+      "title": "ペルソナ"
     }
   },
   "resources": {

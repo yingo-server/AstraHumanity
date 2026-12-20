@@ -27,6 +27,12 @@
     },
     "resources": {
       "title": "About"
+    },
+    "ai": {
+      "title": "AI & Persona"
+    },
+    "persona": {
+      "title": "Persona"
     }
   },
   "resources": {

@@ -379,6 +379,8 @@ class PersonaRequest(OpenModel):
     custom_error_message: str | None = None
     chat_prefix_prompt: str | None = None
     postprocess_prompt: str | None = None
+    messages: list[dict] | None = None
+    objectives: list[dict] | None = None
     folder_id: str | None = None
     sort_order: int | None = None
 

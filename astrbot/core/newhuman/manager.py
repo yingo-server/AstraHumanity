@@ -528,6 +528,8 @@ class NewPersonaManager:
         sort_order: int = 0,
         chat_prefix_prompt: str | None = None,
         postprocess_prompt: str | None = None,
+        messages: list[dict] | None = None,
+        objectives: list[dict] | None = None,
     ) -> PersonaRecord:
         if persona_id == SYSTEM_DEFAULT_PERSONA_ID:
             raise ValueError(
@@ -551,11 +553,14 @@ class NewPersonaManager:
                 extra=extra,
                 base_prompt=system_prompt or None,
             )
-            if chat_prefix_prompt or postprocess_prompt:
+            if chat_prefix_prompt or postprocess_prompt or messages or objectives:
                 ctx = await self.service.update_persona(
                     persona_id,
                     chat_prefix_prompt=chat_prefix_prompt or None,
                     postprocess_prompt=postprocess_prompt or None,
+                )
+                await self.service.replace_context(
+                    persona_id, messages=messages, objectives=objectives
                 )
         except ValueError as exc:
             if await self.service.get_persona(persona_id) is not None:
@@ -851,12 +856,11 @@ class NewPersonaManager:
         else:
             preferred, alternate = legacy_path, persona_path
             primary, fallback = flat, nested
-        if (
-            alternate in overrides
-            and preferred not in overrides
-            and overrides.get(alternate) not in (None, "")
-        ):
-            persona_id = overrides[alternate]
+        override_id = overrides.get(preferred)
+        if override_id in (None, ""):
+            override_id = overrides.get(alternate)
+        if override_id not in (None, ""):
+            persona_id = override_id
         else:
             persona_id = primary or fallback or SYSTEM_DEFAULT_PERSONA_ID
         persona_id = persona_id or SYSTEM_DEFAULT_PERSONA_ID

@@ -100,22 +100,27 @@ const selectablePersonas = computed(() => {
     ...persona,
     name: formatDisplayValue(persona.persona_id),
   }));
+  const inheritPersona: Persona = {
+    persona_id: "",
+    name: tm("personaSelector.inherit"),
+    system_prompt: tm("personaSelector.inheritDescription"),
+  };
   const noPersona: Persona = {
     persona_id: "[%None]",
     name: formatDisplayValue("[%None]"),
     system_prompt: tm("personaSelector.noPersonaDescription"),
   };
   if (currentFolderId.value !== null) {
-    return [noPersona, ...personas];
+    return [inheritPersona, noPersona, ...personas];
   }
   const defaultIndex = personas.findIndex(
     (persona) => persona.persona_id === "default",
   );
   if (defaultIndex <= 0) {
-    return [noPersona, ...personas];
+    return [inheritPersona, noPersona, ...personas];
   }
   const [defaultPersona] = personas.splice(defaultIndex, 1);
-  return [defaultPersona, noPersona, ...personas];
+  return [defaultPersona, inheritPersona, noPersona, ...personas];
 });
 
 // 递归查找文件夹名称
