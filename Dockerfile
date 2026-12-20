@@ -1,5 +1,5 @@
 FROM python:3.12-slim
-WORKDIR /AstrBot
+WORKDIR /AstraHumanity
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     gcc \
@@ -22,7 +22,18 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
 
-COPY . /AstrBot/
+COPY . /AstraHumanity/
+
+# Build the bundled AstraHumanity dashboard so the image never downloads
+# upstream AstrBot WebUI assets at runtime.
+RUN cd /AstraHumanity/dashboard \
+    && (npm ci || npm install) \
+    && npm run build \
+    && mkdir -p dist/assets \
+    && python -c "import tomllib;print(tomllib.load(open('/AstraHumanity/pyproject.toml','rb'))['project']['version'])" > dist/assets/version \
+    && rm -rf /AstraHumanity/astrbot/dashboard/dist \
+    && mkdir -p /AstraHumanity/astrbot/dashboard/dist \
+    && cp -r dist/. /AstraHumanity/astrbot/dashboard/dist/
 
 # Bootstrap pip from the hash-verified wheel before downloading other packages.
 RUN python -m pip install --no-cache-dir \
@@ -35,7 +46,7 @@ RUN python -m pip install --no-cache-dir \
     && uv pip install socksio uv pilk --no-cache-dir --system \
     && uv pip install --upgrade "certifi>=2026.10.19" "pip>=26.2.2" --no-cache-dir --system \
     && uv pip install -e . --no-deps --system \
-    && touch /AstrBot/.astrbot
+    && touch /AstraHumanity/.astrbot
 
 EXPOSE 6185
 

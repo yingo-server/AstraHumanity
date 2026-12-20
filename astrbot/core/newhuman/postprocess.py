@@ -66,12 +66,11 @@ _FENCE = re.compile(r"```(?:json)?\s*(.*?)```", re.S | re.I)
 
 
 def _extract_json(raw: str) -> list[dict]:
-    """Collect every JSON object found in ``raw`` (fences / prose tolerated)."""
-    found: list[dict] = []
-    texts: list[str] = []
+    """Parse the whole answer or any fenced code block (no free text scanning)."""
+    texts = [raw.strip()]
     for match in _FENCE.finditer(raw):
         texts.append(match.group(1).strip())
-    texts.append(raw.strip())
+    found: list[dict] = []
     for text in texts:
         try:
             data = json.loads(text)
@@ -79,23 +78,6 @@ def _extract_json(raw: str) -> list[dict]:
             continue
         if isinstance(data, dict):
             found.append(data)
-    # Scan every object in the text (handles prose around / several objects).
-    decoder = json.JSONDecoder()
-    index = 0
-    while True:
-        start = raw.find("{", index)
-        if start == -1:
-            break
-        try:
-            obj, end = decoder.raw_decode(raw, start)
-        except ValueError:
-            index = start + 1
-            continue
-        if isinstance(obj, dict):
-            found.append(obj)
-            index = end
-        else:
-            index = start + 1
     return found
 
 
@@ -106,24 +88,33 @@ def parse_postprocess_result(raw: object, candidate: str) -> PostprocessResult:
     if not isinstance(raw, str):
         raw = str(raw)
 
+    decisions: list[tuple[Decision, dict]] = []
     for data in _extract_json(raw):
         decision_raw = str(data.get("decision", "")).strip().lower()
         decision = _DECISION_ALIASES.get(decision_raw)
-        if decision is None:
-            continue
-        reason = str(data.get("reason") or "").strip()
-        text = str(data.get("text") or "").strip()
-        if decision is Decision.REFUSE:
-            return PostprocessResult(decision, "", reason)
-        if decision is Decision.PASS:
-            return PostprocessResult(decision, candidate, reason)
-        # rewrite: a rewrite without replacement text is not usable -> refuse.
-        if not text:
-            return PostprocessResult(
-                Decision.REFUSE, "", reason or "rewrite without text"
-            )
-        return PostprocessResult(decision, text, reason)
+        if decision is not None:
+            decisions.append((decision, data))
 
-    return PostprocessResult(
-        Decision.REFUSE, "", "unparsable postprocess output", parsed=False
-    )
+    if not decisions:
+        return PostprocessResult(
+            Decision.REFUSE, "", "unparsable postprocess output", parsed=False
+        )
+    distinct = {decision for decision, _ in decisions}
+    if len(distinct) > 1:
+        return PostprocessResult(
+            Decision.REFUSE, "", "conflicting postprocess decisions", parsed=False
+        )
+
+    decision, data = decisions[0]
+    reason = str(data.get("reason") or "").strip()
+    text = str(data.get("text") or "").strip()
+    if decision is Decision.REFUSE:
+        return PostprocessResult(decision, "", reason)
+    if decision is Decision.PASS:
+        return PostprocessResult(decision, candidate, reason)
+    # rewrite: a rewrite without replacement text is not usable -> refuse.
+    if not text:
+        return PostprocessResult(
+            Decision.REFUSE, "", reason or "rewrite without text"
+        )
+    return PostprocessResult(decision, text, reason)

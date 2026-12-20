@@ -1,7 +1,7 @@
 {
   "logoTitle": "AstraHumanity Dashboard",
   "version": {
-    "hasNewVersion": "AstrBot has a new version!",
+    "hasNewVersion": "AstraHumanity has a new version!",
     "dashboardHasNewVersion": "WebUI has a new version!"
   },
   "buttons": {
@@ -16,7 +16,7 @@
     }
   },
   "updateDialog": {
-    "title": "Update AstrBot",
+    "title": "Update AstraHumanity",
     "currentVersion": "Current Version",
     "status": {
       "checking": "Checking for updates...",
@@ -61,29 +61,29 @@
       "core": "Download project code",
       "dependencies": "Updating dependencies...",
       "restart": "Preparing restart...",
-      "restarting": "Restarting AstrBot",
+      "restarting": "Restarting AstraHumanity",
       "completed": "Update complete",
       "successReady": "Update successful",
       "autoReloadIn": "Refreshing automatically in {seconds}s",
       "reloadNow": "Refresh now",
       "failed": "Update failed",
-      "cliUpdateRequired": "AstrBot was started via the CLI and cannot be updated from the WebUI. For a uv tool install, run uv tool upgrade astrbot. For a pip install, run python -m pip install --upgrade astrbot in the original Python environment. Then restart AstrBot.",
-      "cliUpdateGuide": "Read the AstrBot upgrade guide"
+      "cliUpdateRequired": "AstraHumanity was started via the CLI and cannot be updated from the WebUI. For a uv tool install, run uv tool upgrade astrbot. For a pip install, run python -m pip install --upgrade astrbot in the original Python environment. Then restart AstraHumanity.",
+      "cliUpdateGuide": "Read the AstraHumanity upgrade guide"
     },
     "redirectConfirm": {
-      "title": "Leaving AstrBot",
+      "title": "Leaving AstraHumanity",
       "message": "You are about to open the GitHub Releases page. Continue?",
       "latestLabel": "Latest",
       "targetVersion": "Target version: ",
       "currentVersion": "Current version: ",
       "guideTitle": "Recommended after opening:",
       "guideStep1": "Download the installer that matches your OS and architecture.",
-      "guideStep2": "Install it and restart AstrBot.",
+      "guideStep2": "Install it and restart AstraHumanity.",
       "guideStep3": "If you use Docker, prefer the image update path."
     },
     "desktopApp": {
       "title": "Update Desktop App",
-      "message": "Check and upgrade the AstrBot desktop application.",
+      "message": "Check and upgrade the AstraHumanity desktop application.",
       "currentVersion": "Current version: ",
       "latestVersion": "Latest version: ",
       "checking": "Checking desktop app updates...",
@@ -108,7 +108,7 @@
   "accountDialog": {
     "title": "Modify Account",
     "securityWarning": "Security Reminder: Please change your password to secure your account",
-    "securityWarningMd5": "The new AstrBot version has improved security. Please change your password.",
+    "securityWarningMd5": "The new AstraHumanity version has improved security. Please change your password.",
     "securityWarningUpgrade": "MD5 password storage detected. Please change your password to complete the security upgrade.",
     "form": {
       "currentPassword": "Current Password",

@@ -71,21 +71,19 @@ For users who want one-click 24-hour-online deployment and do not want to manage
 
 [![Deploy on RainYun](https://rainyun-apps.cn-nb1.rains3.com/materials/deploy-on-rainyun-en.svg)](https://app.rainyun.com/apps/rca/store/5994?ref=NjU1ODg0)
 
-### One-Click Deployment
-
-MacOS / Linux / Windows WSL:
+### Install from source (AstraHumanity)
 
 ```bash
-curl -fsSL https://docs.astrbot.app/install.sh | bash
-# For future upgrades, please use `uv tool upgrade astrbot --python 3.12`
+git clone https://github.com/yingo-server/AstraHumanity.git
+cd AstraHumanity
+uv sync                                    # Python dependencies
+cd dashboard && npm ci && npm run build && cd ..   # WebUI (skip for headless)
+uv run python main.py                      # start (default port 6185)
 ```
 
-Windows:
-
-```powershell
-irm https://docs.astrbot.app/install.ps1 | iex
-# For future upgrades, please use `uv tool upgrade astrbot --python 3.12`
-```
+> AstraHumanity is an AGPL-3.0-or-later fork of AstrBot. The one-click installer
+> (`docs.astrbot.app/install.sh`) and the PyPI `astrbot` package install upstream
+> AstrBot, **not** this fork.
 
 ### Docker Deployment
 

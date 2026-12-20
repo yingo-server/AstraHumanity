@@ -71,21 +71,18 @@ AstrBot 是一个开源的一站式 Agent 聊天机器人平台，可接入主�
 
 [![Deploy on RainYun](https://rainyun-apps.cn-nb1.rains3.com/materials/deploy-on-rainyun-en.svg)](https://app.rainyun.com/apps/rca/store/5994?ref=NjU1ODg0)
 
-### 一键部署
-
-**macOS / Linux / WSL**
+### 从源码安装（AstraHumanity）
 
 ```bash
-curl -fsSL https://docs.astrbot.app/install.sh | bash
+git clone https://github.com/yingo-server/AstraHumanity.git
+cd AstraHumanity
+uv sync                                    # 安装 Python 依赖
+cd dashboard && npm ci && npm run build && cd ..   # 构建 WebUI（无头部署可跳过）
+uv run python main.py                      # 启动（默认端口 6185）
 ```
 
-**Windows（PowerShell）**
-
-```powershell
-irm https://docs.astrbot.app/install.ps1 | iex
-```
-
-后续升级请运行 `uv tool upgrade astrbot --python 3.12`。
+> AstraHumanity 是 AstrBot 的 AGPL-3.0-or-later 分叉。上游的一键安装脚本
+> （`docs.astrbot.app/install.sh`）与 PyPI 的 `astrbot` 包安装的是上游 AstrBot，**不是**本分叉。
 
 ### Docker 部署
 

@@ -1,7 +1,7 @@
 {
   "logoTitle": "AstraHumanity ダッシュボード",
   "version": {
-    "hasNewVersion": "AstrBot の新しいバージョンがあります！",
+    "hasNewVersion": "AstraHumanity の新しいバージョンがあります！",
     "dashboardHasNewVersion": "WebUI の新しいバージョンがあります！"
   },
   "buttons": {
@@ -16,7 +16,7 @@
     }
   },
   "updateDialog": {
-    "title": "AstrBot を更新",
+    "title": "AstraHumanity を更新",
     "currentVersion": "現在のバージョン",
     "status": {
       "checking": "更新を確認しています…",
@@ -61,14 +61,14 @@
       "core": "プロジェクトコードをダウンロード",
       "dependencies": "依存関係を更新しています…",
       "restart": "再起動を準備しています…",
-      "restarting": "AstrBot を再起動しています",
+      "restarting": "AstraHumanity を再起動しています",
       "completed": "更新が完了しました",
       "successReady": "更新に成功しました",
       "autoReloadIn": "{seconds} 秒後にページを自動的に再読み込みします",
       "reloadNow": "今すぐ再読み込み",
       "failed": "更新に失敗しました",
-      "cliUpdateRequired": "CLI から起動した AstrBot は WebUI では更新できません。uv tool でインストールした場合は uv tool upgrade astrbot を、pip の場合はインストール時の Python 環境で python -m pip install --upgrade astrbot を実行してください。更新後に AstrBot を再起動してください。",
-      "cliUpdateGuide": "AstrBot のアップグレードガイドを読む"
+      "cliUpdateRequired": "CLI から起動した AstraHumanity は WebUI では更新できません。uv tool でインストールした場合は uv tool upgrade astrbot を、pip の場合はインストール時の Python 環境で python -m pip install --upgrade astrbot を実行してください。更新後に AstraHumanity を再起動してください。",
+      "cliUpdateGuide": "AstraHumanity のアップグレードガイドを読む"
     },
     "redirectConfirm": {
       "title": "公式アップデートガイドを開く",
@@ -78,12 +78,12 @@
       "currentVersion": "現在のバージョン：",
       "guideTitle": "ページを開いた後の手順：",
       "guideStep1": "OS とアーキテクチャに対応するインストーラーをダウンロードします。",
-      "guideStep2": "インストール後に AstrBot を再起動します。",
+      "guideStep2": "インストール後に AstraHumanity を再起動します。",
       "guideStep3": "Docker を使用している場合は、イメージを更新する方法を優先してください。"
     },
     "desktopApp": {
       "title": "デスクトップアプリを更新",
-      "message": "AstrBot デスクトップアプリの更新を確認し、アップグレードします。",
+      "message": "AstraHumanity デスクトップアプリの更新を確認し、アップグレードします。",
       "currentVersion": "現在のバージョン：",
       "latestVersion": "最新バージョン：",
       "checking": "デスクトップアプリの更新を確認しています…",
@@ -108,7 +108,7 @@
   "accountDialog": {
     "title": "アカウント設定",
     "securityWarning": "セキュリティ上の注意：アカウントを保護するため、パスワードを変更してください",
-    "securityWarningMd5": "新しいバージョンの AstrBot ではセキュリティが強化されています。パスワードを変更してください。",
+    "securityWarningMd5": "新しいバージョンの AstraHumanity ではセキュリティが強化されています。パスワードを変更してください。",
     "securityWarningUpgrade": "旧形式で保存されたパスワードが検出されました。セキュリティのアップグレードを完了するには、パスワードを変更してください。",
     "form": {
       "currentPassword": "現在のパスワード",

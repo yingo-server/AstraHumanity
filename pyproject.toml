@@ -135,6 +135,10 @@ exclude = ["dashboard", "node_modules", "dist", "data", "tests"]
 [tool.hatch.metadata]
 allow-direct-references = true
 
+# The distribution is named AstraHumanity but the import package is astrbot.
+[tool.hatch.build.targets.wheel]
+packages = ["astrbot"]
+
 # Include bundled dashboard dist even though it is not tracked by VCS.
 [tool.hatch.build]
 artifacts = ["astrbot/dashboard/dist/**"]

@@ -69,9 +69,15 @@ async def test_unparsable_output_refuses(tmp_path):
     # A usable decision fenced / surrounded by prose is still honoured.
     ok = parse_postprocess_result('好的：\n```json\n{"decision": "rewrite", "text": "嗯"}\n```', "原文")
     assert ok.decision is Decision.REWRITE and ok.text == "嗯"
-    # First object without a decision is skipped in favour of a later one.
-    mixed = parse_postprocess_result('{"x": 1} then {"decision": "pass"}', "原文")
-    assert mixed.decision is Decision.PASS and mixed.text == "原文"
+    # Free text around a verdict is not trusted: only whole JSON / fenced JSON.
+    prose = parse_postprocess_result('I think {"decision": "pass"}', "原文")
+    assert prose.decision is Decision.REFUSE
+    # Conflicting decisions across blocks are refused.
+    conflict = parse_postprocess_result(
+        '```json\n{"decision": "pass"}\n```\n```json\n{"decision": "refuse"}\n```',
+        "原文",
+    )
+    assert conflict.decision is Decision.REFUSE
 
 
 class _FakeProvider:

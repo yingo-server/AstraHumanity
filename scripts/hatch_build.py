@@ -68,8 +68,21 @@ class CustomBuildHook(BuildHookInterface):
             )
             return
 
+        # ── Stamp the dashboard version so bundled dist is accepted ──────────
+        version = str(getattr(self.metadata, "version", "") or "").strip()
+        if version:
+            for base in (dist_src, dist_target):
+                assets = base / "assets"
+                assets.mkdir(parents=True, exist_ok=True)
+                (assets / "version").write_text(version + "\n", encoding="utf-8")
+
         # ── Copy into the Python package tree ────────────────────────────────
         if dist_target.exists():
             shutil.rmtree(dist_target)
         shutil.copytree(dist_src, dist_target)
+        if version:
+            (dist_target / "assets").mkdir(parents=True, exist_ok=True)
+            (dist_target / "assets" / "version").write_text(
+                version + "\n", encoding="utf-8"
+            )
         print(f"[hatch_build] Dashboard dist copied → {dist_target.relative_to(root)}")
