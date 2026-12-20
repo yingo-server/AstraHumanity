@@ -4,7 +4,7 @@
 
 **人格，由对话而生 · Personas that grow through dialogue**
 
-AstraHumanity is a fork of [AstrBot](https://github.com/AstrBotDevs/AstrBot) (AGPL-3.0-or-later) that replaces AstrBot's static persona layer with a **dynamic persona layer**: a persona is a conversation that grows through dialogue, with an objective-note ledger for post-processing review. See [NEWHUMAN.md](NEWHUMAN.md) for the model and [brand/BRAND.md](brand/BRAND.md) for the brand assets.
+AstraHumanity is a fork of [AstrBot](https://github.com/AstrBotDevs/AstrBot) (AGPL-3.0-or-later) that replaces AstrBot's static persona layer with a **dynamic persona layer**: a persona is a conversation that grows through dialogue, with an objective-note ledger for post-processing review. See [NEWHUMAN.md](NEWHUMAN.md) for the model and configuration (Settings → AI & Persona / Persona) and [brand/BRAND.md](brand/BRAND.md) for the brand assets.
 
 The upstream AstrBot README follows below.
 

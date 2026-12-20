@@ -34,6 +34,26 @@ first use (`CREATE TABLE IF NOT EXISTS`).
   LLM ③ + O + candidate → `pass` (send as-is) / `rewrite` (send cleaned text) /
   `refuse` (send nothing) → written back onto `llm_response.completion_text`.
 
+## Configuration (WebUI)
+
+The dynamic persona layer is configured like any native AstrBot feature in
+**设置 → AI 与人格 / 人格** (Settings → AI & Persona / Persona):
+
+* **AI → 人格场景模型**: `newhuman.creation.provider_id` (persona-creation chat),
+  `newhuman.summary.provider_id` (objective summary), and
+  `newhuman.postprocess.provider_id` (reviewer). Empty = follow the chat model.
+  Timeouts, retries, segment limits and the post-processor enable switch live in
+  the same group.
+* **Global prompts**: `newhuman.prompts.{base,chat_prefix,postprocess,objective_summary}`;
+  each persona can override `chat_prefix_prompt` / `postprocess_prompt` in its form.
+* **Default persona**: set from the persona card menu ("设为默认") or
+  `agent.config.persona.persona_id`; per-session overrides use
+  `agent.config.persona.persona_id` (empty = inherit, `[%None]` = explicit none).
+* **Import / export**: v2 JSON includes conversation history (A), objective notes
+  (O) and prompt overrides; older three-field files remain importable.
+* **Model usage**: the provider page shows which scenes use a model and warns
+  before deleting a referenced model.
+
 ## Code map (`astrbot/core/newhuman/`)
 
 | Module | Role |
@@ -58,6 +78,11 @@ module; `core_lifecycle` now constructs `NewPersonaManager`.
 * **P3** — post-processor hook (pass/rewrite/refuse) after `OnLLMResponseEvent`.
 * **P4** — persona-creation conversation round (LLM reply + objective note O).
 * **P5** — docs, cleanup of the prototype plugin, legacy note.
+* **P6** — native settings integration: scenario models/timeouts/prompts in the
+  config schema, per-persona prompt overrides, import/export v2 with A/O,
+  default-persona badge, provider scene usage.
+* **P7** — native integration hardening: session-override inheritance, prompt
+  hot reload, race guards, template isolation across config profiles.
 
 Run the layer's tests: `python -m pytest tests/newhuman -q` (CI:
 `.github/workflows/astra-humanity.yml`).
