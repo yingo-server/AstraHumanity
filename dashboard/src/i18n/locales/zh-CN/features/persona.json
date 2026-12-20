@@ -156,5 +156,17 @@
     "description": "为 \"{name}\" 选择目标文件夹",
     "success": "移动成功",
     "error": "移动失败"
+  },
+  "dialogue": {
+    "title": "与人格对话",
+    "description": "在下方提出你的要求，人格会回复，同时模型会把本轮要求总结为客观说明（O）。对话记录（A）会作为人格设定的一部分。",
+    "empty": "还没有对话记录。先提出第一条要求吧。",
+    "operator": "你",
+    "persona": "人格",
+    "objectives": "客观说明（O）",
+    "requirement": "要求内容",
+    "send": "发送要求",
+    "sent": "已发送要求",
+    "failed": "发送要求失败"
   }
 }

@@ -262,6 +262,7 @@ class AstrBotCoreLifecycle:
             self.cron_manager,
             agent_runtimes=self.agent_runtimes,
         )
+        self.persona_mgr.set_provider_getter(self.star_context.get_using_provider_async)
         runtime = AstrAgentRuntime(
             self.star_context,
             agent_configs=self.agent_configs,

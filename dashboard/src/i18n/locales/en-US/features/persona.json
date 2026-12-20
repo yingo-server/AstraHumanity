@@ -156,5 +156,17 @@
     "description": "Select a destination folder for \"{name}\"",
     "success": "Moved successfully",
     "error": "Failed to move"
+  },
+  "dialogue": {
+    "title": "Talk to the Persona",
+    "description": "Submit a requirement below; the persona replies and the model records an objective note (O) for the round. The conversation (A) becomes part of the persona definition.",
+    "empty": "No conversation yet. Send the first requirement below.",
+    "operator": "You",
+    "persona": "Persona",
+    "objectives": "Objective notes (O)",
+    "requirement": "Requirement",
+    "send": "Send requirement",
+    "sent": "Requirement saved",
+    "failed": "Failed to send requirement"
   }
 }

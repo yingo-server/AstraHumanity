@@ -27,20 +27,32 @@ logger = logging.getLogger(__name__)
 LLMCall = Callable[[str, str], Awaitable[str]]
 
 
+class PersonaConversationError(RuntimeError):
+    """Raised when a persona-creation round cannot be completed."""
+
+
 async def summarize_objective(
     requirement_text: str,
     llm_call: LLMCall,
     *,
     recent_context: str = "",
 ) -> str:
-    """One objective third-person note (O) for one requirement round."""
+    """One objective third-person note (O) for one requirement round.
+
+    Raises :class:`PersonaConversationError` when the model call fails or the
+    answer is blank -- the caller must abort the round instead of writing a
+    placeholder note.
+    """
     prompt = render_objective_summary_user_prompt(requirement_text, recent_context)
     try:
         raw = await llm_call(DEFAULT_OBJECTIVE_SUMMARY_PROMPT, prompt)
-    except Exception:
+    except Exception as exc:
         logger.warning("newhuman objective summary failed", exc_info=True)
-        raw = ""
-    return (raw or "").strip() or fallback_objective(requirement_text)
+        raise PersonaConversationError("objective summary failed") from exc
+    text = (raw or "").strip()
+    if not text:
+        raise PersonaConversationError("objective summary is empty")
+    return text
 
 
 async def generate_persona_reply(
@@ -53,10 +65,13 @@ async def generate_persona_reply(
     system = service.creation_system_prompt(persona)
     try:
         raw = await llm_call(system, requirement_text)
-    except Exception:
+    except Exception as exc:
         logger.warning("newhuman persona reply failed", exc_info=True)
-        raw = ""
-    return (raw or "").strip()
+        raise PersonaConversationError("persona reply failed") from exc
+    text = (raw or "").strip()
+    if not text:
+        raise PersonaConversationError("persona reply is empty")
+    return text
 
 
 def _recent_context(persona: PersonaContext, limit: int = 6) -> str:

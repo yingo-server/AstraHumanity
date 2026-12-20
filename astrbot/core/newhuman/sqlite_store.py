@@ -66,6 +66,11 @@ CREATE INDEX IF NOT EXISTS ix_nh_persona_messages_persona
     ON nh_persona_messages (persona_id, seq);
 CREATE INDEX IF NOT EXISTS ix_nh_persona_objectives_persona
     ON nh_persona_objectives (persona_id, seq);
+
+CREATE TABLE IF NOT EXISTS nh_meta (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL DEFAULT ''
+);
 """
 
 

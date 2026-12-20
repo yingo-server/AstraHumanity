@@ -1762,6 +1762,14 @@ export const personaApi = {
       openApiV1.reorderPersonaItems({ body: { items } as any }),
     );
   },
+  addRequirement(personaId: string, text: string) {
+    return typed<any>(
+      apiV1Client.post<ApiEnvelope<any>>(
+        `/personas/${encodeURIComponent(personaId)}/requirements`,
+        { text },
+      ),
+    );
+  },
 };
 
 export const conversationApi = {

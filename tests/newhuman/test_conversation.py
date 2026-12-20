@@ -52,20 +52,19 @@ async def test_append_requirement_round_writes_A_and_O(tmp_path):
     assert "以后说话短一点" in calls[1][1]
 
 
-async def test_objective_falls_back_to_requirement_on_error(tmp_path):
+async def test_model_failure_aborts_round_without_writing(tmp_path):
+    from astrbot.core.newhuman.conversation import PersonaConversationError
+
     service, _ = await _service(tmp_path)
 
     async def failing_llm(system: str, prompt: str) -> str:
         raise RuntimeError("down")
 
-    persona, note = await append_requirement_round(
-        service, "p1", "少说点废话", failing_llm
-    )
-    # The fallback is explicitly marked as un-summarised (never raw-as-is).
-    assert note.text.startswith("（未生成摘要）")
-    assert "少说点废话" in note.text
-    # persona reply failed -> only the requirement is appended
-    assert [m.role for m in persona.messages] == ["user"]
+    with pytest.raises(PersonaConversationError):
+        await append_requirement_round(service, "p1", "少说点废话", failing_llm)
+    # Nothing is persisted on a failed round (no placeholder A / O).
+    persona = await service.require_persona("p1")
+    assert persona.messages == [] and persona.objectives == []
 
 
 async def test_second_round_sees_recent_context(tmp_path):
@@ -119,9 +118,46 @@ async def test_generate_persona_reply_uses_creation_system_prompt(tmp_path):
     assert "这是对你人格的测试" not in system
 
 
-async def test_summarize_objective_empty_answer_falls_back(tmp_path):
+async def test_summarize_objective_empty_answer_raises(tmp_path):
+    from astrbot.core.newhuman.conversation import PersonaConversationError
+
     async def blank(system: str, prompt: str) -> str:
         return "   "
 
-    note = await summarize_objective("要有礼貌", blank)
-    assert note.startswith("（未生成摘要）") and "要有礼貌" in note
+    with pytest.raises(PersonaConversationError):
+        await summarize_objective("要有礼貌", blank)
+
+
+async def test_manager_provider_getter_drives_round(tmp_path):
+    from types import SimpleNamespace
+
+    from astrbot.core.newhuman.manager import NewPersonaManager
+    from astrbot.core.newhuman.sqlite_store import SQLitePersonaStore
+
+    class _Provider:
+        async def text_chat(self, prompt=None, system_prompt=None, **_):
+            if "记录员" in (system_prompt or ""):
+                return SimpleNamespace(completion_text="用户希望人格简短。")
+            return SimpleNamespace(completion_text="好的，我会简短。")
+
+    manager = NewPersonaManager(
+        store=SQLitePersonaStore(str(tmp_path / "m.db"))
+    )
+    await manager.initialize()
+    await manager.create_persona("p1")
+
+    async def getter(umo):
+        return _Provider()
+
+    manager.set_provider_getter(getter)
+    persona, objective = await manager.append_requirement_with_llm(
+        "p1", "说话简短点"
+    )
+    assert objective.text == "用户希望人格简短。"
+    assert [m.role for m in persona.messages] == ["user", "assistant"]
+
+    manager2 = NewPersonaManager(store=SQLitePersonaStore(str(tmp_path / "m2.db")))
+    await manager2.initialize()
+    await manager2.create_persona("p2")
+    with pytest.raises(ValueError):
+        await manager2.append_requirement_with_llm("p2", "要求")

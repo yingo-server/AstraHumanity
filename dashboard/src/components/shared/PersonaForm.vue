@@ -146,6 +146,64 @@
             </v-col>
           </v-row>
         </v-form>
+
+        <section
+          v-if="editingPersona"
+          class="persona-dialogue-section mt-4"
+        >
+          <h3 class="persona-section-title">{{ tm("dialogue.title") }}</h3>
+          <p class="persona-section-description">
+            {{ tm("dialogue.description") }}
+          </p>
+          <p
+            v-if="dialogueMessages.length === 0"
+            class="text-medium-emphasis mb-2"
+          >
+            {{ tm("dialogue.empty") }}
+          </p>
+          <div
+            v-for="(item, index) in dialogueMessages"
+            :key="index"
+            class="mb-2"
+          >
+            <strong>
+              {{
+                item.role === "user"
+                  ? tm("dialogue.operator")
+                  : tm("dialogue.persona")
+              }}:
+            </strong>
+            <span class="text-pre-wrap">{{ item.content }}</span>
+          </div>
+          <div v-if="dialogueObjectives.length > 0" class="mt-3 mb-2">
+            <strong>{{ tm("dialogue.objectives") }}</strong>
+            <ul>
+              <li
+                v-for="(objective, index) in dialogueObjectives"
+                :key="index"
+              >
+                {{ objective.text }}
+              </li>
+            </ul>
+          </div>
+          <v-textarea
+            v-model="requirementText"
+            :label="tm('dialogue.requirement')"
+            variant="outlined"
+            density="comfortable"
+            rows="2"
+            class="mb-2"
+          />
+          <v-btn
+            color="primary"
+            variant="tonal"
+            :loading="requirementSaving"
+            :disabled="!requirementText.trim()"
+            @click="submitRequirement"
+          >
+            {{ tm("dialogue.send") }}
+          </v-btn>
+        </section>
       </v-card-text>
 
       <v-card-actions class="persona-form-actions">
@@ -218,6 +276,10 @@ const availableSkills = ref(null);
 const loadingTools = ref(false);
 const loadingSkills = ref(false);
 const existingPersonaIds = ref([]);
+const requirementText = ref("");
+const requirementSaving = ref(false);
+const dialogueMessages = ref([]);
+const dialogueObjectives = ref([]);
 const personaForm = reactive({
   persona_id: "",
   system_prompt: "",
@@ -417,6 +479,7 @@ watch(
       return;
     }
     initializeForm(props.editingPersona);
+    syncDialogue(props.editingPersona);
     if (!props.editingPersona) {
       loadExistingPersonaIds();
     }
@@ -432,8 +495,58 @@ watch(
     if (props.modelValue) {
       initializeForm(persona);
     }
+    syncDialogue(persona);
   },
 );
+
+async function syncDialogue(persona) {
+  dialogueMessages.value = Array.isArray(persona?.messages)
+    ? persona.messages
+    : [];
+  dialogueObjectives.value = Array.isArray(persona?.objectives)
+    ? persona.objectives
+    : [];
+  if (!persona?.persona_id) {
+    return;
+  }
+  const personaId = persona.persona_id;
+  try {
+    const response = await personaApi.get(personaId);
+    const data = response.data?.data;
+    if (data && props.editingPersona?.persona_id === personaId) {
+      dialogueMessages.value = data.messages || [];
+      dialogueObjectives.value = data.objectives || [];
+    }
+  } catch {
+    // keep what the list payload supplied
+  }
+}
+
+async function submitRequirement() {
+  const personaId = props.editingPersona?.persona_id;
+  const text = requirementText.value.trim();
+  if (!personaId || !text) {
+    return;
+  }
+  requirementSaving.value = true;
+  try {
+    const response = await personaApi.addRequirement(personaId, text);
+    const data = response.data?.data;
+    if (response.data?.status === "ok" && data) {
+      dialogueMessages.value = data.messages || [];
+      dialogueObjectives.value = data.objectives || [];
+      requirementText.value = "";
+      emit("saved", response.data?.message || tm("dialogue.sent"));
+      window.dispatchEvent(new CustomEvent("astrbot:persona-saved"));
+    } else {
+      emit("error", response.data?.message || tm("dialogue.failed"));
+    }
+  } catch (error) {
+    emit("error", error?.response?.data?.message || tm("dialogue.failed"));
+  } finally {
+    requirementSaving.value = false;
+  }
+}
 </script>
 
 <style scoped>

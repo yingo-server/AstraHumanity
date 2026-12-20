@@ -42,7 +42,53 @@ class PersonaService:
         if not persona:
             raise PersonaServiceError("人格不存在", 404)
 
-        return self.serialize_persona(persona)
+        return await self._persona_with_context(persona)
+
+    async def _persona_with_context(self, persona) -> dict:
+        data = self.serialize_persona(persona)
+        ctx = await self.persona_mgr.get_persona_context(persona.persona_id)
+        if ctx is not None:
+            data["messages"] = [
+                {
+                    "role": m.role,
+                    "content": m.content,
+                    "seq": m.seq,
+                    "created_at": m.created_at,
+                }
+                for m in ctx.messages
+            ]
+            data["objectives"] = [
+                {
+                    "text": o.text,
+                    "round_index": o.round_index,
+                    "seq": o.seq,
+                    "created_at": o.created_at,
+                }
+                for o in ctx.objectives
+            ]
+        else:
+            data["messages"] = []
+            data["objectives"] = []
+        data["rendered_prompt"] = getattr(persona, "rendered_prompt", "")
+        return data
+
+    async def add_persona_requirement(self, persona_id: str, text: str) -> dict:
+        """One persona-creation conversation round: requirement -> reply + O."""
+        if not persona_id:
+            raise PersonaServiceError("缺少必要参数: persona_id")
+        text = str(text or "").strip()
+        if not text:
+            raise PersonaServiceError("要求内容不能为空")
+        try:
+            await self.persona_mgr.append_requirement_with_llm(persona_id, text)
+        except (ValueError, LookupError) as exc:
+            raise PersonaServiceError(str(exc) or "人格对话失败", 400) from exc
+        except Exception as exc:  # conversation model failure
+            raise PersonaServiceError(f"人格对话失败: {exc}", 502) from exc
+        record = await self.persona_mgr.get_persona(persona_id)
+        payload = await self._persona_with_context(record)
+        payload["message"] = "已记录要求"
+        return payload
 
     async def create_persona(self, data: object) -> dict:
         payload = self._payload(data)

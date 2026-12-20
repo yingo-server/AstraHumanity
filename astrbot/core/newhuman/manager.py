@@ -220,11 +220,16 @@ class NewPersonaManager:
         self._raw_db = db_helper
         self.db = _LegacyDbFacade(db_helper, self) if db_helper is not None else None
         self.default_persona: str = self._configured_default_persona()
+        self._provider_getter: Any = None
         self.personas: list[PersonaRecord] = []
         self.selected_default_persona: PersonaRecord | None = None
         self.personas_v3: list[dict] = []
         self.selected_default_persona_v3: dict | None = None
         self.persona_v3_config: list[dict] = []
+
+    def set_provider_getter(self, getter: Any) -> None:
+        """Host hook returning the active provider for a session (async)."""
+        self._provider_getter = getter
 
     def _configured_default_persona(self) -> str:
         conf = getattr(self.acm, "default_conf", None) if self.acm is not None else None
@@ -244,9 +249,126 @@ class NewPersonaManager:
     # ---- lifecycle -------------------------------------------------------
 
     async def initialize(self) -> None:
+        await self._migrate_legacy_personas()
         await self.service.ensure_default()
         await self.reload()
         logger.info("Loaded %s personas (dynamic persona layer).", len(self.personas))
+
+    async def _migrate_legacy_personas(self) -> int:
+        """Import rows from the host legacy ``personas`` table exactly once.
+
+        Copies the static persona definition (system_prompt ->
+        base_prompt, plus begin_dialogs/tools/skills/custom_error_message/
+        folder_id/sort_order into ``extra``) without touching the legacy
+        table.  A marker in ``nh_meta`` prevents re-importing personas the
+        user deleted after the upgrade.
+        """
+        import json
+        import os
+
+        import aiosqlite
+
+        path = getattr(self.store, "db_path", None)
+        if not path or not os.path.exists(str(path)):
+            return 0
+        if hasattr(self.store, "initialize"):
+            await self.store.initialize()
+        imported: list[tuple[str, str | None, dict[str, Any]]] = []
+        async with aiosqlite.connect(str(path)) as db:
+            db.row_factory = aiosqlite.Row
+            await db.execute(
+                "CREATE TABLE IF NOT EXISTS nh_meta ("
+                "key TEXT PRIMARY KEY, value TEXT NOT NULL DEFAULT '')"
+            )
+            await db.commit()
+            row = await (
+                await db.execute(
+                    "SELECT value FROM nh_meta WHERE key = 'legacy_personas_migrated'"
+                )
+            ).fetchone()
+            if row is not None and row[0] == "1":
+                return 0
+            exists = await (
+                await db.execute(
+                    "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'personas'"
+                )
+            ).fetchone()
+            if exists is not None:
+                cols = {
+                    r[1] for r in await (await db.execute("PRAGMA table_info(personas)")).fetchall()
+                }
+                wanted = (
+                    "persona_id",
+                    "system_prompt",
+                    "begin_dialogs",
+                    "tools",
+                    "skills",
+                    "custom_error_message",
+                    "folder_id",
+                    "sort_order",
+                )
+                select = ", ".join(c for c in wanted if c in cols)
+                order = " ORDER BY id" if "id" in cols else ""
+                if "persona_id" in cols and select:
+                    rows = await (
+                        await db.execute(f"SELECT {select} FROM personas{order}")
+                    ).fetchall()
+                    def loads(value: Any) -> Any:
+                        if value is None:
+                            return None
+                        if isinstance(value, (list, dict)):
+                            return value
+                        try:
+                            return json.loads(value)
+                        except (TypeError, ValueError):
+                            return None
+
+                    seen: set[str] = set()
+                    for raw in rows:
+                        pid = str(raw["persona_id"] or "").strip()
+                        if not pid or pid in seen:
+                            continue
+                        seen.add(pid)
+                        extra: dict[str, Any] = {}
+                        keys = set(raw.keys())
+                        for key in ("begin_dialogs", "tools", "skills"):
+                            if key in keys:
+                                parsed = loads(raw[key])
+                                if parsed is not None:
+                                    extra[key] = parsed
+                        if "custom_error_message" in keys and raw["custom_error_message"] is not None:
+                            extra["custom_error_message"] = raw["custom_error_message"]
+                        if "folder_id" in keys and raw["folder_id"] is not None:
+                            extra["folder_id"] = raw["folder_id"]
+                        if "sort_order" in keys and raw["sort_order"] is not None:
+                            try:
+                                extra["sort_order"] = int(raw["sort_order"])
+                            except (TypeError, ValueError):
+                                pass
+                        prompt = (
+                            str(raw["system_prompt"] or "")
+                            if "system_prompt" in keys
+                            else ""
+                        )
+                        imported.append((pid, prompt, extra))
+        for pid, prompt, extra in imported:
+            if await self.store.get(pid) is not None:
+                continue
+            try:
+                await self.service.create_persona(pid, name=pid, extra=extra)
+                if prompt:
+                    await self.service.update_persona(pid, base_prompt=prompt)
+            except Exception:
+                logger.warning("legacy persona import failed for %s", pid, exc_info=True)
+        async with aiosqlite.connect(str(path)) as db:
+            await db.execute(
+                "INSERT INTO nh_meta (key, value) VALUES ('legacy_personas_migrated', '1') "
+                "ON CONFLICT(key) DO UPDATE SET value = '1'"
+            )
+            await db.commit()
+        if imported:
+            logger.info("Imported %s legacy personas into the dynamic layer.", len(imported))
+        return len(imported)
 
     async def reload(self) -> None:
         contexts = await self.service.list_personas()
@@ -379,10 +501,32 @@ class NewPersonaManager:
         self,
         persona_id: str,
         requirement_text: str,
-        llm_call,
+        llm_call=None,
+        *,
+        umo: str | None = None,
     ):
-        """One persona-creation round driven by a model call (reply + note O)."""
+        """One persona-creation round driven by a model call (reply + note O).
+
+        ``llm_call`` may be omitted when a provider getter has been injected by
+        the host; otherwise a clear error is raised (no placeholder round).
+        """
         from .conversation import append_requirement_round
+
+        if llm_call is None:
+            getter = getattr(self, "_provider_getter", None)
+            if getter is None:
+                raise ValueError(
+                    "no LLM provider configured for persona conversation"
+                )
+            provider = await getter(umo)
+            if provider is None:
+                raise ValueError("no LLM provider available for persona conversation")
+
+            async def llm_call(system: str, prompt: str) -> str:
+                response = await provider.text_chat(
+                    prompt=prompt, system_prompt=system
+                )
+                return getattr(response, "completion_text", "") or ""
 
         persona, objective = await append_requirement_round(
             self.service, persona_id, requirement_text, llm_call
@@ -621,20 +765,27 @@ class NewPersonaManager:
         if self.db is not None and folder_items:
             await self.db.batch_update_sort_order(folder_items)
 
+    def _require_db(self):
+        if self.db is None:
+            raise RuntimeError("persona folder storage requires a host database")
+        return self.db
+
     async def create_folder(self, *args, **kwargs):
-        return await self.db.insert_persona_folder(*args, **kwargs)
+        return await self._require_db().insert_persona_folder(*args, **kwargs)
 
     async def get_folder(self, folder_id: str):
-        return await self.db.get_persona_folder_by_id(folder_id)
+        if not folder_id:
+            return None
+        return await self._require_db().get_persona_folder_by_id(folder_id)
 
     async def get_folders(self, parent_id: str | None = None):
-        return await self.db.get_persona_folders(parent_id)
+        return await self._require_db().get_persona_folders(parent_id)
 
     async def get_all_folders(self):
-        return await self.db.get_all_persona_folders()
+        return await self._require_db().get_all_persona_folders()
 
     async def update_folder(self, *args, **kwargs):
-        return await self.db.update_persona_folder(*args, **kwargs)
+        return await self._require_db().update_persona_folder(*args, **kwargs)
 
     async def delete_folder(self, folder_id: str) -> None:
         # Detach personas stored in extra_json before removing the host folder.

@@ -187,6 +187,22 @@ async def delete_persona_folder(
     return await _run(lambda: service.delete_folder({"folder_id": folder_id}))
 
 
+@router.post("/personas/{persona_id:path}/requirements")
+async def add_persona_requirement(
+    persona_id: str,
+    request: Request,
+    _auth: AuthContext = Depends(require_persona_scope),
+    service: PersonaService = Depends(get_service),
+):
+    body = await _json_or_empty(request)
+    text = (
+        body.get("text")
+        or body.get("requirement_text")
+        or body.get("requirement")
+        or ""
+    )
+    return await _run(lambda: service.add_persona_requirement(persona_id, text))
+
 @router.get("/personas/{persona_id:path}")
 async def get_persona(
     persona_id: str,
@@ -217,6 +233,23 @@ async def delete_persona(
     service: PersonaService = Depends(get_service),
 ):
     return await _run(lambda: service.delete_persona({"persona_id": persona_id}))
+
+
+@legacy_router.post("/requirement/add")
+async def legacy_add_persona_requirement(
+    request: Request,
+    _username: str = Depends(require_dashboard_user),
+    service: PersonaService = Depends(get_service),
+):
+    body = await _json_or_empty(request)
+    persona_id = str(body.get("persona_id") or body.get("personaId") or "")
+    text = (
+        body.get("text")
+        or body.get("requirement_text")
+        or body.get("requirement")
+        or ""
+    )
+    return await _run(lambda: service.add_persona_requirement(persona_id, text))
 
 
 @legacy_router.get("/list")
