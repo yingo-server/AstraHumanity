@@ -65,48 +65,24 @@ AstrBot is an open-source all-in-one Agent chatbot platform that integrates with
 
 ## Quick Start
 
-### One-Click Cloud Deployment (RainYun)
+### Docker Deployment (AstraHumanity)
 
-For users who want one-click 24-hour-online deployment and do not want to manage servers themselves, we recommend RainYun's one-click cloud deployment service ☁️:
-
-[![Deploy on RainYun](https://rainyun-apps.cn-nb1.rains3.com/materials/deploy-on-rainyun-en.svg)](https://app.rainyun.com/apps/rca/store/5994?ref=NjU1ODg0)
-
-### Install from source (AstraHumanity)
+Build the bundled image from this repository (includes the branded WebUI):
 
 ```bash
-git clone https://github.com/yingo-server/AstraHumanity.git
-cd AstraHumanity
-uv sync                                    # Python dependencies
-cd dashboard && npm ci && npm run build && cd ..   # WebUI (skip for headless)
-uv run python main.py                      # start (default port 6185)
+docker build -t astrahumanity .
+docker run -d --name astrahumanity -p 6185:6185 astrahumanity
 ```
 
-> AstraHumanity is an AGPL-3.0-or-later fork of AstrBot. The one-click installer
-> (`docs.astrbot.app/install.sh`) and the PyPI `astrbot` package install upstream
-> AstrBot, **not** this fork.
+### Upstream AstrBot deployment options
 
-### Docker Deployment
-
-For users familiar with containers and looking for a more stable, production-ready deployment method.
-
-Please refer to the official documentation: [Deploy AstrBot with Docker](https://docs.astrbot.app/deploy/astrbot/docker.html#%E4%BD%BF%E7%94%A8-docker-%E9%83%A8%E7%BD%B2-astrbot).
-
-### Desktop Application Deployment
-
-For users who want to use AstrBot on desktop and mainly use ChatUI.
-
-Visit [AstrBot-desktop](https://github.com/AstrBotDevs/AstrBot-desktop) to download and install; this method is designed for desktop usage and is not recommended for server scenarios.
-
-### Launcher Deployment
-
-For desktop users who also want fast deployment and isolated multi-instance usage.
-
-Visit [AstrBot Launcher](https://github.com/Raven95676/astrbot-launcher) to download and install.
-
-**More deployment methods**
-
-If you need panel-based management or deeper customization, see [BT-Panel Deployment](https://docs.astrbot.app/deploy/astrbot/btpanel.html), [1Panel Deployment](https://docs.astrbot.app/deploy/astrbot/1panel.html), [CasaOS Deployment](https://docs.astrbot.app/deploy/astrbot/casaos.html), or [Source Deployment](https://docs.astrbot.app/deploy/astrbot/cli.html).
-
+The following options belong to upstream AstrBot and install upstream AstrBot,
+**not** AstraHumanity: [RainYun one-click deployment](https://app.rainyun.com/apps/rca/store/5994?ref=NjU1ODg0),
+[upstream Docker docs](https://docs.astrbot.app/deploy/astrbot/docker.html),
+[AstrBot-desktop](https://github.com/AstrBotDevs/AstrBot-desktop),
+[AstrBot Launcher](https://github.com/Raven95676/astrbot-launcher), and the
+[panel deployment docs](https://docs.astrbot.app/deploy/astrbot/btpanel.html).
+Use the source install or Docker build above for AstraHumanity.
 
 ## ❤️ Sponsors
 

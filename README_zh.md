@@ -65,46 +65,18 @@ AstrBot 是一个开源的一站式 Agent 聊天机器人平台，可接入主�
 
 ## 快速开始
 
-### 在雨云上一键部署
+### Docker 部署（AstraHumanity）
 
-对于希望一键部署并让 AstrBot 24 小时在线、且不想自行管理服务器的用户，我们推荐使用雨云的一键云部署服务 ☁️：
-
-[![Deploy on RainYun](https://rainyun-apps.cn-nb1.rains3.com/materials/deploy-on-rainyun-en.svg)](https://app.rainyun.com/apps/rca/store/5994?ref=NjU1ODg0)
-
-### 从源码安装（AstraHumanity）
+在本仓库根目录构建自带品牌 WebUI 的镜像：
 
 ```bash
-git clone https://github.com/yingo-server/AstraHumanity.git
-cd AstraHumanity
-uv sync                                    # 安装 Python 依赖
-cd dashboard && npm ci && npm run build && cd ..   # 构建 WebUI（无头部署可跳过）
-uv run python main.py                      # 启动（默认端口 6185）
+docker build -t astrahumanity .
+docker run -d --name astrahumanity -p 6185:6185 astrahumanity
 ```
 
-> AstraHumanity 是 AstrBot 的 AGPL-3.0-or-later 分叉。上游的一键安装脚本
-> （`docs.astrbot.app/install.sh`）与 PyPI 的 `astrbot` 包安装的是上游 AstrBot，**不是**本分叉。
+### 上游 AstrBot 的其它部署方式（不适用于本分叉）
 
-### Docker 部署
-
-适合熟悉容器、需要更稳定的生产环境部署方式的用户。
-
-请参考官方文档 [使用 Docker 部署 AstrBot](https://docs.astrbot.app/deploy/astrbot/docker.html#%E4%BD%BF%E7%94%A8-docker-%E9%83%A8%E7%BD%B2-astrbot)。
-
-### 桌面客户端部署
-
-适合在桌面端使用 AstrBot、并以 ChatUI 为主要入口的用户。
-
-前往 [AstrBot-desktop](https://github.com/AstrBotDevs/AstrBot-desktop) 下载并安装；该方式面向桌面使用，不推荐服务器场景。
-
-### 启动器部署
-
-适合希望快速部署、让多个实例在独立环境中运行的桌面用户。
-
-前往 [AstrBot Launcher](https://github.com/Raven95676/astrbot-launcher) 下载并安装。
-
-**更多部署方式**
-
-若你需要面板化或更高自定义部署，可参考 [宝塔面板](https://docs.astrbot.app/deploy/astrbot/btpanel.html)、[1Panel](https://docs.astrbot.app/deploy/astrbot/1panel.html)、[CasaOS](https://docs.astrbot.app/deploy/astrbot/casaos.html) 和 [源码部署](https://docs.astrbot.app/deploy/astrbot/cli.html)。
+以下方式均安装上游 AstrBot，**不是** AstraHumanity：雨云一键部署、上游 Docker 文档、AstrBot-desktop、AstrBot Launcher 以及宝塔/1Panel/CasaOS 面板部署。如需部署本分叉，请使用上面的源码安装或 Docker 构建方式。
 
 ## ❤️ 赞助商
 
