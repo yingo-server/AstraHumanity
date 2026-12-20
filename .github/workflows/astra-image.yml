@@ -60,6 +60,9 @@ jobs:
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
             org.opencontainers.image.title=AstraHumanity
+          compression: zstd
+          compression-level: 9
+          force-compression: true
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -68,6 +71,7 @@ jobs:
         run: |
           IMAGE="${{ steps.tags.outputs.smoke }}"
           docker run --rm --entrypoint python "$IMAGE" -c "import astrbot, fastapi, sqlalchemy, aiosqlite; print('python deps ok')"
+          docker run --rm --entrypoint sh "$IMAGE" -c "chromium --version && chromedriver --version && chromium --headless --no-sandbox --disable-gpu --dump-dom about:blank >/dev/null && echo 'chromium headless ok'"
           docker run -d --name ah-smoke -e DASHBOARD_PORT=6185 -p 6185:6185 "$IMAGE"
           ok=0
           for i in $(seq 1 60); do

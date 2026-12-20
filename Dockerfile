@@ -53,12 +53,19 @@ ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     ASTRBOT_ROOT=/AstraHumanity \
     DASHBOARD_PORT=6185 \
-    PATH="/opt/venv/bin:$PATH"
+    PATH="/opt/venv/bin:$PATH" \
+    CHROME_BIN=/usr/bin/chromium \
+    CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium \
+    PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium \
+    PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-        ca-certificates bash ffmpeg fonts-noto-cjk git ripgrep tini curl \
-    && rm -rf /var/lib/apt/lists/*
+        ca-certificates bash ffmpeg fonts-noto-cjk fonts-dejavu-core \
+        git ripgrep tini curl \
+        chromium chromium-driver \
+    && ln -sf /usr/bin/chromium /usr/local/bin/chromium-browser \
+    && rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*.deb
 
 WORKDIR /AstraHumanity
 
