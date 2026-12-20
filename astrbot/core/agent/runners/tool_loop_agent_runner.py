@@ -213,6 +213,64 @@ class ToolLoopAgentRunner(BaseAgentRunner[TContext]):
             except Exception:
                 pass
 
+    async def _review_tool_message_arguments(self, llm_resp: LLMResponse) -> bool:
+        """Review text sent directly through ``send_message_to_user`` tools."""
+        try:
+            from types import SimpleNamespace
+
+            from astrbot.core.newhuman.postprocess import Decision
+            from astrbot.core.newhuman.postprocess_hook import (
+                postprocess_agent_response,
+            )
+        except Exception:
+            return True
+        if not self._newhuman_postprocess_enabled():
+            return True
+        names = list(getattr(llm_resp, "tools_call_name", None) or [])
+        args_list = list(getattr(llm_resp, "tools_call_args", None) or [])
+        for idx, name in enumerate(names):
+            if name != "send_message_to_user":
+                continue
+            args = args_list[idx] if idx < len(args_list) else None
+            if not isinstance(args, dict):
+                continue
+            messages = args.get("messages")
+            if not isinstance(messages, list):
+                continue
+            for msg in messages:
+                if not isinstance(msg, dict):
+                    continue
+                msg_type = str(msg.get("type", "")).lower()
+                text = msg.get("text")
+                if not isinstance(text, str) or not text.strip() or msg_type not in (
+                    "plain",
+                    "file",
+                ):
+                    continue
+                probe = SimpleNamespace(
+                    completion_text=text,
+                    result_chain=None,
+                    reasoning_content=None,
+                    reasoning_signature=None,
+                    role="assistant",
+                )
+                result = await postprocess_agent_response(
+                    self.run_context.context, probe
+                )
+                if (
+                    result is not None
+                    and getattr(result, "decision", None) is Decision.REFUSE
+                ):
+                    logger.warning(
+                        "newhuman postprocess refused send_message_to_user text"
+                    )
+                    return False
+                new_text = getattr(probe, "completion_text", "") or ""
+                if not new_text.strip():
+                    return False
+                msg["text"] = new_text
+        return True
+
     async def _complete_with_assistant_response(self, llm_resp: LLMResponse) -> None:
         """Record a plain reply and continue if accepted steering is still pending.
 
@@ -222,6 +280,12 @@ class ToolLoopAgentRunner(BaseAgentRunner[TContext]):
         self.final_llm_resp = llm_resp
         self.stats.end_time = time.time()
 
+        try:
+            self.run_context.context.event.set_extra(
+                "_newhuman_active_provider", self.provider
+            )
+        except Exception:
+            pass
         try:
             await self.agent_hooks.on_llm_response(self.run_context, llm_resp)
         except Exception as e:
@@ -265,6 +329,8 @@ class ToolLoopAgentRunner(BaseAgentRunner[TContext]):
             logger.warning(
                 "LLM assistant message is empty (refused or empty); not recording."
             )
+            # Do not let the pre-review pending event flush to the event sink.
+            self._pending_assistant_event = None
         else:
             await self._append_context_messages(
                 [Message(role="assistant", content=parts)], record_response=True
@@ -1536,6 +1602,12 @@ class ToolLoopAgentRunner(BaseAgentRunner[TContext]):
                     postprocess_agent_response,
                 )
 
+                try:
+                    self.run_context.context.event.set_extra(
+                        "_newhuman_active_provider", self.provider
+                    )
+                except Exception:
+                    pass
                 tool_post = await postprocess_agent_response(
                     self.run_context.context, llm_resp
                 )
@@ -1581,6 +1653,14 @@ class ToolLoopAgentRunner(BaseAgentRunner[TContext]):
             content.append(PlainOutput(text=llm_resp.completion_text))
         self._message_content = tuple(content)
 
+        if llm_resp.tools_call_name and not await self._review_tool_message_arguments(
+            llm_resp
+        ):
+            self._drop_tool_calls(llm_resp)
+            self._message_content = ()
+            await self._complete_with_assistant_response(llm_resp)
+            return
+
         # 如果有工具调用，还需处理工具调用
         if llm_resp.tools_call_name:
             if self.tool_schema_mode == "skills_like":
@@ -1620,8 +1700,6 @@ class ToolLoopAgentRunner(BaseAgentRunner[TContext]):
                     llm_resp.tools_call_extra_content = (
                         requery_resp.tools_call_extra_content
                     )
-                    llm_resp.reasoning_content = requery_resp.reasoning_content
-                    llm_resp.reasoning_signature = requery_resp.reasoning_signature
 
             # Persist the assistant decision before any tool side effects.
             parts = []

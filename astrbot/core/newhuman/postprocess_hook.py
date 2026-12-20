@@ -145,18 +145,50 @@ def _apply(result: PostprocessResult, llm_response: Any) -> None:
     if result.decision is Decision.REFUSE:
         _clear_text(llm_response)
         return
-    # REWRITE: drop the old chain first so the setter updates _completion_text.
-    if getattr(llm_response, "result_chain", None) is not None:
+    # REWRITE: replace only Plain text. Non-Plain components (Image/At/Json/
+    # Record/...) and chain metadata must be preserved for the platform.
+    chain = getattr(llm_response, "result_chain", None)
+    chain_parts = getattr(chain, "chain", None)
+    if chain is not None and isinstance(chain_parts, list):
         try:
+            from astrbot.core.message.components import Plain
+
+            new_parts = []
+            replaced = False
+            for comp in chain_parts:
+                if isinstance(comp, Plain):
+                    if not replaced:
+                        new_parts.append(Plain(result.text))
+                        replaced = True
+                else:
+                    new_parts.append(comp)
+            if not replaced:
+                new_parts.insert(0, Plain(result.text))
+            chain.chain = new_parts
+        except Exception:
+            logger.debug("could not rewrite chain components", exc_info=True)
             llm_response.result_chain = None
-        except Exception:  # pragma: no cover - defensive
-            logger.debug("could not clear result_chain", exc_info=True)
+            if hasattr(llm_response, "completion_text"):
+                llm_response.completion_text = result.text
+    else:
+        if getattr(llm_response, "result_chain", None) is not None:
+            try:
+                llm_response.result_chain = None
+            except Exception:  # pragma: no cover - defensive
+                logger.debug("could not clear result_chain", exc_info=True)
+        if hasattr(llm_response, "completion_text"):
+            llm_response.completion_text = result.text
     if hasattr(llm_response, "reasoning_content"):
         llm_response.reasoning_content = None
-    if hasattr(llm_response, "reasoning_signature"):
+    if hasattr(llm_response, "reasoning_signature") and not getattr(
+        llm_response, "tools_call_name", None
+    ):
         llm_response.reasoning_signature = None
-    if hasattr(llm_response, "completion_text"):
-        llm_response.completion_text = result.text
+
+
+def _safe_reason(reason: object, limit: int = 120) -> str:
+    text = " ".join(str(reason or "").split())
+    return text[:limit]
 
 
 def _clear_reasoning_extra(event: Any) -> None:
@@ -168,7 +200,7 @@ def _clear_reasoning_extra(event: Any) -> None:
 
 
 def _refuse(llm_response: Any, reason: str, event: Any = None) -> PostprocessResult:
-    logger.warning("newhuman postprocess refuses reply: %s", reason)
+    logger.warning("newhuman postprocess refuses reply: %s", _safe_reason(reason))
     result = PostprocessResult(Decision.REFUSE, "", reason, parsed=False)
     _clear_text(llm_response)
     _clear_reasoning_extra(event)
@@ -197,6 +229,8 @@ async def postprocess_agent_response(
         # delivery path handle it instead of reviewing/rewriting it.
         return None
     candidate = getattr(llm_response, "completion_text", "") or ""
+    if not isinstance(candidate, str):
+        return _refuse(llm_response, "non-text candidate reply", event)
     if not candidate.strip():
         return None
     if event is None:
@@ -228,11 +262,20 @@ async def postprocess_agent_response(
             logger.warning("newhuman postprocess: persona lookup failed", exc_info=True)
             return _refuse(llm_response, "persona lookup failed", event)
 
+    provider = None
     try:
-        provider = await star_ctx.get_using_provider_async(umo)
+        if hasattr(event, "get_extra"):
+            provider = event.get_extra("_newhuman_active_provider")
     except Exception:
-        logger.warning("newhuman postprocess: provider lookup failed", exc_info=True)
-        return _refuse(llm_response, "provider lookup failed", event)
+        provider = None
+    if provider is None:
+        try:
+            provider = await star_ctx.get_using_provider_async(umo)
+        except Exception:
+            logger.warning(
+                "newhuman postprocess: provider lookup failed", exc_info=True
+            )
+            return _refuse(llm_response, "provider lookup failed", event)
     if provider is None:
         return _refuse(llm_response, "provider unavailable", event)
 
@@ -306,7 +349,11 @@ async def postprocess_agent_response(
         return _refuse(llm_response, "postprocess failure", event)
 
     if result.decision is Decision.REWRITE:
-        if len(result.text) > MAX_CANDIDATE_CHARS * MAX_REVIEW_SEGMENTS:
+        max_rewrite = max(
+            min(len(candidate) * 2, MAX_CANDIDATE_CHARS * MAX_REVIEW_SEGMENTS),
+            2000,
+        )
+        if len(result.text) > max_rewrite:
             result = PostprocessResult(
                 Decision.REFUSE, "", result.reason or "oversized rewrite"
             )
@@ -325,6 +372,6 @@ async def postprocess_agent_response(
             "newhuman postprocess: persona=%s decision=%s reason=%s",
             persona_id,
             result.decision.value,
-            result.reason,
+            _safe_reason(result.reason),
         )
     return result

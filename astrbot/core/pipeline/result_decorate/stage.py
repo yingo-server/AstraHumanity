@@ -302,6 +302,7 @@ class ResultDecorateStage(Stage):
             ):
                 # inject reasoning content to chain
                 reasoning_content = str(event.get_extra("_llm_reasoning_content"))
+                event.set_extra("_llm_reasoning_content", None)
                 if event.get_platform_name() == "webchat":
                     # Deliver reasoning with the reply, outside its plain-text segments.
                     event.set_extra("_webchat_pending_reasoning", reasoning_content)

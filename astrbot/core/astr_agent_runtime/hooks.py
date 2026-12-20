@@ -63,11 +63,11 @@ class MainAgentHooks(BaseAgentRunHooks[AstrAgentContext]):
 
     async def on_llm_response(self, run_context, llm_response) -> None:
         if not self._is_subagent(run_context):
-            if llm_response.reasoning_content:
-                # we will use this in result_decorate stage to inject reasoning content to chain
-                run_context.context.event.set_extra(
-                    "_llm_reasoning_content", llm_response.reasoning_content
-                )
+            # Always set/clear so a previous turn's reasoning never leaks in.
+            run_context.context.event.set_extra(
+                "_llm_reasoning_content",
+                llm_response.reasoning_content or None,
+            )
 
             await call_event_hook(
                 run_context.context.event,

@@ -112,35 +112,45 @@ class PipelineScheduler:
                 try:
                     await self._process_stages(event)
                 finally:
-                    interaction = event.get_ui_interaction()
-                    if isinstance(interaction, UIInteraction):
-                        import asyncio
+                    try:
+                        interaction = event.get_ui_interaction()
+                        if isinstance(interaction, UIInteraction):
+                            import asyncio
 
-                        from astrbot.core.message.components import Json
-                        from astrbot.core.message.interactive_ui import view_store
-                        from astrbot.core.message.message_event_result import (
-                            MessageChain,
-                        )
-
-                        receipt = await asyncio.to_thread(
-                            view_store.finish,
-                            interaction.view.id,
-                            interaction.interaction_id,
-                            error={
-                                "code": "ACTION_FAILED",
-                                "message": "The action was not completed.",
-                            },
-                        )
-                        if not event.get_extra("ui_action_acknowledged"):
-                            await event.send(
-                                MessageChain(
-                                    chain=[Json(receipt)], type="ui_action_result"
-                                )
+                            from astrbot.core.message.components import Json
+                            from astrbot.core.message.interactive_ui import view_store
+                            from astrbot.core.message.message_event_result import (
+                                MessageChain,
                             )
 
-                # Send the closing frame before the event is marked complete.
-                if isinstance(event, WebChatMessageEvent | WecomAIBotMessageEvent):
-                    await event.send(None)
+                            receipt = await asyncio.to_thread(
+                                view_store.finish,
+                                interaction.view.id,
+                                interaction.interaction_id,
+                                error={
+                                    "code": "ACTION_FAILED",
+                                    "message": "The action was not completed.",
+                                },
+                            )
+                            if not event.get_extra("ui_action_acknowledged"):
+                                await event.send(
+                                    MessageChain(
+                                        chain=[Json(receipt)],
+                                        type="ui_action_result",
+                                    )
+                                )
+                    finally:
+                        # Send the closing frame even when a stage raised, so
+                        # WebChat SSE consumers never wait forever.
+                        if isinstance(
+                            event, WebChatMessageEvent | WecomAIBotMessageEvent
+                        ):
+                            try:
+                                await event.send(None)
+                            except Exception:
+                                logger.warning(
+                                    "failed to send closing frame", exc_info=True
+                                )
 
                 logger.debug("pipeline execution completed.")
         finally:

@@ -88,6 +88,25 @@ def parse_postprocess_result(raw: object, candidate: str) -> PostprocessResult:
     if not isinstance(raw, str):
         raw = str(raw)
 
+    # A decision-looking object outside a whole-JSON output / JSON fence means
+    # the model mixed prose/example JSON with the real answer.  Never pick one
+    # of them blindly; treat it as unparsable (fail closed).
+    whole_ok = False
+    try:
+        whole_data = json.loads(raw.strip())
+        whole_ok = isinstance(whole_data, dict)
+    except (ValueError, TypeError):
+        whole_ok = False
+    if not whole_ok:
+        leftover = _FENCE.sub("", raw)
+        if re.search(r'\{\s*"decision"\s*:', leftover):
+            return PostprocessResult(
+                Decision.REFUSE,
+                "",
+                "decision outside JSON fence",
+                parsed=False,
+            )
+
     decisions: list[tuple[Decision, dict]] = []
     for data in _extract_json(raw):
         decision_raw = str(data.get("decision", "")).strip().lower()
@@ -103,6 +122,14 @@ def parse_postprocess_result(raw: object, candidate: str) -> PostprocessResult:
     if len(distinct) > 1:
         return PostprocessResult(
             Decision.REFUSE, "", "conflicting postprocess decisions", parsed=False
+        )
+    payloads = {
+        json.dumps(data, ensure_ascii=False, sort_keys=True, default=str)
+        for _, data in decisions
+    }
+    if len(payloads) > 1:
+        return PostprocessResult(
+            Decision.REFUSE, "", "conflicting postprocess payloads", parsed=False
         )
 
     decision, data = decisions[0]

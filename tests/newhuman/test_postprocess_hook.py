@@ -360,3 +360,18 @@ async def test_unparsable_reviewer_output_is_retried_once(tmp_path):
     assert result is not None and result.decision is Decision.PASS
     assert response.completion_text == "原文"
     assert provider.calls == 2
+
+
+def test_mixed_example_and_real_decision_refuses():
+    from astrbot.core.newhuman.postprocess import parse_postprocess_result
+
+    mixed = '示例：\n```json\n{"decision": "pass"}\n```\n结果 {"decision": "refuse"}'
+    res = parse_postprocess_result(mixed, "原文")
+    assert res.decision is Decision.REFUSE and res.parsed is False
+
+    two_same = (
+        '```json\n{"decision": "rewrite", "text": "示例"}\n```\n'
+        '```json\n{"decision": "rewrite", "text": "真实改写"}\n```'
+    )
+    res2 = parse_postprocess_result(two_same, "原文")
+    assert res2.decision is Decision.REFUSE and res2.parsed is False
