@@ -207,6 +207,13 @@
     "tooltips": {
       "providerId": "Provider ID",
       "modelId": "Model ID"
+    },
+    "deleteConfirmWithScenes": "{id} is used by: {scenes}. After deletion these scenes fall back to the chat model. Delete anyway?",
+    "scene": {
+      "chat": "Chat",
+      "creation": "Persona chat",
+      "summary": "Summary",
+      "postprocess": "Persona review"
     }
   }
 }

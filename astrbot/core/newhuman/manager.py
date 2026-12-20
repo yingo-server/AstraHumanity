@@ -450,8 +450,8 @@ class NewPersonaManager:
         except Exception:
             return {}
 
-    def _load_prompt_templates(self) -> PromptTemplates:
-        prompts = newhuman_settings(self._config_for(None)).get("prompts", {})
+    def _load_prompt_templates(self, umo: Any = None) -> PromptTemplates:
+        prompts = newhuman_settings(self._config_for(umo)).get("prompts", {})
         def pick(key: str, default: str) -> str:
             value = prompts.get(key) if isinstance(prompts, dict) else None
             return value.strip() if isinstance(value, str) and value.strip() else default
@@ -465,10 +465,15 @@ class NewPersonaManager:
             ),
         )
 
-    async def reload(self) -> None:
+    def templates_for(self, umo: Any = None) -> PromptTemplates:
+        if not self._allow_template_refresh:
+            return self.service.templates
+        return self._load_prompt_templates(umo)
+
+    async def reload(self, umo: Any = None) -> None:
         self.default_persona = self._configured_default_persona()
         if self._allow_template_refresh:
-            self.service.templates = self._load_prompt_templates()
+            self.service.templates = self._load_prompt_templates(umo)
         contexts = await self.service.list_personas()
         records = [self._to_record(c) for c in contexts]
         floor = datetime.min.replace(tzinfo=UTC)
@@ -754,12 +759,14 @@ class NewPersonaManager:
             else:
                 summary_llm_call = make_call(creation_provider, summary_limit)
 
+        templates = self.templates_for(umo) if self._allow_template_refresh else None
         persona, objective = await append_requirement_round(
             self.service,
             persona_id,
             requirement_text,
             llm_call,
             summary_llm_call=summary_llm_call,
+            templates=templates,
         )
         # The round is already committed; a cache refresh failure must not turn
         # a successful write into an error (which would invite a duplicate retry).
@@ -836,7 +843,7 @@ class NewPersonaManager:
         umo: Any,
         platform_name: str,
     ) -> tuple[str | None, dict | None, bool]:
-        await self.reload()
+        await self.reload(umo)
         cfg = self.acm.get_conf(umo) if self.acm is not None else {}
         agent_runner = (cfg or {}).get("agent", {})
         runner_config = agent_runner.get("config", {})

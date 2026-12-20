@@ -137,7 +137,9 @@
                 v-for="persona in currentPersonas"
                 :key="persona.persona_id"
                 :persona="persona"
+                :is-default="persona.persona_id === defaultPersonaId"
                 @view="viewPersona(persona)"
+                @set-as-default="setAsDefaultPersona(persona)"
                 @edit="editPersona(persona)"
                 @move="openMovePersonaDialog(persona)"
                 @delete="confirmDeletePersona(persona)"
@@ -455,7 +457,7 @@
 import { defineComponent } from "vue";
 import { useI18n, useModuleI18n } from "@/i18n/composables";
 import { usePersonaStore } from "@/stores/personaStore";
-import { personaApi } from "@/api/v1";
+import { personaApi, systemConfigApi } from "@/api/v1";
 import { mapState, mapActions } from "pinia";
 
 import FolderTree from "./FolderTree.vue";
@@ -530,6 +532,8 @@ export default defineComponent({
       moveDialogType: "persona" as "persona" | "folder",
       moveDialogItem: null as Persona | Folder | null,
 
+      defaultPersonaId: "" as string,
+
       // 消息提示
       showMessage: false,
       message: "",
@@ -600,8 +604,19 @@ export default defineComponent({
     if (this.skeletonTimer) {
       clearTimeout(this.skeletonTimer);
     }
+    if (this._defaultPersonaListener) {
+      window.removeEventListener(
+        "astrbot:default-persona-changed",
+        this._defaultPersonaListener,
+      );
+    }
   },
   async mounted() {
+    this._defaultPersonaListener = () => this.loadDefaultPersona();
+    window.addEventListener(
+      "astrbot:default-persona-changed",
+      this._defaultPersonaListener,
+    );
     await this.initialize();
   },
   methods: {
@@ -616,7 +631,65 @@ export default defineComponent({
     ]),
 
     async initialize() {
-      await Promise.all([this.loadFolderTree(), this.navigateToFolder(null)]);
+      await Promise.all([
+        this.loadFolderTree(),
+        this.navigateToFolder(null),
+        this.loadDefaultPersona(),
+      ]);
+    },
+
+    async loadDefaultPersona() {
+      try {
+        const res = await systemConfigApi.get();
+        const cfg = res.data?.data?.config || {};
+        const agent = cfg.agent || {};
+        const id =
+          agent?.config?.persona?.persona_id ||
+          agent?.config?.persona_id ||
+          "";
+        this.defaultPersonaId = typeof id === "string" ? id : "";
+      } catch {
+        this.defaultPersonaId = "";
+      }
+    },
+
+    async setAsDefaultPersona(persona: Persona) {
+      if (!persona?.persona_id) return;
+      try {
+        const res = await systemConfigApi.get();
+        const cfg = structuredClone(res.data?.data?.config || {});
+        if (!cfg.agent) cfg.agent = {};
+        if (cfg.agent.runtime && cfg.agent.runtime !== "astrbot") {
+          cfg.agent.config = {
+            ...(cfg.agent.config || {}),
+            persona_id: persona.persona_id,
+          };
+        } else {
+          cfg.agent.config = cfg.agent.config || {};
+          cfg.agent.config.persona = {
+            ...(cfg.agent.config.persona || {}),
+            persona_id: persona.persona_id,
+          };
+        }
+        const updateRes = await systemConfigApi.update(cfg);
+        if (updateRes.data?.status !== "ok") {
+          this.showError(
+            updateRes.data?.message || this.tm("messages.setDefaultError"),
+          );
+          return;
+        }
+        this.defaultPersonaId = persona.persona_id;
+        window.dispatchEvent(
+          new CustomEvent("astrbot:default-persona-changed", {
+            detail: { persona_id: persona.persona_id },
+          }),
+        );
+        this.showSuccess(this.tm("messages.setDefaultSuccess"));
+      } catch (error: any) {
+        this.showError(
+          error?.response?.data?.message || this.tm("messages.setDefaultError"),
+        );
+      }
     },
 
     // Persona 操作

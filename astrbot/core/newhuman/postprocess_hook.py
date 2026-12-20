@@ -30,7 +30,7 @@ from ._log import get_logger
 from .postprocess import Decision, PostprocessResult, parse_postprocess_result
 from .render import MAX_CANDIDATE_CHARS
 from .service import DEFAULT_PERSONA_ID
-from .settings import int_setting, newhuman_settings
+from .settings import bool_setting, int_setting, newhuman_settings
 
 logger = get_logger(__name__)
 
@@ -77,6 +77,7 @@ async def run_postprocess(
     llm_call: LLMCall,
     *,
     group_context: str = "",
+    templates: Any = None,
 ) -> PostprocessResult:
     """Judge + clean ``candidate`` against persona objective notes (O)."""
     if persona_id == "[%None]":
@@ -105,7 +106,7 @@ async def run_postprocess(
         # hallucinate refusals.  Force a pass without calling the reviewer.
         return PostprocessResult(Decision.PASS, candidate, "no objectives")
 
-    system = service.postprocess_system_prompt(persona)
+    system = service.postprocess_system_prompt(persona, templates=templates)
     prompt = service.postprocess_user_prompt(
         persona, candidate, group_context=group_context
     )
@@ -239,7 +240,7 @@ async def postprocess_agent_response(
     except Exception:
         config = None
     pp_settings = newhuman_settings(config).get("postprocess", {})
-    if not bool(pp_settings.get("enable", True)):
+    if not bool_setting(pp_settings.get("enable"), True):
         return None
     pp_timeout = float(
         int_setting(pp_settings.get("timeout_seconds"), 20, minimum=1, maximum=120)
@@ -333,12 +334,20 @@ async def postprocess_agent_response(
             raise RuntimeError("reviewer provider returned an error response")
         return getattr(response, "completion_text", "") or ""
 
+    templates = None
+    templates_for = getattr(persona_mgr, "templates_for", None)
+    if callable(templates_for):
+        try:
+            templates = templates_for(umo)
+        except Exception:
+            templates = None
+
     async def review_with_retry(text: str) -> PostprocessResult:
         last: PostprocessResult | None = None
         for attempt in range(pp_max_attempts):
             try:
                 result = await run_postprocess(
-                    service, persona_id, text, llm_call
+                    service, persona_id, text, llm_call, templates=templates
                 )
             except Exception:
                 logger.warning(

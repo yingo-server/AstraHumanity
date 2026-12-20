@@ -1,5 +1,5 @@
 import { ref, computed, onMounted, nextTick, watch } from 'vue'
-import { providerApi } from '@/api/v1'
+import { providerApi, configProfileApi, systemConfigApi } from '@/api/v1'
 import { getProviderIcon, isMonochromeProviderIcon } from '@/utils/providerUtils'
 import { askForConfirmation as askForConfirmationDialog, useConfirmDialog } from '@/utils/confirmDialog'
 import { normalizeTextInput } from '@/utils/inputValue'
@@ -64,6 +64,7 @@ export function useProviderSources(options: UseProviderSourcesOptions) {
 
   // ===== State =====
   const config = ref<Record<string, any>>({})
+  const providerSceneUsage = ref<Map<string, string[]>>(new Map())
   const metadata = ref<Record<string, any>>({})
   const providerSources = ref<any[]>([])
   const providers = ref<any[]>([])
@@ -711,8 +712,59 @@ export function useProviderSources(options: UseProviderSourcesOptions) {
     return existingModelsForSelectedSource.value.has(modelName)
   }
 
+  function collectSceneUsage(target: Map<string, string[]>, cfg: any) {
+    if (!cfg || typeof cfg !== 'object') return
+    const add = (scene: string, id: unknown) => {
+      if (typeof id !== 'string' || !id.trim()) return
+      const key = id.trim()
+      const existing = target.get(key) || []
+      if (!existing.includes(scene)) existing.push(scene)
+      target.set(key, existing)
+    }
+    add('creation', cfg?.newhuman?.creation?.provider_id)
+    add('summary', cfg?.newhuman?.summary?.provider_id)
+    if (cfg?.newhuman?.postprocess?.enable !== false) {
+      add('postprocess', cfg?.newhuman?.postprocess?.provider_id)
+    }
+    add('chat', cfg?.agent?.config?.model?.provider_id)
+  }
+
+  async function loadSceneUsage() {
+    const map = new Map<string, string[]>()
+    try {
+      const requests: Promise<any>[] = [systemConfigApi.get(), configProfileApi.list()]
+      const [sysRes, listRes] = await Promise.all(requests)
+      const sysData = sysRes?.data?.data
+      if (sysData?.config) collectSceneUsage(map, sysData.config)
+      const infos = listRes?.data?.data?.info_list || listRes?.data?.data?.configs || []
+      await Promise.all(
+        (Array.isArray(infos) ? infos : []).map(async (info: any) => {
+          const id = info?.id || info?.conf_id
+          if (!id) return
+          try {
+            const res = await configProfileApi.get(String(id))
+            const data = res?.data?.data
+            collectSceneUsage(map, data?.config || data)
+          } catch {
+            // ignore a profile we cannot read
+          }
+        }),
+      )
+    } catch {
+      // provider list still works without scene metadata
+    }
+    providerSceneUsage.value = map
+  }
+
   async function deleteProvider(provider: any) {
-    const confirmed = await askForConfirmation(tm('models.deleteConfirm', { id: provider.id }))
+    const scenes = providerSceneUsage.value.get(String(provider.id)) || []
+    const message = scenes.length
+      ? tm('models.deleteConfirmWithScenes', {
+          id: provider.id,
+          scenes: scenes.map((scene) => tm('models.scene.' + scene)).join(' / '),
+        })
+      : tm('models.deleteConfirm', { id: provider.id })
+    const confirmed = await askForConfirmation(message)
     if (!confirmed) return false
 
     try {
@@ -802,12 +854,15 @@ export function useProviderSources(options: UseProviderSourcesOptions) {
   onMounted(async () => {
     void loadSponsorCatalog()
     await loadProviderTemplate()
+    await loadSceneUsage()
   })
 
   return {
     // state
     config,
     metadata,
+    providerSceneUsage,
+    loadSceneUsage,
     providerSources,
     providers,
     selectedProviderType,

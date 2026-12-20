@@ -75,6 +75,20 @@
                     {{ isSelecting ? entry.provider.model : entry.provider.id }}
                   </div>
                   <div v-if="!isSelecting" class="provider-model-row__subtitle">{{ entry.provider.model }}</div>
+                  <div
+                    v-if="!isSelecting && (props.sceneUsage?.(entry.provider.id) || []).length"
+                    class="provider-model-row__scenes"
+                  >
+                    <v-chip
+                      v-for="scene in props.sceneUsage(entry.provider.id)"
+                      :key="scene"
+                      size="x-small"
+                      variant="tonal"
+                      color="primary"
+                    >
+                      {{ tm('models.scene.' + scene) }}
+                    </v-chip>
+                  </div>
                   <div class="provider-model-row__meta">
                     <v-tooltip
                       v-for="item in capabilityBadges(entry)"
@@ -355,6 +369,10 @@ const props = defineProps({
   tm: {
     type: Function,
     required: true
+  },
+  sceneUsage: {
+    type: Function,
+    default: undefined
   }
 })
 

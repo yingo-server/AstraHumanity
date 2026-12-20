@@ -18,7 +18,8 @@
   "labels": {
     "presetDialogs": "Preset Dialogs ({count} pairs)",
     "createdAt": "Created At",
-    "updatedAt": "Updated At"
+    "updatedAt": "Updated At",
+    "defaultBadge": "Default"
   },
   "form": {
     "personaId": "Persona ID",
@@ -104,14 +105,17 @@
     "importMissingPrompt": "Incomplete file: a system prompt or conversation history is required",
     "importIdExists": "Persona name already exists, renamed to \"{id}\"",
     "loadToolsError": "Failed to load tools",
-    "loadSkillsError": "Failed to load skills"
+    "loadSkillsError": "Failed to load skills",
+    "setDefaultSuccess": "Set as default persona",
+    "setDefaultError": "Failed to set default persona"
   },
   "persona": {
     "personasTitle": "Personas",
     "toolsCount": "tools",
     "skillsCount": "skills",
     "contextMenu": {
-      "moveTo": "Move to..."
+      "moveTo": "Move to...",
+      "setAsDefault": "Set as default persona"
     },
     "messages": {
       "moveSuccess": "Persona moved successfully",

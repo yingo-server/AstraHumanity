@@ -64,9 +64,11 @@ async def generate_persona_reply(
     persona: PersonaContext,
     requirement_text: str,
     llm_call: LLMCall,
+    *,
+    templates: Any = None,
 ) -> str:
     """The persona's in-conversation reply to the operator's requirement."""
-    system = service.creation_system_prompt(persona)
+    system = service.creation_system_prompt(persona, templates=templates)
     try:
         raw = await llm_call(system, requirement_text)
     except Exception as exc:
@@ -94,14 +96,17 @@ async def append_requirement_round(
     llm_call: LLMCall,
     *,
     summary_llm_call: LLMCall | None = None,
+    templates: Any = None,
 ) -> tuple[PersonaContext, PersonaObjective]:
     """Run one persona-creation round: reply + objective note + persist A/O."""
     persona = await service.require_persona(persona_id)
     recent = _recent_context(persona)
 
-    reply = await generate_persona_reply(service, persona, requirement_text, llm_call)
+    reply = await generate_persona_reply(
+        service, persona, requirement_text, llm_call, templates=templates
+    )
     summary_system = (
-        service.objective_summary_prompt()
+        service.objective_summary_prompt(templates=templates)
         if hasattr(service, "objective_summary_prompt")
         else None
     )

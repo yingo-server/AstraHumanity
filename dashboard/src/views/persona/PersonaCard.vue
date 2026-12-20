@@ -29,6 +29,17 @@
           />
         </template>
         <v-list density="compact">
+          <v-list-item
+            v-if="!isDefault"
+            @click.stop="$emit('setAsDefault')"
+          >
+            <template v-slot:prepend>
+              <v-icon size="small">mdi-star-outline</v-icon>
+            </template>
+            <v-list-item-title>{{
+              tm("persona.contextMenu.setAsDefault")
+            }}</v-list-item-title>
+          </v-list-item>
           <v-list-item @click.stop="$emit('edit')">
             <template v-slot:prepend>
               <v-icon size="small">mdi-pencil</v-icon>
@@ -67,6 +78,16 @@
     <div class="persona-meta">
       <div class="d-flex flex-wrap ga-1">
         <v-chip
+          v-if="isDefault"
+          size="small"
+          variant="tonal"
+          color="primary"
+          prepend-icon="mdi-star"
+          class="persona-chip"
+        >
+          {{ tm("labels.defaultBadge") }}
+        </v-chip>
+        <v-chip
           v-if="persona.begin_dialogs && persona.begin_dialogs.length > 0"
           size="small"
           variant="tonal"
@@ -75,7 +96,7 @@
         >
           {{
             tm("labels.presetDialogs", {
-              count: persona.begin_dialogs.length / 2,
+              count: Math.floor(persona.begin_dialogs.length / 2),
             })
           }}
         </v-chip>
@@ -158,8 +179,12 @@ export default defineComponent({
       type: Object as PropType<Persona>,
       required: true,
     },
+    isDefault: {
+      type: Boolean,
+      default: false,
+    },
   },
-  emits: ["view", "edit", "move", "delete", "export"],
+  emits: ["view", "edit", "move", "delete", "export", "setAsDefault"],
   setup() {
     const { tm } = useModuleI18n("features/persona");
     const { tm: sharedTm } = useModuleI18n("core.shared");

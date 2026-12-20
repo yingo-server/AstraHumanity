@@ -18,7 +18,8 @@
   "labels": {
     "presetDialogs": "预设对话 ({count} 对)",
     "createdAt": "创建时间",
-    "updatedAt": "更新时间"
+    "updatedAt": "更新时间",
+    "defaultBadge": "默认人格"
   },
   "form": {
     "personaId": "人格 ID",
@@ -104,14 +105,17 @@
     "importMissingPrompt": "文件内容不完整，缺少系统提示词或对话记录",
     "importIdExists": "人格名称已存在，已重命名为 \"{id}\"",
     "loadToolsError": "加载工具列表失败",
-    "loadSkillsError": "加载技能列表失败"
+    "loadSkillsError": "加载技能列表失败",
+    "setDefaultSuccess": "已设为默认人格",
+    "setDefaultError": "设置默认人格失败"
   },
   "persona": {
     "personasTitle": "人格",
     "toolsCount": "个工具",
     "skillsCount": "个技能",
     "contextMenu": {
-      "moveTo": "移动到..."
+      "moveTo": "移动到...",
+      "setAsDefault": "设为默认人格"
     },
     "messages": {
       "moveSuccess": "人格移动成功",

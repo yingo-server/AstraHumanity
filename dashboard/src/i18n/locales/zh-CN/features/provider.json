@@ -207,6 +207,13 @@
     "tooltips": {
       "providerId": "提供商 ID",
       "modelId": "模型 ID"
+    },
+    "deleteConfirmWithScenes": "{id} 正在被以下场景使用：{scenes}。删除后将回退为跟随对话模型，确定删除吗？",
+    "scene": {
+      "chat": "对话模型",
+      "creation": "人格对话",
+      "summary": "要求摘要",
+      "postprocess": "人格审查"
     }
   }
 }

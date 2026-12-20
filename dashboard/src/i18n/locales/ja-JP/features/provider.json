@@ -207,6 +207,13 @@
     "tooltips": {
       "providerId": "プロバイダー ID",
       "modelId": "モデル ID"
+    },
+    "deleteConfirmWithScenes": "{id} は次のシーンで使用中です：{scenes}。削除するとチャットモデルに従います。削除しますか？",
+    "scene": {
+      "chat": "チャット",
+      "creation": "ペルソナ対話",
+      "summary": "要件要約",
+      "postprocess": "ペルソナ審査"
     }
   }
 }

@@ -142,6 +142,7 @@
                     :supports-reasoning="supportsReasoning"
                     :format-context-limit="formatContextLimit"
                     :testing-providers="testingProviders"
+                    :scene-usage="(id) => providerSceneUsage.get(String(id)) || []"
                     :tm="tm"
                     @fetch-models="fetchAvailableModels"
                     @open-manual-model="openManualModelDialog"
@@ -362,6 +363,7 @@ function showMessage(message, color = 'success') {
 
 const {
   providers,
+  providerSceneUsage,
   selectedProviderType,
   selectedProviderSource,
   selectedSponsor,

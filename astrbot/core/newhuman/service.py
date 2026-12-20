@@ -341,17 +341,17 @@ class PersonaContextService:
 
     # ---- prompt rendering ------------------------------------------------
 
-    def creation_system_prompt(self, persona: PersonaContext) -> str:
-        return render_creation_system_prompt(persona, self.templates)
+    def creation_system_prompt(self, persona: PersonaContext, templates=None) -> str:
+        return render_creation_system_prompt(persona, templates or self.templates)
 
-    def chat_system_prompt(self, persona: PersonaContext) -> str:
-        return render_chat_system_prompt(persona, self.templates)
+    def chat_system_prompt(self, persona: PersonaContext, templates=None) -> str:
+        return render_chat_system_prompt(persona, templates or self.templates)
 
-    def postprocess_system_prompt(self, persona: PersonaContext) -> str:
-        return render_postprocess_system_prompt(persona, self.templates)
+    def postprocess_system_prompt(self, persona: PersonaContext, templates=None) -> str:
+        return render_postprocess_system_prompt(persona, templates or self.templates)
 
-    def objective_summary_prompt(self) -> str:
-        return self.templates.objective_summary
+    def objective_summary_prompt(self, templates=None) -> str:
+        return (templates or self.templates).objective_summary
 
     def postprocess_user_prompt(
         self,

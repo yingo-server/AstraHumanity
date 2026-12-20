@@ -18,7 +18,8 @@
   "labels": {
     "presetDialogs": "Примеры диалогов ({count})",
     "createdAt": "Создан",
-    "updatedAt": "Обновлен"
+    "updatedAt": "Обновлен",
+    "defaultBadge": "По умолчанию"
   },
   "form": {
     "personaId": "ID персонажа",
@@ -104,14 +105,17 @@
     "importMissingPrompt": "Неполный файл: требуется системный промпт или история диалога",
     "importIdExists": "Имя персонажа уже существует, переименовано в «{id}»",
     "loadToolsError": "Не удалось загрузить инструменты",
-    "loadSkillsError": "Не удалось загрузить навыки"
+    "loadSkillsError": "Не удалось загрузить навыки",
+    "setDefaultSuccess": "Персонаж по умолчанию изменён",
+    "setDefaultError": "Не удалось изменить персонажа по умолчанию"
   },
   "persona": {
     "personasTitle": "Персонаж",
     "toolsCount": "инстр.",
     "skillsCount": "навыков",
     "contextMenu": {
-      "moveTo": "Переместить в..."
+      "moveTo": "Переместить в...",
+      "setAsDefault": "Сделать персонажем по умолчанию"
     },
     "messages": {
       "moveSuccess": "Персонаж перемещен",
