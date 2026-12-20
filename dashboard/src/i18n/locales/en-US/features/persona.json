@@ -179,6 +179,7 @@
     "requirement": "Requirement",
     "send": "Send requirement",
     "sent": "Requirement sent and saved",
-    "failed": "Failed to send requirement"
+    "failed": "Failed to send requirement",
+    "records": "Conversation history"
   }
 }

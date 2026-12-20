@@ -179,6 +179,7 @@
     "requirement": "要求内容",
     "send": "发送要求",
     "sent": "要求已发送并保存",
-    "failed": "发送要求失败"
+    "failed": "发送要求失败",
+    "records": "对话记录"
   }
 }

@@ -229,6 +229,63 @@
             }}</pre>
           </div>
 
+          <div v-if="viewDetailsLoading" class="mb-4">
+            <v-progress-linear indeterminate color="primary" />
+          </div>
+
+          <div
+            v-if="viewingPersona.messages && viewingPersona.messages.length > 0"
+            class="mb-4"
+          >
+            <h4 class="text-h6 mb-2">{{ tm("dialogue.records") }}</h4>
+            <div
+              v-for="(message, index) in viewingPersona.messages"
+              :key="index"
+              class="mb-2"
+            >
+              <v-chip
+                :color="
+                  message.role === 'assistant' || message.role === 'persona'
+                    ? 'secondary'
+                    : 'primary'
+                "
+                variant="tonal"
+                size="small"
+                class="mb-1"
+              >
+                {{
+                  message.role === "assistant" || message.role === "persona"
+                    ? tm("dialogue.persona")
+                    : tm("dialogue.operator")
+                }}
+              </v-chip>
+              <div class="dialog-content ml-2">{{ message.content }}</div>
+            </div>
+          </div>
+
+          <div
+            v-if="
+              viewingPersona.objectives && viewingPersona.objectives.length > 0
+            "
+            class="mb-4"
+          >
+            <h4 class="text-h6 mb-2">{{ tm("dialogue.objectives") }}</h4>
+            <div class="d-flex flex-wrap ga-2">
+              <v-chip
+                v-for="(objective, index) in viewingPersona.objectives"
+                :key="index"
+                size="small"
+                variant="tonal"
+                color="primary"
+                label
+              >
+                {{
+                  typeof objective === "string" ? objective : objective.text
+                }}
+              </v-chip>
+            </div>
+          </div>
+
           <div v-if="viewingPersona.custom_error_message" class="mb-4">
             <h4 class="text-h6 mb-2">{{ tm("form.customErrorMessage") }}</h4>
             <pre class="system-prompt-content">{{
@@ -516,7 +573,8 @@ export default defineComponent({
       showPersonaDialog: false,
       showViewDialog: false,
       editingPersona: null as Persona | null,
-      viewingPersona: null as Persona | null,
+      viewingPersona: null as any | null,
+      viewDetailsLoading: false,
 
       // 文件夹相关
       showCreateFolderDialog: false,
@@ -533,6 +591,7 @@ export default defineComponent({
       moveDialogItem: null as Persona | Folder | null,
 
       defaultPersonaId: "" as string,
+      defaultPersonaListener: null as (() => void) | null,
 
       // 消息提示
       showMessage: false,
@@ -604,18 +663,18 @@ export default defineComponent({
     if (this.skeletonTimer) {
       clearTimeout(this.skeletonTimer);
     }
-    if (this._defaultPersonaListener) {
+    if (this.defaultPersonaListener) {
       window.removeEventListener(
         "astrbot:default-persona-changed",
-        this._defaultPersonaListener,
+        this.defaultPersonaListener,
       );
     }
   },
   async mounted() {
-    this._defaultPersonaListener = () => this.loadDefaultPersona();
+    this.defaultPersonaListener = () => this.loadDefaultPersona();
     window.addEventListener(
       "astrbot:default-persona-changed",
-      this._defaultPersonaListener,
+      this.defaultPersonaListener,
     );
     await this.initialize();
   },
@@ -641,7 +700,7 @@ export default defineComponent({
     async loadDefaultPersona() {
       try {
         const res = await systemConfigApi.get();
-        const cfg = res.data?.data?.config || {};
+        const cfg: any = res.data?.data?.config || {};
         const agent = cfg.agent || {};
         const id =
           agent?.config?.persona?.persona_id ||
@@ -657,7 +716,7 @@ export default defineComponent({
       if (!persona?.persona_id) return;
       try {
         const res = await systemConfigApi.get();
-        const cfg = structuredClone(res.data?.data?.config || {});
+        const cfg: any = structuredClone(res.data?.data?.config || {});
         if (!cfg.agent) cfg.agent = {};
         if (cfg.agent.runtime && cfg.agent.runtime !== "astrbot") {
           cfg.agent.config = {
@@ -709,9 +768,20 @@ export default defineComponent({
       this.showPersonaDialog = true;
     },
 
-    viewPersona(persona: Persona) {
+    async viewPersona(persona: Persona) {
       this.viewingPersona = persona;
       this.showViewDialog = true;
+      this.viewDetailsLoading = true;
+      try {
+        const res = await personaApi.get(persona.persona_id);
+        if (res.data?.status === "ok" && res.data?.data) {
+          this.viewingPersona = { ...persona, ...res.data.data };
+        }
+      } catch {
+        // Keep the list payload; detail fields are simply unavailable.
+      } finally {
+        this.viewDetailsLoading = false;
+      }
     },
 
     openEditFromViewDialog() {
