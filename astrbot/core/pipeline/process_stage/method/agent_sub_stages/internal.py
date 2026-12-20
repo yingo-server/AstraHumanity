@@ -144,15 +144,16 @@ class InternalAgentSubStage(Stage):
             # response, so streamed deltas could not be retracted. Force the
             # non-streaming path while the dynamic persona layer is active.
             try:
-                from astrbot.core.newhuman.manager import NewPersonaManager
+                from astrbot.core.newhuman.manager import (
+                    is_dynamic_persona_manager,
+                )
 
-                if isinstance(
+                if is_dynamic_persona_manager(
                     getattr(
                         self.ctx.plugin_manager.context,
                         "persona_manager",
                         None,
-                    ),
-                    NewPersonaManager,
+                    )
                 ):
                     streaming = False
             except Exception:

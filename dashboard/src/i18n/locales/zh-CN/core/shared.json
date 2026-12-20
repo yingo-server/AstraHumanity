@@ -1,9 +1,9 @@
 {
   "configProfileDrawer": {
-      "title": "编辑配置文件",
-      "loadFailed": "加载配置文件失败",
-      "close": "关闭"
-    },
+    "title": "编辑配置文件",
+    "loadFailed": "加载配置文件失败",
+    "close": "关闭"
+  },
   "knowledgeBaseSelector": {
     "notSelected": "未选择",
     "buttonText": "选择知识库...",
@@ -79,7 +79,9 @@
     "confirmSelection": "确认选择",
     "selectPersonaPool": "选择人格池...",
     "rootFolder": "全部人格",
-    "emptyFolder": "此文件夹为空"
+    "emptyFolder": "此文件夹为空",
+    "noPersona": "不使用人格（[%None]）",
+    "noPersonaDescription": "显式关闭人格提示词注入与人格后处理审查"
   },
   "personaQuickPreview": {
     "legacySelection": "此人格还有按旧名称保存的选择。",

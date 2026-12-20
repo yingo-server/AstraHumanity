@@ -324,3 +324,39 @@ async def test_unknown_persona_skips_review(tmp_path):
     assert result is None
     assert response.completion_text == "原文"
     assert provider.calls == 0
+
+
+async def test_long_candidate_is_reviewed_in_segments_not_refused(tmp_path):
+    service = await _service_with_persona(tmp_path)
+    provider = _FakeProvider('{"decision": "pass"}')
+    long_text = ("第一段内容。" * 900) + "\n" + ("第二段内容。" * 900)
+    assert len(long_text) > 8000
+    response = SimpleNamespace(completion_text=long_text, result_chain=None)
+    result = await postprocess_agent_response(
+        _agent_ctx(service, provider), response
+    )
+    assert result is not None and result.decision is Decision.PASS
+    assert response.completion_text == long_text
+    assert provider.calls >= 2
+
+
+async def test_unparsable_reviewer_output_is_retried_once(tmp_path):
+    service = await _service_with_persona(tmp_path)
+    replies = ["不是JSON", '{"decision": "pass"}']
+
+    class _FlakyProvider:
+        calls = 0
+
+        async def text_chat(self, prompt=None, system_prompt=None, **_):
+            text = replies[min(self.calls, len(replies) - 1)]
+            self.calls += 1
+            return SimpleNamespace(completion_text=text)
+
+    provider = _FlakyProvider()
+    response = SimpleNamespace(completion_text="原文", result_chain=None)
+    result = await postprocess_agent_response(
+        _agent_ctx(service, provider), response
+    )
+    assert result is not None and result.decision is Decision.PASS
+    assert response.completion_text == "原文"
+    assert provider.calls == 2

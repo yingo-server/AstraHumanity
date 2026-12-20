@@ -78,14 +78,19 @@ const selectablePersonas = computed(() => {
   if (currentFolderId.value !== null) {
     return personas;
   }
+  const noPersona: Persona = {
+    persona_id: "[%None]",
+    name: formatDisplayValue("[%None]"),
+    system_prompt: tm("personaSelector.noPersonaDescription"),
+  };
   const defaultIndex = personas.findIndex(
     (persona) => persona.persona_id === "default",
   );
   if (defaultIndex <= 0) {
-    return personas;
+    return [noPersona, ...personas];
   }
   const [defaultPersona] = personas.splice(defaultIndex, 1);
-  return [defaultPersona, ...personas];
+  return [defaultPersona, noPersona, ...personas];
 });
 
 // 递归查找文件夹名称
@@ -133,6 +138,9 @@ const labels = computed(() => ({
 function formatDisplayValue(value: string): string {
   if (value === "default") {
     return tm("personaSelector.defaultPersona");
+  }
+  if (value === "[%None]") {
+    return tm("personaSelector.noPersona");
   }
   return value;
 }
@@ -188,6 +196,9 @@ function openCreatePersona() {
 
 // 打开编辑人格对话框
 function openEditPersona(persona: Persona) {
+  if (persona.persona_id === "[%None]") {
+    return;
+  }
   editingPersona.value = persona;
   showPersonaDialog.value = true;
 }

@@ -41,6 +41,30 @@ REFUSAL_TEXT = ""
 
 #: Upper bound for one reviewer call; a hung reviewer must not freeze the turn.
 POSTPROCESS_TIMEOUT = 20.0
+#: Number of candidate segments we are willing to review for long replies.
+MAX_REVIEW_SEGMENTS = 8
+POSTPROCESS_MAX_ATTEMPTS = 2
+
+
+def _split_review_segments(text: str, limit: int) -> list[str]:
+    if len(text) <= limit:
+        return [text]
+    segments: list[str] = []
+    remaining = text
+    while remaining and len(segments) < MAX_REVIEW_SEGMENTS + 1:
+        if len(remaining) <= limit:
+            segments.append(remaining)
+            break
+        cut = remaining.rfind("\n\n", 0, limit)
+        if cut < limit // 2:
+            cut = remaining.rfind("\n", 0, limit)
+        if cut < limit // 2:
+            cut = limit
+        segments.append(remaining[:cut])
+        remaining = remaining[cut:]
+    if remaining:
+        segments.append(remaining)
+    return segments
 
 
 async def run_postprocess(
@@ -175,8 +199,6 @@ async def postprocess_agent_response(
     candidate = getattr(llm_response, "completion_text", "") or ""
     if not candidate.strip():
         return None
-    if len(candidate) > MAX_CANDIDATE_CHARS:
-        return _refuse(llm_response, "candidate reply too long to review", event)
     if event is None:
         return _refuse(llm_response, "no event context", event)
 
@@ -223,22 +245,74 @@ async def postprocess_agent_response(
             raise RuntimeError("reviewer provider returned an error response")
         return getattr(response, "completion_text", "") or ""
 
+    async def review_with_retry(text: str) -> PostprocessResult:
+        last: PostprocessResult | None = None
+        for attempt in range(POSTPROCESS_MAX_ATTEMPTS):
+            try:
+                result = await run_postprocess(
+                    service, persona_id, text, llm_call
+                )
+            except Exception:
+                logger.warning(
+                    "newhuman postprocess: review failed", exc_info=True
+                )
+                last = PostprocessResult(
+                    Decision.REFUSE, "", "postprocess failure", parsed=False
+                )
+            else:
+                last = result
+                if result.parsed:
+                    return result
+            if attempt + 1 < POSTPROCESS_MAX_ATTEMPTS:
+                logger.info("newhuman postprocess: retrying once after failure")
+        return last or PostprocessResult(
+            Decision.REFUSE, "", "postprocess failure", parsed=False
+        )
+
     try:
-        result = await run_postprocess(service, persona_id, candidate, llm_call)
+        segments = _split_review_segments(candidate, MAX_CANDIDATE_CHARS)
+        if len(segments) > MAX_REVIEW_SEGMENTS:
+            return _refuse(
+                llm_response, "candidate reply too long to review", event
+            )
+        if len(segments) == 1:
+            result = await review_with_retry(segments[0])
+        else:
+            reviewed_parts: list[str] = []
+            changed = False
+            reasons: list[str] = []
+            for segment in segments:
+                seg_result = await review_with_retry(segment)
+                if seg_result.decision is Decision.REFUSE:
+                    return _refuse(
+                        llm_response,
+                        f"postprocess segment refused: {seg_result.reason}",
+                        event,
+                    )
+                if seg_result.decision is Decision.REWRITE:
+                    changed = True
+                    reviewed_parts.append(seg_result.text)
+                    if seg_result.reason:
+                        reasons.append(seg_result.reason)
+                else:
+                    reviewed_parts.append(segment)
+            result = PostprocessResult(
+                Decision.REWRITE if changed else Decision.PASS,
+                "".join(reviewed_parts) if changed else candidate,
+                "; ".join(reasons),
+            )
     except Exception:
         logger.warning("newhuman postprocess: review failed", exc_info=True)
         return _refuse(llm_response, "postprocess failure", event)
 
     if result.decision is Decision.REWRITE:
-        if len(result.text) > MAX_CANDIDATE_CHARS:
+        if len(result.text) > MAX_CANDIDATE_CHARS * MAX_REVIEW_SEGMENTS:
             result = PostprocessResult(
-                Decision.REWRITE,
-                result.text[:MAX_CANDIDATE_CHARS].rstrip(),
-                result.reason,
+                Decision.REFUSE, "", result.reason or "oversized rewrite"
             )
         if not result.text:
             result = PostprocessResult(
-                Decision.REFUSE, "", result.reason or "oversized rewrite"
+                Decision.REFUSE, "", result.reason or "rewrite without text"
             )
     try:
         _apply(result, llm_response)

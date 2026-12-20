@@ -45,6 +45,11 @@ SYSTEM_DEFAULT_PERSONA_ID = DEFAULT_PERSONA_ID
 class PersonaProviderUnavailableError(RuntimeError):
     """No LLM provider is configured/available for persona conversations."""
 
+
+def is_dynamic_persona_manager(persona_manager: Any) -> bool:
+    """True when the host persona manager is backed by the dynamic layer."""
+    return getattr(persona_manager, "service", None) is not None
+
 DEFAULT_SYSTEM_PROMPT = "You are a helpful and friendly assistant."
 
 try:  # reuse the host's public sentinel so legacy call sites match by identity
@@ -414,6 +419,7 @@ class NewPersonaManager:
         return len(imported)
 
     async def reload(self) -> None:
+        self.default_persona = self._configured_default_persona()
         contexts = await self.service.list_personas()
         records = [self._to_record(c) for c in contexts]
         floor = datetime.min.replace(tzinfo=UTC)
@@ -779,7 +785,10 @@ class NewPersonaManager:
                 selected_default_persona = persona
             personas_v3.append(persona)
         if not selected_default_persona and personas_v3:
-            selected_default_persona = personas_v3[0]
+            selected_default_persona = next(
+                (p for p in personas_v3 if p["name"] == SYSTEM_DEFAULT_PERSONA_ID),
+                personas_v3[0],
+            )
         if not selected_default_persona:
             selected_default_persona = self._default_personality()
             personas_v3.append(selected_default_persona)

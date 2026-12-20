@@ -1,9 +1,9 @@
 {
   "configProfileDrawer": {
-      "title": "Edit Config Profile",
-      "loadFailed": "Failed to load the config profile",
-      "close": "Close"
-    },
+    "title": "Edit Config Profile",
+    "loadFailed": "Failed to load the config profile",
+    "close": "Close"
+  },
   "knowledgeBaseSelector": {
     "notSelected": "Not selected",
     "buttonText": "Select Knowledge Base...",
@@ -79,7 +79,9 @@
     "confirmSelection": "Confirm Selection",
     "selectPersonaPool": "Select Persona Pool...",
     "rootFolder": "All Personas",
-    "emptyFolder": "This folder is empty"
+    "emptyFolder": "This folder is empty",
+    "noPersona": "No persona ([%None])",
+    "noPersonaDescription": "Explicitly disable persona prompt injection and persona post-processing review"
   },
   "personaQuickPreview": {
     "legacySelection": "This persona still has selections saved by name.",
