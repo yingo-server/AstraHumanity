@@ -335,18 +335,21 @@ async def postprocess_agent_response(
             raise RuntimeError("reviewer provider returned an error response")
         return getattr(response, "completion_text", "") or ""
 
-    templates = PromptTemplates()
+    configured_templates = getattr(getattr(persona_mgr, "service", None), "templates", None)
+    fallback_templates = configured_templates or PromptTemplates()
+    templates = fallback_templates
     templates_for = getattr(persona_mgr, "templates_for", None)
     if callable(templates_for):
         try:
-            templates = templates_for(umo) or templates
+            templates = templates_for(umo) or fallback_templates
         except Exception:
             logger.warning(
-                "Failed to resolve prompt templates for session %s; using defaults",
+                "Failed to resolve prompt templates for session %s; using "
+                "configured/default templates",
                 umo,
                 exc_info=True,
             )
-            templates = PromptTemplates()
+            templates = fallback_templates
 
     async def review_with_retry(text: str) -> PostprocessResult:
         last: PostprocessResult | None = None

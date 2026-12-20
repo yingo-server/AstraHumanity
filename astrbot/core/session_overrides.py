@@ -109,7 +109,13 @@ async def update_overrides(
             raise ValueError(f"Expected a list of strings for {path}")
         if path == "kb_final_top_k" and not 1 <= value <= 1000:
             raise ValueError("Retrieval count must be between 1 and 1000")
-    persona_paths = {path for path in changes if path in PERSONA_PATHS}
+    persona_paths = {
+        path
+        for path, value in changes.items()
+        if path in PERSONA_PATHS
+        and value is not None
+        and not (isinstance(value, str) and not value.strip())
+    }
     if len(persona_paths) > 1:
         raise ValueError("Only one persona override path may be set at a time")
 

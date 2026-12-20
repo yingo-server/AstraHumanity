@@ -321,7 +321,6 @@
 
 <script setup>
 import { computed, reactive, ref, watch } from "vue";
-import { useDisplay } from "vuetify";
 import { personaApi, skillApi, toolApi } from "@/api/v1";
 import { useModuleI18n } from "@/i18n/composables";
 import {
@@ -358,7 +357,6 @@ const emit = defineEmits([
 ]);
 const { tm } = useModuleI18n("features/persona");
 const confirmDialog = useConfirmDialog();
-const { smAndDown } = useDisplay();
 
 const saving = ref(false);
 const formValid = ref(false);
@@ -371,7 +369,7 @@ const loadingSkills = ref(false);
 const existingPersonaIds = ref([]);
 const requirementText = ref("");
 const requirementSaving = ref(false);
-const activePersonaId = ref<string | null>(null);
+const activePersonaId = ref(null);
 let formSession = 0;
 let dialogueRequestSeq = 0;
 const dialogueLoading = ref(false);
@@ -512,6 +510,19 @@ async function savePersona() {
       ? await personaApi.update(activePersonaId.value, payload)
       : await personaApi.create(payload);
     if (session !== formSession || !props.modelValue) {
+      // Server may have created/updated the persona even though the dialog was
+      // closed mid-flight. Refresh listeners without showing a stale toast.
+      if (response.data?.status === "ok") {
+        const stale = response.data?.data;
+        const staleId =
+          (typeof stale === "string" ? stale : stale?.persona_id) ||
+          payload.persona_id;
+        window.dispatchEvent(
+          new CustomEvent("astrbot:persona-saved", {
+            detail: { persona_id: staleId, created: wasCreating, stale: true },
+          }),
+        );
+      }
       return;
     }
     if (response.data?.status === "ok") {

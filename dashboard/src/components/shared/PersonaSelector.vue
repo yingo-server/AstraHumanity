@@ -83,6 +83,7 @@ const noticeVisible = ref(false);
 const noticeMessage = ref("");
 const noticeColor = ref<"success" | "error">("success");
 const INHERIT_VALUE = "[%Inherit]";
+let lastSavedPersonaId = "";
 
 const pickerValue = computed(() =>
   props.modelValue === "" ? INHERIT_VALUE : props.modelValue,
@@ -248,7 +249,10 @@ function openEditPersona(persona: Persona) {
 // 人格保存成功（创建或编辑）
 async function handlePersonaSaved(message: string, meta?: any) {
   const savedPersonaId =
-    meta?.persona_id || editingPersona.value?.persona_id || "";
+    meta?.persona_id || editingPersona.value?.persona_id || lastSavedPersonaId;
+  if (savedPersonaId) {
+    lastSavedPersonaId = savedPersonaId;
+  }
   if (!meta?.created) {
     showPersonaDialog.value = false;
     editingPersona.value = null;
@@ -262,8 +266,8 @@ async function handlePersonaSaved(message: string, meta?: any) {
 }
 
 async function handlePersonaDeleted(message: string) {
-  const deletedId = editingPersona.value?.persona_id || "";
-  console.log("人格已删除:", message);
+  const deletedId = editingPersona.value?.persona_id || lastSavedPersonaId;
+  lastSavedPersonaId = "";
   showPersonaDialog.value = false;
   editingPersona.value = null;
   await loadPersonasInFolder(currentFolderId.value);
@@ -286,7 +290,15 @@ function handleError(error: string) {
 // 初始化加载文件夹树
 onMounted(() => {
   loadFolderTree();
+  window.addEventListener("astrbot:persona-saved", onExternalPersonaSaved);
 });
+
+function onExternalPersonaSaved(event: Event) {
+  const detail = (event as CustomEvent)?.detail;
+  if (detail?.stale) {
+    void loadPersonasInFolder(currentFolderId.value);
+  }
+}
 </script>
 
 <style scoped>

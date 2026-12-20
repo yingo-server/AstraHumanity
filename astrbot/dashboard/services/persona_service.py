@@ -4,7 +4,12 @@ import logging
 
 from astrbot.core.core_lifecycle import AstrBotCoreLifecycle
 from astrbot.core.newhuman.manager import PersonaProviderUnavailableError
-from astrbot.core.newhuman.service import MAX_REQUIREMENT_CHARS, PersonaNotFoundError
+from astrbot.core.newhuman.service import (
+    MAX_OBJECTIVE_CHARS,
+    MAX_REPLY_CHARS,
+    MAX_REQUIREMENT_CHARS,
+    PersonaNotFoundError,
+)
 from astrbot.core.resource_settings import without_sandbox_skill_selections
 from astrbot.core.sentinels import NOT_GIVEN
 
@@ -139,21 +144,23 @@ class PersonaService:
         if objectives is not None and not isinstance(objectives, list):
             raise PersonaServiceError("objectives 必须是列表")
         if isinstance(messages, list):
-            if len(messages) > 500:
-                raise PersonaServiceError("导入的对话记录过多（最多 500 条）")
+            if len(messages) > 5000:
+                raise PersonaServiceError("导入的对话记录过多（最多 5000 条）")
             for item in messages:
                 if not isinstance(item, dict):
                     raise PersonaServiceError("对话记录格式不正确")
-                if len(str(item.get("content") or "")) > 8000:
+                # Writer truncates to MAX_REPLY_CHARS + "…"; accept that exact
+                # round-tripped length so self-exported files always re-import.
+                if len(str(item.get("content") or "")) > MAX_REPLY_CHARS + 1:
                     raise PersonaServiceError("单条对话记录过长")
         if isinstance(objectives, list):
-            if len(objectives) > 500:
-                raise PersonaServiceError("导入的客观要点过多（最多 500 条）")
+            if len(objectives) > 5000:
+                raise PersonaServiceError("导入的客观要点过多（最多 5000 条）")
             for item in objectives:
                 text = item.get("text") if isinstance(item, dict) else item
                 if item is not None and not isinstance(item, (dict, str)):
                     raise PersonaServiceError("客观要点格式不正确")
-                if len(str(text or "")) > 2000:
+                if len(str(text or "")) > MAX_OBJECTIVE_CHARS + 1:
                     raise PersonaServiceError("单条客观要点过长")
         if not system_prompt and not (isinstance(messages, list) and messages):
             raise PersonaServiceError("系统提示词或对话记录不能为空")

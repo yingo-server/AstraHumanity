@@ -672,6 +672,9 @@ class ConfigProfileService:
                 ).validate(profile_config["agent"])
             conf_id = await self.acm.create_conf(name=name, config=profile_config)
         await self.core_lifecycle.reload_pipeline_scheduler(conf_id)
+        mgr = getattr(self.core_lifecycle, "persona_mgr", None)
+        if mgr is not None:
+            await mgr.reload()
         return {"conf_id": conf_id}
 
     async def create_profile_from_dashboard_payload(
@@ -787,6 +790,9 @@ class ConfigProfileService:
         if protected_2fa_changed and self.db is not None:
             await revoke_user_trusted_devices(self.db)
         await self.core_lifecycle.reload_pipeline_scheduler(config_id)
+        mgr = getattr(self.core_lifecycle, "persona_mgr", None)
+        if mgr is not None:
+            await mgr.reload()
         warning = await _validate_neo_connectivity(config)
         if warning:
             return f"保存成功。{warning}"
@@ -846,6 +852,15 @@ class ConfigProfileService:
         if not await self.acm.delete_conf(config_id):
             raise ValueError("Failed to delete config profile")
         self.core_lifecycle.pipeline_scheduler_mapping.pop(config_id, None)
+        ucr = getattr(self.core_lifecycle, "umop_config_router", None)
+        if ucr is not None:
+            mapping = getattr(ucr, "umop_to_conf_id", None)
+            if isinstance(mapping, dict):
+                for key in [k for k, v in mapping.items() if v == config_id]:
+                    mapping.pop(key, None)
+        mgr = getattr(self.core_lifecycle, "persona_mgr", None)
+        if mgr is not None:
+            await mgr.reload()
 
     async def delete_profile_from_dashboard_payload(self, payload: object) -> str:
         data = payload if isinstance(payload, dict) else {}

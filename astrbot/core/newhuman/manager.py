@@ -473,13 +473,16 @@ class NewPersonaManager:
         return self._load_prompt_templates(umo)
 
     async def reload(self, umo: Any = None) -> None:
+        # Build a per-call snapshot from local variables.  Concurrent sessions
+        # with different config profiles must not mix one profile's templates
+        # with another profile's default persona across the await below.
         if self._allow_template_refresh:
             templates = self._load_prompt_templates(umo)
-            if umo is None:
+            if not umo:
                 self.service.templates = templates
         else:
             templates = self.service.templates
-        self.default_persona = self._configured_default_persona(umo)
+        default_persona = self._configured_default_persona(umo)
         contexts = await self.service.list_personas()
         records = [self._to_record(c, templates) for c in contexts]
         floor = datetime.min.replace(tzinfo=UTC)
@@ -487,7 +490,8 @@ class NewPersonaManager:
             key=lambda r: (r.sort_order, r.created_at or floor, r.persona_id)
         )
         self.personas = records
-        self.get_v3_persona_data(templates=templates, default_persona=self.default_persona)
+        self.default_persona = default_persona
+        self.get_v3_persona_data(templates=templates, default_persona=default_persona)
 
     # ---- mapping to legacy record ---------------------------------------
 
@@ -835,19 +839,24 @@ class NewPersonaManager:
         }
 
     async def get_default_persona_v3(self, umo: Any = None) -> dict:
-        cfg = self.acm.get_conf(umo) if self.acm is not None else {}
-        agent_runner = (cfg or {}).get("agent", {})
-        runner_config = agent_runner.get("config", {})
-        default_persona_id = (
-            runner_config.get("persona", {}).get(
-                "persona_id", SYSTEM_DEFAULT_PERSONA_ID
-            )
-            if agent_runner.get("runtime") == "astrbot"
-            else runner_config.get("persona_id", SYSTEM_DEFAULT_PERSONA_ID)
+        default_persona_id = self._configured_default_persona(umo)
+        await self.reload(umo)
+        personas_snapshot = list(self.personas_v3)
+        persona = next(
+            (item for item in personas_snapshot if item["name"] == default_persona_id),
+            None,
         )
-        return self.get_persona_v3_by_id(default_persona_id) or self._default_personality(
-            self.templates_for(umo)
+        if persona is not None:
+            return persona
+        # Fall back to the stored system default persona (as get_v3_persona_data
+        # does), and only then to the blank built-in default.
+        persona = next(
+            (item for item in personas_snapshot if item["name"] == SYSTEM_DEFAULT_PERSONA_ID),
+            None,
         )
+        if persona is not None:
+            return persona
+        return self._default_personality(self.templates_for(umo))
 
     async def resolve_selected_persona(
         self,
