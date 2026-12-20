@@ -96,7 +96,7 @@ def _clear_text(llm_response: Any) -> None:
             logger.debug("could not clear result_chain", exc_info=True)
     if hasattr(llm_response, "completion_text"):
         # Setter writes _completion_text directly now that result_chain is None.
-        llm_response.completion_text = ""
+        llm_response.completion_text = REFUSAL_TEXT
     if hasattr(llm_response, "reasoning_content"):
         llm_response.reasoning_content = None
     if hasattr(llm_response, "reasoning_signature"):
@@ -147,6 +147,10 @@ async def postprocess_agent_response(
     if service is None:
         return None
 
+    if getattr(llm_response, "role", None) == "err":
+        # Upstream error text is not a persona reply; let the host's error
+        # delivery path handle it instead of reviewing/rewriting it.
+        return None
     candidate = getattr(llm_response, "completion_text", "") or ""
     if not candidate.strip():
         return None
@@ -192,6 +196,17 @@ async def postprocess_agent_response(
         logger.warning("newhuman postprocess: review failed", exc_info=True)
         return _refuse(llm_response, "postprocess failure")
 
+    if result.decision is Decision.REWRITE:
+        if len(result.text) > MAX_CANDIDATE_CHARS:
+            result = PostprocessResult(
+                Decision.REWRITE,
+                result.text[:MAX_CANDIDATE_CHARS].rstrip(),
+                result.reason,
+            )
+        if not result.text:
+            result = PostprocessResult(
+                Decision.REFUSE, "", result.reason or "oversized rewrite"
+            )
     try:
         _apply(result, llm_response)
     except Exception:
