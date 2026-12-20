@@ -25,6 +25,7 @@
     :current-folder-id="currentFolderId ?? undefined"
     :current-folder-name="currentFolderName ?? undefined"
     @saved="handlePersonaSaved"
+    @deleted="handlePersonaDeleted"
     @error="handleError"
   />
 </template>
@@ -75,14 +76,14 @@ const selectablePersonas = computed(() => {
     ...persona,
     name: formatDisplayValue(persona.persona_id),
   }));
-  if (currentFolderId.value !== null) {
-    return personas;
-  }
   const noPersona: Persona = {
     persona_id: "[%None]",
     name: formatDisplayValue("[%None]"),
     system_prompt: tm("personaSelector.noPersonaDescription"),
   };
+  if (currentFolderId.value !== null) {
+    return [noPersona, ...personas];
+  }
   const defaultIndex = personas.findIndex(
     (persona) => persona.persona_id === "default",
   );
@@ -214,6 +215,23 @@ async function handlePersonaSaved(message: string) {
   window.dispatchEvent(
     new CustomEvent("astrbot:persona-saved", {
       detail: { persona_id: savedPersonaId },
+    }),
+  );
+}
+
+async function handlePersonaDeleted(message: string) {
+  const deletedId = editingPersona.value?.persona_id || "";
+  console.log("人格已删除:", message);
+  showPersonaDialog.value = false;
+  editingPersona.value = null;
+  await loadPersonasInFolder(currentFolderId.value);
+  await loadFolderTree();
+  if (props.modelValue && props.modelValue === deletedId) {
+    emit("update:modelValue", "");
+  }
+  window.dispatchEvent(
+    new CustomEvent("astrbot:persona-saved", {
+      detail: { persona_id: deletedId, deleted: true },
     }),
   );
 }

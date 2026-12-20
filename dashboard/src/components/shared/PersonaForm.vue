@@ -96,7 +96,7 @@
                       variant="tonal"
                       class="ml-2"
                     >
-                      {{ personaForm.begin_dialogs.length / 2 }}
+                      {{ Math.floor(personaForm.begin_dialogs.length / 2) }}
                     </v-chip>
                   </v-expansion-panel-title>
 

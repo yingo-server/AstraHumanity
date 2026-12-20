@@ -29,6 +29,10 @@ OVERRIDE_TYPES = {
     "platform_settings.id_blacklist": list,
     "platform_settings.locale": str,
 }
+PERSONA_PATHS = {
+    "agent.config.persona.persona_id",
+    "agent.config.persona_id",
+}
 _locks = [asyncio.Lock() for _ in range(64)]
 
 
@@ -98,6 +102,9 @@ async def update_overrides(
             continue
         if type(value) is not expected:
             raise ValueError(f"Invalid value for {path}")
+        if path in PERSONA_PATHS and isinstance(value, str) and not value.strip():
+            # Empty selection means "inherit from profile", same as None.
+            continue
         if expected is list and any(not isinstance(item, str) for item in value):
             raise ValueError(f"Expected a list of strings for {path}")
         if path == "kb_final_top_k" and not 1 <= value <= 1000:
@@ -109,7 +116,11 @@ async def update_overrides(
             binding["profile_id"] = profile_id
         overrides = {} if clear_overrides else deepcopy(binding.get("overrides", {}))
         for path, value in changes.items():
-            if value is None:
+            if value is None or (
+                path in PERSONA_PATHS
+                and isinstance(value, str)
+                and not value.strip()
+            ):
                 overrides.pop(path, None)
             else:
                 overrides[path] = deepcopy(value)
