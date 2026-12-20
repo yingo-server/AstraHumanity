@@ -26,11 +26,12 @@ import logging
 from collections.abc import Awaitable, Callable
 from typing import Any
 
+from ._log import get_logger
 from .postprocess import Decision, PostprocessResult, parse_postprocess_result
 from .render import MAX_CANDIDATE_CHARS
 from .service import DEFAULT_PERSONA_ID
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 # (system_prompt, user_prompt) -> raw model text
 LLMCall = Callable[[str, str], Awaitable[str]]

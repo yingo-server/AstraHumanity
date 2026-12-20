@@ -31,11 +31,12 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
+from ._log import get_logger
 from .models import PersonaContext
 from .service import DEFAULT_PERSONA_ID, PersonaContextService, PersonaNotFoundError
 from .sqlite_store import SQLitePersonaStore, default_data_v4_path, open_default_store
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 SYSTEM_DEFAULT_PERSONA_ID = DEFAULT_PERSONA_ID
 

@@ -16,12 +16,13 @@ import logging
 from collections.abc import Awaitable, Callable
 from typing import Any
 
+from ._log import get_logger
 from .models import PersonaContext, PersonaObjective
 from .prompts import DEFAULT_OBJECTIVE_SUMMARY_PROMPT
 from .render import render_objective_summary_user_prompt
 from .service import fallback_objective
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 # (system_prompt, user_prompt) -> raw model text
 LLMCall = Callable[[str, str], Awaitable[str]]

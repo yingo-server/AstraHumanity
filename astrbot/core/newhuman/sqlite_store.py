@@ -26,9 +26,10 @@ from contextlib import asynccontextmanager
 
 import aiosqlite
 
+from ._log import get_logger
 from .models import PersonaContext, PersonaMessage, PersonaObjective
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS nh_personas (

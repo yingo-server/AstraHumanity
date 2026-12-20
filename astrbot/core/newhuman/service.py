@@ -20,6 +20,7 @@ import time
 from collections.abc import Awaitable, Callable
 from typing import Any
 
+from ._log import get_logger
 from .models import (
     ROLE_ASSISTANT,
     ROLE_USER,
@@ -36,7 +37,7 @@ from .render import (
 )
 from .store import PersonaStore
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 DEFAULT_PERSONA_ID = "default"
 MAX_REQUIREMENT_CHARS = 4000
