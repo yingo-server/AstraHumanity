@@ -15,8 +15,9 @@ pytestmark = pytest.mark.asyncio
 
 
 class _FakeACM:
-    def __init__(self, persona_id: str | None = None) -> None:
+    def __init__(self, persona_id: str | None = None, default_conf: dict | None = None) -> None:
         self.persona_id = persona_id
+        self.default_conf = default_conf or {}
 
     def get_conf(self, umo=None):
         if self.persona_id is None:
@@ -132,3 +133,65 @@ async def test_dynamic_requirement_round_flows_into_chat_prompt(tmp_path):
 
     v3 = mgr.get_persona_v3_by_id("p1")
     assert v3 is not None and "说话要短" in v3["prompt"]
+
+
+async def test_default_persona_follows_acm_default_conf(tmp_path):
+    acm = _FakeACM(
+        default_conf={
+            "agent": {
+                "runtime": "astrbot",
+                "config": {"persona": {"persona_id": "p2"}},
+            }
+        }
+    )
+    mgr = _manager(tmp_path, acm=acm)
+    await mgr.initialize()
+    await mgr.create_persona("p2")
+    assert mgr.default_persona == "p2"
+    assert mgr.selected_default_persona.persona_id == "p2"
+    assert mgr.selected_default_persona_v3["name"] == "p2"
+    # Per-session config (acm.get_conf) takes precedence for a given umo.
+    acm.persona_id = "p2"
+    default_v3 = await mgr.get_default_persona_v3("qq:group:1")
+    assert default_v3["name"] == "p2"
+
+
+async def test_legacy_fields_and_begin_dialogs_persist(tmp_path):
+    db = str(tmp_path / "data_v4.db")
+    mgr = NewPersonaManager(store=SQLitePersonaStore(db))
+    await mgr.initialize()
+    await mgr.create_persona(
+        "p3",
+        system_prompt="BASE",
+        begin_dialogs=["hi", "hello"],
+        tools=["t1"],
+        skills=["s1"],
+        custom_error_message="err",
+        folder_id="f-1",
+        sort_order=5,
+    )
+    await mgr.update_persona(
+        "p3",
+        begin_dialogs=["a", "b"],
+        tools=None,
+        skills=["s2"],
+        custom_error_message="e2",
+    )
+    fresh = NewPersonaManager(store=SQLitePersonaStore(db))
+    await fresh.initialize()
+    rec = await fresh.get_persona("p3")
+    assert rec.begin_dialogs == ["a", "b"]
+    assert rec.tools is None
+    assert rec.skills == ["s2"]
+    assert rec.custom_error_message == "e2"
+    assert rec.folder_id == "f-1"
+    assert rec.sort_order == 5
+    v3 = fresh.get_persona_v3_by_id("p3")
+    assert v3["_begin_dialogs_processed"] == [
+        {"role": "user", "content": "a", "_no_save": True},
+        {"role": "assistant", "content": "b", "_no_save": True},
+    ]
+    assert [p.persona_id for p in await fresh.get_personas_by_folder("f-1")] == ["p3"]
+    # Odd-length begin_dialogs are dropped (legacy rule).
+    await fresh.update_persona("p3", begin_dialogs=["x", "y", "z"])
+    assert fresh.get_persona_v3_by_id("p3")["_begin_dialogs_processed"] == []

@@ -219,3 +219,81 @@ async def test_shared_database_with_other_tables_is_safe(tmp_path):
         assert row[0] == "static prompt"
     finally:
         raw.close()
+
+
+async def test_migrate_adds_missing_extra_json_column(tmp_path):
+    db = _db(tmp_path)
+    raw = sqlite3.connect(db)
+    try:
+        raw.execute(
+            "CREATE TABLE nh_personas (persona_id TEXT PRIMARY KEY, "
+            "name TEXT NOT NULL DEFAULT '', base_prompt TEXT, "
+            "chat_prefix_prompt TEXT, postprocess_prompt TEXT, "
+            "created_at TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL DEFAULT '')"
+        )
+        raw.execute("INSERT INTO nh_personas (persona_id, name) VALUES ('old', '旧人格')")
+        raw.commit()
+    finally:
+        raw.close()
+    store = SQLitePersonaStore(db)
+    old = await store.get("old")
+    assert old is not None and old.name == "旧人格" and old.extra == {}
+    old.extra["folder_id"] = "f1"
+    await store.save(old)
+    again = SQLitePersonaStore(db)
+    assert (await again.get("old")).extra == {"folder_id": "f1"}
+    await again.initialize()  # idempotent
+
+
+async def test_save_failure_rolls_back_old_state(tmp_path, monkeypatch):
+    import astrbot.core.newhuman.sqlite_store as ss
+
+    store = SQLitePersonaStore(_db(tmp_path))
+    await store.save(
+        PersonaContext(
+            persona_id="p1",
+            name="v1",
+            messages=[PersonaMessage(role="user", content="a", seq=1)],
+        )
+    )
+
+    def boom(_items):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(ss, "_normalise_seqs", boom)
+    with pytest.raises(RuntimeError):
+        await store.save(
+            PersonaContext(
+                persona_id="p1",
+                name="v2",
+                messages=[PersonaMessage(role="user", content="b", seq=1)],
+            )
+        )
+    loaded = await SQLitePersonaStore(_db(tmp_path)).get("p1")
+    assert loaded is not None and loaded.name == "v1"
+    assert [m.content for m in loaded.messages] == ["a"]
+
+
+async def test_concurrent_append_requirement_serialised(tmp_path):
+    import asyncio
+
+    store = SQLitePersonaStore(_db(tmp_path))
+    service = PersonaContextService(store=store)
+
+    async def summarise(_persona, requirement):
+        return f"note:{requirement}"
+
+    service.summarizer = summarise
+    await service.create_persona("p1")
+    await asyncio.gather(
+        *[
+            service.append_requirement("p1", f"r{i}", reply_text=f"a{i}")
+            for i in range(5)
+        ]
+    )
+    got = await SQLitePersonaStore(_db(tmp_path)).get("p1")
+    assert got is not None
+    assert len(got.messages) == 10 and len(got.objectives) == 5
+    assert sorted(m.seq for m in got.messages) == list(range(1, 11))
+    assert sorted(o.round_index for o in got.objectives) == [1, 2, 3, 4, 5]
+    assert len({o.text for o in got.objectives}) == 5

@@ -6,6 +6,11 @@ on:
     paths:
       - "astrbot/core/newhuman/**"
       - "astrbot/core/persona_mgr.py"
+      - "astrbot/core/core_lifecycle.py"
+      - "astrbot/core/astr_agent_runtime/**"
+      - "astrbot/core/agent/runners/**"
+      - "astrbot/core/pipeline/process_stage/method/agent_sub_stages/**"
+      - "tests/conftest.py"
       - "NEWHUMAN.md"
       - "tests/newhuman/**"
       - "brand/**"
@@ -23,6 +28,11 @@ on:
     paths:
       - "astrbot/core/newhuman/**"
       - "astrbot/core/persona_mgr.py"
+      - "astrbot/core/core_lifecycle.py"
+      - "astrbot/core/astr_agent_runtime/**"
+      - "astrbot/core/agent/runners/**"
+      - "astrbot/core/pipeline/process_stage/method/agent_sub_stages/**"
+      - "tests/conftest.py"
       - "NEWHUMAN.md"
       - "tests/newhuman/**"
       - "brand/**"

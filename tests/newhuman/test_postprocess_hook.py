@@ -191,3 +191,105 @@ async def test_rewrite_replaces_chained_text_and_clears_reasoning():
     assert resp2.result_chain is None
     assert resp2.completion_text == ""
     assert resp2.reasoning_content is None
+
+
+def _ctx_with(mgr, provider_getter):
+    star = SimpleNamespace(
+        persona_manager=mgr, get_using_provider_async=provider_getter
+    )
+    event = SimpleNamespace(
+        unified_msg_origin="q:g:1", get_platform_name=lambda: "qq"
+    )
+    return SimpleNamespace(context=star, event=event)
+
+
+async def _ok_provider(provider):
+    return provider
+
+
+async def _none_provider():
+    return None
+
+
+async def _raises_provider():
+    raise RuntimeError("provider lookup failed")
+
+
+async def test_fail_closed_paths(tmp_path):
+    service = await _service_with_persona(tmp_path)
+    await service.ensure_default()
+
+    class _Mgr:
+        def __init__(self, svc):
+            self.service = svc
+
+        async def resolve_selected_persona(self, *, umo, platform_name):
+            return "p1", {"name": "p1", "prompt": ""}, False
+
+    class _RaiseMgr(_Mgr):
+        async def resolve_selected_persona(self, *, umo, platform_name):
+            raise RuntimeError("resolve failed")
+
+    provider = _FakeProvider('{"decision": "pass"}')
+
+    async def getter(umo):
+        return provider
+
+    # 1) event missing
+    star = SimpleNamespace(
+        persona_manager=_Mgr(service), get_using_provider_async=getter
+    )
+    resp = SimpleNamespace(completion_text="原文", result_chain=None)
+    res = await postprocess_agent_response(
+        SimpleNamespace(context=star, event=None), resp
+    )
+    assert res is not None and res.decision is Decision.REFUSE
+    assert resp.completion_text == ""
+
+    # 2) resolve raises
+    resp2 = SimpleNamespace(completion_text="原文", result_chain=None)
+    res2 = await postprocess_agent_response(
+        _ctx_with(_RaiseMgr(service), getter), resp2
+    )
+    assert res2 is not None and res2.decision is Decision.REFUSE
+    assert resp2.completion_text == ""
+
+    # 3) provider lookup raises
+    resp3 = SimpleNamespace(completion_text="原文", result_chain=None)
+    res3 = await postprocess_agent_response(
+        _ctx_with(_Mgr(service), _raises_provider), resp3
+    )
+    assert res3 is not None and res3.decision is Decision.REFUSE
+    assert resp3.completion_text == ""
+
+    # 4) provider None
+    resp4 = SimpleNamespace(completion_text="原文", result_chain=None)
+    res4 = await postprocess_agent_response(
+        _ctx_with(_Mgr(service), _none_provider), resp4
+    )
+    assert res4 is not None and res4.decision is Decision.REFUSE
+    assert resp4.completion_text == ""
+    assert provider.calls == 0
+
+
+async def test_unknown_persona_id_falls_back_to_default(tmp_path):
+    service = await _service_with_persona(tmp_path)
+    await service.ensure_default()
+
+    class _Mgr:
+        def __init__(self, svc):
+            self.service = svc
+
+        async def resolve_selected_persona(self, *, umo, platform_name):
+            return "_chatui_default_", None, True
+
+    provider = _FakeProvider('{"decision": "pass"}')
+
+    async def getter(umo):
+        return provider
+
+    resp = SimpleNamespace(completion_text="在啊。", result_chain=None)
+    result = await postprocess_agent_response(_ctx_with(_Mgr(service), getter), resp)
+    assert result is not None and result.decision is Decision.PASS
+    assert resp.completion_text == "在啊。"
+    assert provider.calls == 1
