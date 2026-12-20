@@ -3,7 +3,7 @@
 # ---------- Stage 1: build the branded WebUI ----------
 FROM node:22-bookworm-slim AS dashboard-builder
 
-WORKDIR /src
+WORKDIR /src/dashboard
 
 RUN corepack enable
 
