@@ -437,7 +437,7 @@ const updateDialogPluginLogo = computed(() => {
         <v-btn
           variant="text"
           prepend-icon="mdi-upload"
-          href="https://cloud.astrbot.app/publish"
+          href="https://github.com/yingo-server/AstraHumanity"
           target="_blank"
           color="primary"
           class="text-none"

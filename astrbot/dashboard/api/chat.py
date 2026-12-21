@@ -559,7 +559,9 @@ async def regenerate_chat_message(
             {"session_id": session_id, "message_id": message_id, **body},
         )
     except ChatServiceError as exc:
-        return JSONResponse(error(str(exc)))
+        return JSONResponse(
+            error(str(exc)), status_code=getattr(exc, "status_code", None) or 400
+        )
     return await _send_chat(
         request=request,
         username=auth.username,
@@ -622,7 +624,9 @@ async def send_chat_thread_message(
             },
         )
     except ChatServiceError as exc:
-        return JSONResponse(error(str(exc)))
+        return JSONResponse(
+            error(str(exc)), status_code=getattr(exc, "status_code", None) or 400
+        )
     return await _send_chat(
         request=request,
         username=auth.username,
@@ -761,7 +765,9 @@ async def dashboard_regenerate_message(
             )
         )
     except ChatServiceError as exc:
-        return JSONResponse(error(str(exc)))
+        return JSONResponse(
+            error(str(exc)), status_code=getattr(exc, "status_code", None) or 400
+        )
     return await _send_chat(
         request=request,
         username=username,
@@ -806,7 +812,9 @@ async def dashboard_send_thread_message(
             await _json_or_empty(request),
         )
     except ChatServiceError as exc:
-        return JSONResponse(error(str(exc)))
+        return JSONResponse(
+            error(str(exc)), status_code=getattr(exc, "status_code", None) or 400
+        )
     return await _send_chat(
         request=request,
         username=username,
@@ -839,9 +847,11 @@ async def dashboard_get_file(
         )
         return _file_response(file_path, mimetype)
     except ChatServiceError as exc:
-        return JSONResponse(error(str(exc)))
+        return JSONResponse(
+            error(str(exc)), status_code=getattr(exc, "status_code", None) or 400
+        )
     except (FileNotFoundError, OSError):
-        return JSONResponse(error("File access error"))
+        return JSONResponse(error("File access error"), status_code=500)
 
 
 @legacy_router.get("/get_attachment")
@@ -859,9 +869,11 @@ async def dashboard_get_attachment(
         )
         return _file_response(file_path, mimetype)
     except ChatServiceError as exc:
-        return JSONResponse(error(str(exc)))
+        return JSONResponse(
+            error(str(exc)), status_code=getattr(exc, "status_code", None) or 400
+        )
     except (FileNotFoundError, OSError):
-        return JSONResponse(error("File access error"))
+        return JSONResponse(error("File access error"), status_code=500)
 
 
 @legacy_router.post("/post_file")
@@ -881,4 +893,6 @@ async def dashboard_post_file(
             raise ChatServiceError("Missing key: file")
         return ok(await service.save_uploaded_file(upload))
     except ChatServiceError as exc:
-        return error(str(exc))
+        return JSONResponse(
+            error(str(exc)), status_code=getattr(exc, "status_code", None) or 400
+        )

@@ -726,9 +726,7 @@ const openExternalLink = (url) => {
 };
 
 const openFaqLink = () => {
-    openExternalLink(locale.value.startsWith('zh-')
-        ? 'https://github.com/yingo-server/AstraHumanity/issues'
-        : 'https://github.com/yingo-server/AstraHumanity/issues');
+    openExternalLink('https://github.com/yingo-server/AstraHumanity/issues');
 };
 
 const resourceItems = computed(() => [
@@ -945,6 +943,7 @@ const loadSystemConfig = async () => {
 };
 
 const saveSystemConfig = async (configOverride = null, headers = {}, allow2faPrompt = true) => {
+    if (configSave2faDialogVisible.value) return { success: false };
     if (systemConfigSaving.value || systemConfigLoading.value) return { success: false };
     if (!configOverride && systemConfigForm.value && !(await systemConfigForm.value.validate()).valid) {
         return { success: false };

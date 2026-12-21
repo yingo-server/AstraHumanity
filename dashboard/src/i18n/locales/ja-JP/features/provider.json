@@ -108,7 +108,9 @@
     },
     "confirm": {
       "delete": "モデルプロバイダー {id} を削除してもよろしいですか？"
-    }
+    },
+    "updateSuccess": "更新しました！",
+    "updateFailed": "更新に失敗しました！"
   },
   "providerTypes": {
     "title": "プロバイダータイプ"
@@ -157,7 +159,8 @@
     },
     "labels": {
       "proxy": "プロキシアドレス"
-    }
+    },
+    "providerDisabled": "このプロバイダーは無効になっています"
   },
   "models": {
     "reasoningEffort": {

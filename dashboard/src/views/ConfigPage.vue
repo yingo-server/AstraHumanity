@@ -323,7 +323,7 @@ export default {
           }
         }
       } else {
-        this.hasUnsavedChanges = false;
+        this.lastSavedConfigSnapshot = this.getConfigSnapshot(this.config_data);
         next();
       }
     } else {
@@ -375,14 +375,6 @@ export default {
   watch: {
     config_data_str(val) {
       this.config_data_has_changed = true;
-    },
-    config_data: {
-      deep: true,
-      handler() {
-        if (this.fetched) {
-          this.hasUnsavedChanges = this.configHasChanges;
-        }
-      }
     },
     '$route.query.scope'(scope) {
       if (scope === 'sessions' && !this.initialConfigId) this.mappingsDialog = true;
@@ -451,8 +443,6 @@ export default {
       testChatDrawer: false,
       testConfigId: null,
 
-      // 未保存的更改状态
-      hasUnsavedChanges: false,
       // 存储原始配置
       originalConfigData: null,
     }
@@ -500,7 +490,8 @@ export default {
     },
     // 处理语言切换事件，重新加载配置以获取插件的 i18n 数据
     handleLocaleChange() {
-      // 重新加载当前配置
+      // Do not silently discard unsaved edits when the UI language changes.
+      if (this.hasUnsavedChanges) return;
       if (this.isSystemConfig) {
         this.getConfig();
       } else if (this.selectedConfigID) {
@@ -580,7 +571,7 @@ export default {
         // 获取配置后更新
           this.$nextTick(() => {
             this.originalConfigData = JSON.parse(JSON.stringify(this.config_data));
-            this.hasUnsavedChanges = false;
+            this.lastSavedConfigSnapshot = this.getConfigSnapshot(this.config_data);
             if (!this.isSystemConfig) {
               this.currentConfigId = abconf_id || this.selectedConfigID;
             }
@@ -703,7 +694,7 @@ export default {
     },
     // 重置未保存状态
     onConfigSaved() {
-      this.hasUnsavedChanges = false;
+      this.lastSavedConfigSnapshot = this.getConfigSnapshot(this.config_data);
       this.originalConfigData = JSON.parse(JSON.stringify(this.config_data));
     },
 
@@ -870,7 +861,7 @@ export default {
       configProfileApi.get(this.copySourceConfigId).then((res) => {
         const sourceConfig = res.data?.data?.config;
         if (!sourceConfig) {
-          this.save_message = this.tm('configManagement.copyFailed');
+          this.save_message = resolveErrorMessage(err, this.tm('configManagement.copyFailed'));
           this.save_message_snack = true;
           this.save_message_success = "error";
           return;
@@ -894,7 +885,7 @@ export default {
         }
       }).catch((err) => {
         console.error(err);
-        this.save_message = err?.response?.data?.message || this.tm('configManagement.copyFailed');
+        this.save_message = resolveErrorMessage(err, this.tm('configManagement.copyFailed'));
         this.save_message_snack = true;
         this.save_message_success = "error";
       });
@@ -921,7 +912,7 @@ export default {
         }
       }).catch((err) => {
         console.error(err);
-        this.save_message = this.tm('configManagement.deleteFailed');
+        this.save_message = resolveErrorMessage(err, this.tm('configManagement.deleteFailed'));
         this.save_message_snack = true;
         this.save_message_success = "error";
       });
@@ -941,7 +932,7 @@ export default {
         }
       }).catch((err) => {
         console.error(err);
-        this.save_message = this.tm('configManagement.updateFailed');
+        this.save_message = resolveErrorMessage(err, this.tm('configManagement.updateFailed'));
         this.save_message_snack = true;
         this.save_message_success = "error";
       });

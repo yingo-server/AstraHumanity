@@ -108,7 +108,9 @@
     },
     "confirm": {
       "delete": "Are you sure you want to delete service provider {id}?"
-    }
+    },
+    "updateSuccess": "Updated successfully!",
+    "updateFailed": "Update failed!"
   },
   "providerTypes": {
     "title": "Provider Types"
@@ -157,7 +159,8 @@
     },
     "labels": {
       "proxy": "Proxy"
-    }
+    },
+    "providerDisabled": "This provider is disabled"
   },
   "models": {
     "reasoningEffort": {

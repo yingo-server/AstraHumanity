@@ -108,7 +108,9 @@
     },
     "confirm": {
       "delete": "Вы уверены, что хотите удалить провайдера «{id}»?"
-    }
+    },
+    "updateSuccess": "Обновлено!",
+    "updateFailed": "Ошибка обновления!"
   },
   "providerTypes": {
     "title": "Тип провайдера"
@@ -157,7 +159,8 @@
     },
     "labels": {
       "proxy": "Прокси"
-    }
+    },
+    "providerDisabled": "Этот провайдер отключён"
   },
   "models": {
     "reasoningEffort": {

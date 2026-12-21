@@ -739,7 +739,7 @@ class KnowledgeBaseService:
         if not kb_helper:
             raise KnowledgeBaseServiceError("知识库不存在")
         doc = await kb_helper.get_document(doc_id)
-        if not doc:
+        if not doc or getattr(doc, "kb_id", None) != kb_id:
             raise KnowledgeBaseServiceError("文档不存在")
         return doc.model_dump()
 
@@ -762,6 +762,9 @@ class KnowledgeBaseService:
         kb_helper = await self.get_kb_manager().get_kb(kb_id)
         if not kb_helper:
             raise KnowledgeBaseServiceError("知识库不存在")
+        doc = await kb_helper.get_document(doc_id)
+        if not doc or getattr(doc, "kb_id", None) != kb_id:
+            raise KnowledgeBaseServiceError("文档不存在")
         await kb_helper.delete_document(doc_id)
         return None, "删除文档成功"
 
@@ -779,6 +782,9 @@ class KnowledgeBaseService:
         kb_helper = await self.get_kb_manager().get_kb(kb_id)
         if not kb_helper:
             raise KnowledgeBaseServiceError("知识库不存在")
+        doc = await kb_helper.get_document(doc_id)
+        if not doc or getattr(doc, "kb_id", None) != kb_id:
+            raise KnowledgeBaseServiceError("文档不存在")
         await kb_helper.delete_chunk(chunk_id, doc_id)
         return None, "删除文本块成功"
 
@@ -797,6 +803,9 @@ class KnowledgeBaseService:
         kb_helper = await self.get_kb_manager().get_kb(kb_id)
         if not kb_helper:
             raise KnowledgeBaseServiceError("知识库不存在")
+        doc = await kb_helper.get_document(doc_id)
+        if not doc or getattr(doc, "kb_id", None) != kb_id:
+            raise KnowledgeBaseServiceError("文档不存在")
 
         offset = (page - 1) * page_size
         return {

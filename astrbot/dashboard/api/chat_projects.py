@@ -3,7 +3,7 @@ from __future__ import annotations
 import os
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 
 from astrbot.dashboard.async_utils import run_maybe_async
 from astrbot.dashboard.responses import error, ok
@@ -42,12 +42,21 @@ def _model_dict(payload) -> dict:
     return payload.model_dump(exclude_none=True)
 
 
+def _project_error_status(message: str) -> int:
+    lowered = str(message or "").lower()
+    if "permission" in lowered or "owned by another" in lowered or "forbidden" in lowered:
+        return 403
+    if "not found" in lowered or "does not exist" in lowered:
+        return 404
+    return 400
+
+
 async def _run(operation):
     try:
         result = await run_maybe_async(operation)
         return ok(result)
     except ChatUIProjectServiceError as exc:
-        return error(str(exc))
+        return JSONResponse(error(str(exc)), status_code=_project_error_status(str(exc)))
 
 
 @router.get("/chat/projects")
@@ -201,14 +210,16 @@ async def download_chat_project_workspace_file(
             session_id,
         )
     except ChatUIProjectServiceError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return JSONResponse(
+            error(str(exc)), status_code=_project_error_status(str(exc))
+        )
     workspace_root_path = os.path.normcase(os.path.realpath(workspace_root))
     download_path = os.path.normcase(os.path.realpath(file_path))
     workspace_root_prefix = os.path.join(workspace_root_path, "")
     if download_path != workspace_root_path and not download_path.startswith(
         workspace_root_prefix
     ):
-        raise HTTPException(status_code=400, detail="Invalid workspace path")
+        return JSONResponse(error("Invalid workspace path"), status_code=400)
     return FileResponse(download_path, filename=os.path.basename(download_path))
 
 

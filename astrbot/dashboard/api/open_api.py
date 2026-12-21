@@ -223,7 +223,7 @@ async def chat_sessions(
                 )
             )
         except (ChatServiceError, OpenApiServiceError) as exc:
-            return error(str(exc))
+            return _open_api_error(str(exc), getattr(exc, "status_code", 400) or 400)
 
     try:
         return ok(
@@ -235,7 +235,7 @@ async def chat_sessions(
             )
         )
     except OpenApiServiceError as exc:
-        return error(str(exc))
+        return _open_api_error(str(exc))
 
 
 @router.get("/configs", include_in_schema=False)
@@ -260,7 +260,7 @@ async def upload_open_api_file(
     try:
         return ok(await chat_service.save_uploaded_file(UploadFileAdapter(file)))
     except ChatServiceError as exc:
-        return error(str(exc))
+        return _open_api_error(str(exc), getattr(exc, "status_code", 400) or 400)
 
 
 @router.get(

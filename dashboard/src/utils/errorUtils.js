@@ -40,11 +40,14 @@ export const resolveErrorMessage = (err, fallbackMessage = "") => {
     return fallbackMessage;
   }
 
-  const fromResponse =
-    pickResponseMessage(err?.response?.data) ||
-    (typeof err?.response?.statusText === "string"
-      ? err.response.statusText.trim()
-      : "");
+  const isBlobResponse =
+    typeof Blob !== "undefined" && err?.response?.data instanceof Blob;
+  const fromResponse = isBlobResponse
+    ? ""
+    : pickResponseMessage(err?.response?.data) ||
+      (typeof err?.response?.statusText === "string"
+        ? err.response.statusText.trim()
+        : "");
   const fromError =
     typeof err?.message === "string" ? err.message.trim() : "";
 
@@ -59,5 +62,8 @@ export const resolveErrorMessage = (err, fallbackMessage = "") => {
     }
   }
 
+  if (isBlobResponse && fallbackMessage) {
+    return fallbackMessage;
+  }
   return fromResponse || fromError || fromString || fallbackMessage;
 };

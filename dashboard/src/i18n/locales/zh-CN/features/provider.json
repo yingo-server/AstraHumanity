@@ -108,7 +108,9 @@
     },
     "confirm": {
       "delete": "确定要删除模型提供商 {id} 吗?"
-    }
+    },
+    "updateSuccess": "更新成功！",
+    "updateFailed": "更新失败！"
   },
   "providerTypes": {
     "title": "提供商类型"
@@ -157,7 +159,8 @@
     },
     "labels": {
       "proxy": "代理地址"
-    }
+    },
+    "providerDisabled": "该提供商未被用户启用"
   },
   "models": {
     "reasoningEffort": {

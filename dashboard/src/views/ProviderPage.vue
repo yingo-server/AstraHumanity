@@ -704,9 +704,9 @@ async function saveLegacyProvider() {
         newSelectedProviderConfig.value
       )
       if (res.data.status === 'error') {
-        throw new Error(res.data.message || '更新失败!')
+        throw new Error(res.data.message || tm('messages.updateFailed'))
       }
-      showMessage(res.data.message || '更新成功!')
+      showMessage(res.data.message || tm('messages.updateSuccess'))
     } else {
       const res = await providerApi.create(newSelectedProviderConfig.value)
       if (res.data.status === 'error') {
@@ -725,7 +725,7 @@ async function saveLegacyProvider() {
       isLegacyProviderModified.value = false
     }
   } catch (err) {
-    showMessage(err.response?.data?.message || err.message, 'error')
+    showMessage(resolveErrorMessage(err, tm('messages.updateFailed')), 'error')
   } finally {
     loading.value = false
   }
@@ -763,7 +763,7 @@ function isProviderTesting(providerId) {
 async function testSingleProvider(provider) {
   if (isProviderTesting(provider.id)) return
   if (provider.enable === false) {
-    showMessage('该提供商未被用户启用', 'error')
+    showMessage(tm('providerSources.providerDisabled'), 'error')
     return
   }
   await testProvider(provider)

@@ -252,6 +252,7 @@ class ToolsService:
                 old_config,
                 active,
             )
+            server_config = self._restore_masked_mcp_config(server_config, old_config)
             self._validate_server_config(server_config)
 
             if is_rename:
@@ -627,6 +628,37 @@ class ToolsService:
                     server_config[key] = value
 
         return only_update_active, server_config
+
+    @staticmethod
+    def _restore_masked_mcp_config(new_config: Any, old_config: Any) -> Any:
+        if isinstance(new_config, dict):
+            old_dict = old_config if isinstance(old_config, dict) else {}
+            restored = {}
+            for key, value in new_config.items():
+                if value == "******" and old_dict.get(key) not in (None, ""):
+                    restored[key] = old_dict[key]
+                elif key in _MCP_CONTAINER_SECRET_KEYS and isinstance(value, dict):
+                    old_container = old_dict.get(key) if isinstance(old_dict.get(key), dict) else {}
+                    restored[key] = {
+                        env_key: (
+                            old_container[env_key]
+                            if env_value == "******" and env_key in old_container
+                            else env_value
+                        )
+                        for env_key, env_value in value.items()
+                    }
+                else:
+                    restored[key] = ToolsService._restore_masked_mcp_config(value, old_dict.get(key))
+            return restored
+        if isinstance(new_config, list):
+            old_list = old_config if isinstance(old_config, list) else []
+            return [
+                ToolsService._restore_masked_mcp_config(
+                    item, old_list[index] if index < len(old_list) else None
+                )
+                for index, item in enumerate(new_config)
+            ]
+        return new_config
 
     @staticmethod
     def _validate_server_config(server_config: dict) -> None:

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Query, Request
+from fastapi.responses import JSONResponse
 
 from astrbot.core import logger
 from astrbot.dashboard.async_utils import run_maybe_async
@@ -40,19 +41,21 @@ async def _json_or_empty(request: Request) -> dict:
     return data if isinstance(data, dict) else {}
 
 
-def _service_error(exc: SessionManagementServiceError) -> dict:
-    return error(str(exc))
+def _service_error(exc: SessionManagementServiceError) -> JSONResponse:
+    return JSONResponse(
+        error(str(exc)), status_code=getattr(exc, "status_code", 400) or 400
+    )
 
 
-def _unexpected_error(prefix: str, exc: Exception) -> dict:
-    logger.error(f"{prefix}: {exc!s}")
-    return error(f"{prefix}: {exc!s}")
+def _unexpected_error(prefix: str, exc: Exception) -> JSONResponse:
+    logger.error("%s failed", prefix, exc_info=True)
+    return JSONResponse(error("请求处理失败"), status_code=500)
 
 
-async def _run(operation, *, label: str) -> dict:
+async def _run(operation, *, label: str) -> JSONResponse:
     try:
         result = await run_maybe_async(operation)
-        return ok(result)
+        return JSONResponse(ok(result), status_code=200)
     except SessionManagementServiceError as exc:
         return _service_error(exc)
     except Exception as exc:
