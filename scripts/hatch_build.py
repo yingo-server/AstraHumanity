@@ -44,29 +44,33 @@ class CustomBuildHook(BuildHookInterface):
             )
             return
 
-        # ── Install Node dependencies if node_modules is absent ─────────────
-        if not (dashboard_src / "node_modules").exists():
-            print("[hatch_build] Installing dashboard Node dependencies...")
-            subprocess.run(
-                ["npm", "install"],
-                cwd=dashboard_src,
-                check=True,
+        pnpm = shutil.which("pnpm")
+        cmd_prefix = [pnpm] if pnpm else ["corepack", "pnpm"]
+        if not pnpm and not shutil.which("corepack"):
+            raise RuntimeError(
+                "[hatch_build] pnpm or corepack is required to build the dashboard"
             )
 
-        # ── Build the Vue/Vite dashboard ──────────────────────────────────────
-        print("[hatch_build] Building Vue dashboard (npm run build)...")
+        # ── Install Node dependencies reproducibly ──────────────────────────
+        print("[hatch_build] Installing dashboard Node dependencies (pnpm)...")
         subprocess.run(
-            ["npm", "run", "build"],
+            [*cmd_prefix, "install", "--frozen-lockfile"],
             cwd=dashboard_src,
             check=True,
         )
 
-        if not dist_src.exists():
-            print(
-                "[hatch_build] dashboard/dist not found after build – skipping copy.",
-                file=sys.stderr,
+        # ── Build the Vue/Vite dashboard ──────────────────────────────────────
+        print("[hatch_build] Building Vue dashboard (pnpm run build)...")
+        subprocess.run(
+            [*cmd_prefix, "run", "build"],
+            cwd=dashboard_src,
+            check=True,
+        )
+
+        if not (dist_src / "index.html").exists():
+            raise RuntimeError(
+                f"[hatch_build] dashboard build output missing: {dist_src / 'index.html'}"
             )
-            return
 
         # ── Stamp the dashboard version so bundled dist is accepted ──────────
         version = str(getattr(self.metadata, "version", "") or "").strip()

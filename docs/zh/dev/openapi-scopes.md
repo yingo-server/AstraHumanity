@@ -342,3 +342,17 @@ outline: deep
 | `GET` | `/api/v1/skills/{skill_name}/files` | — |
 | `GET` | `/api/v1/skills/{skill_name}/files/{file_path}` | — |
 | `PUT` | `/api/v1/skills/{skill_name}/files/{file_path}` | — |
+
+## `tool`
+
+查看工具列表并切换工具权限。
+
+| 方法 | 接口 | 条件性敏感子权限 |
+| --- | --- | --- |
+| `GET` | `/api/v1/commands` | — |
+| `GET` | `/api/v1/commands/conflicts` | — |
+| `PATCH` | `/api/v1/commands/{command_id}` | — |
+| `GET` | `/api/v1/tools` | — |
+| `DELETE` | `/api/v1/tools/saved` | — |
+| `PATCH` | `/api/v1/tools/{tool_id}/enabled` | — |
+| `PATCH` | `/api/v1/tools/{tool_id}/permission` | — |

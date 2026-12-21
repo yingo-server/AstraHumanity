@@ -135,6 +135,12 @@
       "name": "Plugin Views"
     },
     {
+      "name": "Commands"
+    },
+    {
+      "name": "Tools"
+    },
+    {
       "name": "MCP"
     },
     {
@@ -4691,6 +4697,230 @@
         "description": "**Required scope:** `plugin`"
       }
     },
+    "/api/v1/commands": {
+      "get": {
+        "tags": [
+          "Commands"
+        ],
+        "summary": "List plugin commands",
+        "operationId": "listCommands",
+        "x-astrbot-scope": "tool",
+        "parameters": [
+          {
+            "name": "config_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Ok"
+          }
+        },
+        "description": "**Required scope:** `tool`"
+      }
+    },
+    "/api/v1/commands/{command_id}": {
+      "patch": {
+        "tags": [
+          "Commands"
+        ],
+        "summary": "Update command enabled state, alias, or permission group",
+        "operationId": "updateCommand",
+        "x-astrbot-scope": "tool",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CommandId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommandPatchRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Ok"
+          }
+        },
+        "description": "**Required scope:** `tool`"
+      }
+    },
+    "/api/v1/commands/conflicts": {
+      "get": {
+        "tags": [
+          "Commands"
+        ],
+        "summary": "List command conflicts",
+        "operationId": "listCommandConflicts",
+        "x-astrbot-scope": "tool",
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Ok"
+          }
+        },
+        "description": "**Required scope:** `tool`"
+      }
+    },
+    "/api/v1/tools": {
+      "get": {
+        "tags": [
+          "Tools"
+        ],
+        "summary": "List registered plugin and MCP tools",
+        "operationId": "listTools",
+        "x-astrbot-scope": "tool",
+        "parameters": [
+          {
+            "name": "origin",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "plugin",
+                "mcp"
+              ]
+            }
+          },
+          {
+            "name": "enabled",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "include_saved",
+            "in": "query",
+            "description": "Include saved permissions and disabled-tool entries for unregistered tool names.",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Ok"
+          }
+        },
+        "description": "**Required scope:** `tool`"
+      }
+    },
+    "/api/v1/tools/saved": {
+      "delete": {
+        "tags": [
+          "Tools"
+        ],
+        "summary": "Delete saved global settings for an unregistered tool",
+        "operationId": "deleteSavedToolSettings",
+        "x-astrbot-scope": "tool",
+        "parameters": [
+          {
+            "name": "tool_name",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "resource_key",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Ok"
+          }
+        },
+        "description": "**Required scope:** `tool`"
+      }
+    },
+    "/api/v1/tools/{tool_id}/enabled": {
+      "patch": {
+        "tags": [
+          "Tools"
+        ],
+        "summary": "Enable or disable an LLM tool",
+        "operationId": "setToolEnabled",
+        "x-astrbot-scope": "tool",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ToolId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "enabled"
+                ],
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "resource_key": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Ok"
+          }
+        },
+        "description": "**Required scope:** `tool`"
+      }
+    },
+    "/api/v1/tools/{tool_id}/permission": {
+      "patch": {
+        "tags": [
+          "Tools"
+        ],
+        "summary": "Update an LLM tool permission",
+        "operationId": "setToolPermission",
+        "x-astrbot-scope": "tool",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ToolId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ToolPermissionPatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Ok"
+          }
+        },
+        "description": "**Required scope:** `tool`"
+      }
+    },
     "/api/v1/mcp/servers": {
       "get": {
         "tags": [
@@ -7330,6 +7560,15 @@
           "type": "string"
         }
       },
+      "CommandId": {
+        "name": "command_id",
+        "in": "path",
+        "required": true,
+        "description": "URL-encoded command handler full name.",
+        "schema": {
+          "type": "string"
+        }
+      },
       "ConfigId": {
         "name": "config_id",
         "in": "path",
@@ -7448,6 +7687,14 @@
       },
       "SourceId": {
         "name": "source_id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "ToolId": {
+        "name": "tool_id",
         "in": "path",
         "required": true,
         "schema": {
@@ -7761,6 +8008,25 @@
         "properties": {
           "enabled": {
             "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ToolPermissionPatch": {
+        "type": "object",
+        "required": [
+          "permission"
+        ],
+        "properties": {
+          "permission": {
+            "type": "string",
+            "enum": [
+              "admin",
+              "member"
+            ]
+          },
+          "resource_key": {
+            "type": "string"
           }
         },
         "additionalProperties": false
@@ -8386,6 +8652,27 @@
           "url": {
             "type": "string",
             "format": "uri"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CommandPatchRequest": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "alias": {
+            "type": "string"
+          },
+          "aliases": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "permission_group": {
+            "type": "string"
           }
         },
         "additionalProperties": false

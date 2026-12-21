@@ -342,3 +342,17 @@ Manage Skills, archives, files, and Shipyard Neo Skill workflows.
 | `GET` | `/api/v1/skills/{skill_name}/files` | — |
 | `GET` | `/api/v1/skills/{skill_name}/files/{file_path}` | — |
 | `PUT` | `/api/v1/skills/{skill_name}/files/{file_path}` | — |
+
+## `tool`
+
+List tools and toggle tool permissions.
+
+| Method | Endpoint | Conditional sensitive sub-scope |
+| --- | --- | --- |
+| `GET` | `/api/v1/commands` | — |
+| `GET` | `/api/v1/commands/conflicts` | — |
+| `PATCH` | `/api/v1/commands/{command_id}` | — |
+| `GET` | `/api/v1/tools` | — |
+| `DELETE` | `/api/v1/tools/saved` | — |
+| `PATCH` | `/api/v1/tools/{tool_id}/enabled` | — |
+| `PATCH` | `/api/v1/tools/{tool_id}/permission` | — |

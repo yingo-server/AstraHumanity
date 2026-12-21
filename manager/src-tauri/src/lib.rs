@@ -20,6 +20,7 @@ use tauri::Manager;
 use tokio::net::TcpListener;
 use tokio_tungstenite::tungstenite::Message as UpstreamWsMessage;
 
+const SECURITY_HEADERS_CSP: &str = "default-src 'self'; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; connect-src 'self' http://127.0.0.1:* http://localhost:* ws://127.0.0.1:* ws://localhost:* https:; font-src 'self' data:; media-src 'self' blob: data:; frame-ancestors 'none'; base-uri 'self'; worker-src 'self' blob:";
 const SETUP_PAGE: &str = include_str!("../setup.html");
 const MANAGER_SCRIPT: &str = r#"<a href="/__manager/" title="连接设置" style="position:fixed;right:14px;bottom:14px;z-index:2147483647;width:44px;height:44px;border-radius:50%;background:#7c3aed;color:#fff;display:flex;align-items:center;justify-content:center;font-size:20px;text-decoration:none;box-shadow:0 4px 16px rgba(0,0,0,.3)">⚙</a>"#;
 
@@ -259,6 +260,14 @@ fn html_response(html: String) -> Response {
     );
     resp.headers_mut()
         .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    resp.headers_mut().insert(
+        "content-security-policy",
+        HeaderValue::from_static(SECURITY_HEADERS_CSP),
+    );
+    resp.headers_mut().insert(
+        "x-content-type-options",
+        HeaderValue::from_static("nosniff"),
+    );
     resp
 }
 
@@ -518,6 +527,14 @@ async fn serve_static(req: Request) -> Response {
             if let Ok(value) = HeaderValue::from_str(&mime) {
                 response.headers_mut().insert(CONTENT_TYPE, value);
             }
+            response.headers_mut().insert(
+                "content-security-policy",
+                HeaderValue::from_static(SECURITY_HEADERS_CSP),
+            );
+            response.headers_mut().insert(
+                "x-content-type-options",
+                HeaderValue::from_static("nosniff"),
+            );
             if path.starts_with("assets/") {
                 response.headers_mut().insert(
                     CACHE_CONTROL,
