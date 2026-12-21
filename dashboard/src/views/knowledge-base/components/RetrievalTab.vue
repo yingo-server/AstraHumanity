@@ -86,7 +86,7 @@
                 </div>
                 <v-spacer />
                 <v-chip size="x-small" :color="getScoreColor(result.score)">
-                  {{ t('retrieval.score') }}: {{ result.score.toFixed(4) }}
+                  {{ t('retrieval.score') }}: {{ Number(result.score ?? 0).toFixed(4) }}
                 </v-chip>
               </v-card-title>
 

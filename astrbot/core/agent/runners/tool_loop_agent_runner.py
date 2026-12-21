@@ -242,10 +242,10 @@ class ToolLoopAgentRunner(BaseAgentRunner[TContext]):
                     continue
                 msg_type = str(msg.get("type", "")).lower()
                 text = msg.get("text")
-                if not isinstance(text, str) or not text.strip() or msg_type not in (
-                    "plain",
-                    "file",
-                ):
+                if text is None or msg_type not in ("plain", "file"):
+                    continue
+                text = str(text)
+                if not text.strip():
                     continue
                 probe = SimpleNamespace(
                     completion_text=text,

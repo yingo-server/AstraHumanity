@@ -146,12 +146,18 @@ class RespondStage(Stage):
             return True
 
         for comp in chain:
-            comp_type = type(comp)
-
-            # 检查组件类型是否在字典中
-            if comp_type in self._component_validators:
-                if self._component_validators[comp_type](comp):
-                    return False
+            matched = False
+            for comp_type, validator in self._component_validators.items():
+                if isinstance(comp, comp_type):
+                    matched = True
+                    if validator(comp):
+                        return False
+                    break
+            if not matched:
+                # Components without a dedicated validator (ActionRow,
+                # InteractiveView, Button, At subclasses, plugin components)
+                # are treated as non-empty.
+                return False
 
         # 如果所有组件都为空
         return True

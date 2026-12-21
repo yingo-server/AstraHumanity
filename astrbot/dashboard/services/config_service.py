@@ -1711,6 +1711,8 @@ class BotConfigService:
                 self.config["platform"].remove(config)
             except ValueError:
                 pass
+            with contextlib.suppress(Exception):
+                save_config(self.config, self.config, is_core=True)
             raise
 
     async def update_bot(self, bot_id: str, config: dict) -> None:
@@ -1727,6 +1729,8 @@ class BotConfigService:
                     await self.core_lifecycle.platform_manager.reload(config)
                 except BaseException:
                     self.config["platform"][idx] = old_bot
+                    with contextlib.suppress(Exception):
+                        save_config(self.config, self.config, is_core=True)
                     with contextlib.suppress(Exception):
                         await self.core_lifecycle.platform_manager.reload(old_bot)
                     raise

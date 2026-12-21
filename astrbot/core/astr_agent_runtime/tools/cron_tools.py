@@ -214,7 +214,7 @@ class FutureTaskTool(FunctionTool[AstrAgentContext]):
             ) or (
                 same_session
                 and event.get_message_type() == MessageType.GROUP_MESSAGE
-                and event.is_admin()
+                and get_agent_permissions(context).is_admin
             )
             if not can_manage:
                 if same_session and not _extract_job_sender(job):

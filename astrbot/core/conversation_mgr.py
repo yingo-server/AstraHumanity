@@ -707,8 +707,10 @@ class ConversationManager:
                     temp_contexts.append(f"Assistant: [函数调用] {tool_calls_str}")
                 else:
                     temp_contexts.append("Assistant: [未知的内容]")
-                contexts_groups.insert(0, temp_contexts)
+                contexts_groups.append(temp_contexts)
                 temp_contexts = []
+        if temp_contexts:
+            contexts_groups.append(temp_contexts)
 
         # 展平分组后的 contexts 列表为单层字符串列表
         contexts = [item for sublist in contexts_groups for item in sublist]

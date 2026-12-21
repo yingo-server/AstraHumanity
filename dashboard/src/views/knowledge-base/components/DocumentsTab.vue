@@ -273,7 +273,7 @@ const uploadMode = ref('file') // 'file' or 'url'
 const uploadUrl = ref('')
 const llmProviders = ref<any[]>([])
 const uploadingTasks = ref<Map<string, any>>(new Map())
-const progressPollingInterval = ref<number | null>(null)
+const progressPollingIntervals = new Map<string, number>()
 const tavilyConfigStatus = ref('loading') // 'loading', 'configured', 'not_configured', 'error'
 const showTavilyDialog = ref(false)
 let documentsRequestId = 0
@@ -570,12 +570,11 @@ const uploadFromUrl = async () => {
 
 // 开始轮询进度
 const startProgressPolling = (taskId: string) => {
-  // 如果已经在轮询，先停止
-  if (progressPollingInterval.value) {
-    stopProgressPolling()
+  if (progressPollingIntervals.has(taskId)) {
+    return
   }
 
-  progressPollingInterval.value = window.setInterval(async () => {
+  const interval = window.setInterval(async () => {
     try {
       const response = await knowledgeApi.task(taskId)
 
@@ -607,7 +606,7 @@ const startProgressPolling = (taskId: string) => {
           })
         } else if (status === 'completed') {
           // 任务完成
-          stopProgressPolling()
+          stopProgressPolling(taskId)
 
           const result = data.result
           const successCount = result?.success_count || 0
@@ -627,7 +626,7 @@ const startProgressPolling = (taskId: string) => {
           }
         } else if (status === 'failed') {
           // 任务失败
-          stopProgressPolling()
+          stopProgressPolling(taskId)
 
           // 移除上传中的占位文档
           documents.value = documents.value.filter(doc => doc.taskId !== taskId)
@@ -636,7 +635,7 @@ const startProgressPolling = (taskId: string) => {
         }
       } else {
         // 任务不存在，停止轮询
-        stopProgressPolling()
+        stopProgressPolling(taskId)
         documents.value = documents.value.filter(doc => doc.taskId !== taskId)
       }
     } catch (error) {
@@ -644,14 +643,23 @@ const startProgressPolling = (taskId: string) => {
       // 不立即停止，允许重试
     }
   }, 500) // 每500ms轮询一次
+  progressPollingIntervals.set(taskId, interval)
 }
 
 // 停止轮询进度
-const stopProgressPolling = () => {
-  if (progressPollingInterval.value) {
-    clearInterval(progressPollingInterval.value)
-    progressPollingInterval.value = null
+const stopProgressPolling = (taskId?: string) => {
+  if (taskId) {
+    const interval = progressPollingIntervals.get(taskId)
+    if (interval !== undefined) {
+      clearInterval(interval)
+      progressPollingIntervals.delete(taskId)
+    }
+    return
   }
+  for (const interval of progressPollingIntervals.values()) {
+    clearInterval(interval)
+  }
+  progressPollingIntervals.clear()
 }
 
 // 获取上传百分比

@@ -9,7 +9,7 @@
       <v-icon size="72" color="error">mdi-alert-circle-outline</v-icon>
       <h2 class="mt-4">{{ t('messages.loadError') }}</h2>
       <v-btn class="mt-6" prepend-icon="mdi-refresh" color="primary" variant="tonal"
-        @click="loadKnowledgeBases()">
+        @click="loadKnowledgeBases(true)">
         {{ t('list.retry') }}
       </v-btn>
     </div>
@@ -120,7 +120,7 @@
             variant="elevated"
             class="kb-fab"
             :loading="loading"
-            @click="loadKnowledgeBases()"
+            @click="loadKnowledgeBases(true)"
           />
         </template>
       </v-tooltip>

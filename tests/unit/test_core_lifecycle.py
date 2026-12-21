@@ -586,8 +586,9 @@ class TestAstrBotCoreLifecycleInitialize:
             ),
         ):
             mock_logger.level = logging.INFO
-            # Should not raise, just log the error
-            await lifecycle.initialize()
+            # Migration failures must abort initialization (fail closed).
+            with pytest.raises(RuntimeError, match="Configuration migration failed"):
+                await lifecycle.initialize()
 
             # Verify migration error was logged
             mock_logger.error.assert_called()
