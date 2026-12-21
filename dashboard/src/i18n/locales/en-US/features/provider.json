@@ -213,7 +213,10 @@
       "chat": "Chat",
       "creation": "Persona chat",
       "summary": "Summary",
-      "postprocess": "Persona review"
+      "postprocess": "Persona review",
+      "caption": "Image caption",
+      "stt": "Speech-to-text",
+      "tts": "Text-to-speech"
     },
     "cancel": "Cancel",
     "addConfirm": "Add",

@@ -7,6 +7,12 @@ from astrbot.core.agent.tool_executor import BaseFunctionToolExecutor
 from astrbot.core.config.astrbot_config import AstrBotConfig
 from astrbot.core.star.register import register_agent as agent
 from astrbot.core.star.register import register_llm_tool as llm_tool
+from . import event as event
+from . import star as star
+from .event import filter as filter
+from astrbot.core.message.message_event_result import MessageChain, MessageEventResult
+from astrbot.core.platform import AstrMessageEvent
+from astrbot.core.star import Context, Star
 
 _fallback_logger = logging.getLogger("astrbot")
 _logger_cache: dict[
@@ -72,6 +78,14 @@ tuned independently; non-plugin callers fall back to the global logger."""
 
 __all__ = [
     "AstrBotConfig",
+    "AstrMessageEvent",
+    "Context",
+    "MessageChain",
+    "MessageEventResult",
+    "Star",
+    "event",
+    "filter",
+    "star",
     "BaseFunctionToolExecutor",
     "FunctionTool",
     "ToolExecResult",

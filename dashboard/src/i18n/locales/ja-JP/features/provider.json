@@ -213,7 +213,10 @@
       "chat": "チャット",
       "creation": "ペルソナ対話",
       "summary": "要件要約",
-      "postprocess": "ペルソナ審査"
+      "postprocess": "ペルソナ審査",
+      "caption": "画像説明",
+      "stt": "音声認識",
+      "tts": "音声合成"
     },
     "cancel": "キャンセル",
     "addConfirm": "追加",

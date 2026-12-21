@@ -572,6 +572,38 @@ class PluginService:
         return text
 
     @staticmethod
+    def validate_repo_location(value: object, *, label: str = "插件仓库地址") -> str:
+        """Validate a git/HTTP plugin repository location.
+
+        HTTP(S) locations use the SSRF validation; scp-style ``git@host:path``
+        and ssh URLs are accepted only for public literal host names/IPs.
+        """
+        import ipaddress
+        from urllib.parse import urlsplit
+
+        text = str(value or "").strip()
+        if not text:
+            raise PluginServiceError(f"缺少{label}")
+        host = ""
+        if text.startswith("git@"):
+            host = text[4:].split(":", 1)[0].split("/", 1)[0]
+        elif text.startswith(("ssh://", "git://")):
+            parsed = urlsplit(text)
+            host = parsed.hostname or ""
+        else:
+            return PluginService.validate_remote_url(text, label=label)
+        host = host.lower().strip("[]")
+        if not host or host in {"localhost", "metadata.google.internal"} or host.endswith(".localhost"):
+            raise PluginServiceError(f"{label} 不允许指向本地地址")
+        try:
+            ip = ipaddress.ip_address(host)
+        except ValueError:
+            ip = None
+        if ip is not None and not ip.is_global:
+            raise PluginServiceError(f"{label} 不允许指向内网或回环地址")
+        return text
+
+    @staticmethod
     def normalize_registry_url(value: object) -> str | None:
         """Normalize a plugin registry URL for persistence.
 
@@ -1852,6 +1884,7 @@ class PluginService:
                 public_message="该地址应通过 GitHub 仓库安装入口处理。",
             )
 
+        repo_url = self.validate_repo_location(repo_url)
         if download_url:
             download_url = self.validate_remote_url(
                 download_url, label="插件下载地址"
@@ -1931,6 +1964,9 @@ class PluginService:
             ) from exc
 
         proxy = str(payload.get("proxy") or "").strip()
+        repo_url = self.validate_repo_location(repo_url)
+        if proxy:
+            self.validate_proxy_url(proxy)
         try:
             metadata = await self.plugin_manager.inspect_plugin_repository(
                 repo_url,
@@ -2062,6 +2098,12 @@ class PluginService:
         update_info = await self.resolve_market_update_info(plugin_name)
         download_url = str(update_info.get("download_url") or "").strip()
         repo_url = str(update_info.get("repo") or "").strip()
+        if repo_url:
+            repo_url = self.validate_repo_location(repo_url)
+        if download_url:
+            download_url = self.validate_remote_url(download_url, label="插件下载地址")
+        if proxy:
+            proxy = self.validate_proxy_url(proxy)
         logger.info(f"Updating plugin {plugin_name}")
         await self.plugin_manager.update_plugin(
             update_info["name"],
@@ -2078,11 +2120,18 @@ class PluginService:
     async def update_all_plugins(self, data: object) -> tuple[dict, str]:
         self._ensure_not_demo()
         payload = data if isinstance(data, dict) else {}
-        plugin_names: list[str] = payload.get("names") or []
-        proxy: str = payload.get("proxy", "")
+        plugin_names = payload.get("names") or []
+        proxy: str = str(payload.get("proxy") or "").strip()
 
         if not isinstance(plugin_names, list) or not plugin_names:
             raise PluginServiceError("插件列表不能为空")
+        if any(
+            not isinstance(name, str) or not name.strip() for name in plugin_names
+        ):
+            raise PluginServiceError("插件名称必须是字符串")
+        plugin_names = [name.strip() for name in plugin_names]
+        if proxy:
+            proxy = self.validate_proxy_url(proxy)
 
         results = []
         sem = asyncio.Semaphore(PLUGIN_UPDATE_CONCURRENCY)
@@ -2094,6 +2143,12 @@ class PluginService:
                     update_info = await self.resolve_market_update_info(name)
                     download_url = str(update_info.get("download_url") or "").strip()
                     repo_url = str(update_info.get("repo") or "").strip()
+                    if repo_url:
+                        repo_url = self.validate_repo_location(repo_url)
+                    if download_url:
+                        download_url = self.validate_remote_url(
+                            download_url, label="插件下载地址"
+                        )
                     await self.plugin_manager.update_plugin(
                         update_info["name"],
                         proxy,
@@ -2311,11 +2366,15 @@ class PluginService:
         Returns:
             The saved list of custom sources.
         """
+        self._ensure_not_demo()
         source = data if isinstance(data, dict) else {}
-        url = self.normalize_registry_url(source.get("url"))
+        cleaned = PluginService._custom_sources_from_payload({"sources": [source]})
+        source = cleaned[0]
+        url = self.validate_remote_url(source.get("url"), label="插件源地址")
+        source = {**source, "url": url}
         async with self._create_source_lock:
             sources = await self.get_custom_sources()
-            if url and any(
+            if any(
                 self.normalize_registry_url(
                     item.get("url") if isinstance(item, dict) else item
                 )
@@ -2327,15 +2386,15 @@ class PluginService:
             await sp.global_put("custom_plugin_sources", sources)
             return sources
 
-    @staticmethod
-    async def replace_custom_sources(data: object) -> list:
+    async def replace_custom_sources(self, data: object) -> list:
+        self._ensure_not_demo()
         payload = data if isinstance(data, dict) else {}
         sources = PluginService._custom_sources_from_payload(payload)
         await sp.global_put("custom_plugin_sources", sources)
         return sources
 
-    @staticmethod
-    async def delete_custom_source(source_id: str) -> list:
+    async def delete_custom_source(self, source_id: str) -> list:
+        self._ensure_not_demo()
         sources = await PluginService.get_custom_sources()
         filtered = [
             source

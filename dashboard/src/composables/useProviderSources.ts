@@ -609,7 +609,7 @@ export function useProviderSources(options: UseProviderSourcesOptions) {
       return false
     } finally {
       savingSource.value = false
-      loadConfig()
+      await loadConfig()
     }
   }
 
@@ -672,8 +672,7 @@ export function useProviderSources(options: UseProviderSourcesOptions) {
     }
 
     const contextLimit = metadata?.limit?.context
-    const maxContextTokens = selectedProviderType.value !== 'chat_completion'
-      && typeof contextLimit === 'number' && contextLimit > 0
+    const maxContextTokens = typeof contextLimit === 'number' && contextLimit > 0
       ? contextLimit
       : undefined
 
@@ -730,6 +729,9 @@ export function useProviderSources(options: UseProviderSourcesOptions) {
     if (!cfg?.agent?.runtime || cfg.agent.runtime === 'astrbot') {
       add('chat', cfg?.agent?.config?.model?.provider_id)
     }
+    add('caption', cfg?.provider_settings?.default_image_caption_provider_id)
+    add('stt', cfg?.provider_stt_settings?.provider_id)
+    add('tts', cfg?.provider_tts_settings?.provider_id)
   }
 
   async function loadSceneUsage() {
@@ -776,7 +778,7 @@ export function useProviderSources(options: UseProviderSourcesOptions) {
       showMessage(tm('models.deleteSuccess'))
       return true
     } catch (error: any) {
-      showMessage(error.message || tm('models.deleteError'), 'error')
+      showMessage(resolveErrorMessage(error, tm('models.deleteError')), 'error')
       return false
     } finally {
       await loadConfig()

@@ -807,7 +807,7 @@ class ProviderManager:
 
                     self.tts_provider_insts.append(inst)
                     if (
-                        self.provider_settings.get("provider_id")
+                        self.provider_tts_settings.get("provider_id")
                         == provider_config["id"]
                     ):
                         self.curr_tts_provider_inst = inst
@@ -894,8 +894,9 @@ class ProviderManager:
                 await self.load_provider(provider_config)
 
             # 和配置文件保持同步
-            self.providers_config = astrbot_config["provider"]
-            self.provider_sources_config = astrbot_config.get("provider_sources", [])
+            default_conf = self.acm.default_conf if hasattr(self, "acm") else astrbot_config
+            self.providers_config = default_conf["provider"]
+            self.provider_sources_config = default_conf.get("provider_sources", [])
             config_ids = [provider["id"] for provider in self.providers_config]
             logger.info(f"providers in user's config: {config_ids}")
             for key in list(self.inst_map.keys()):
@@ -1035,15 +1036,31 @@ class ProviderManager:
                 ):
                     raise ValueError(f"Provider ID {npid} already exists")
             # update config
+            old_config = None
+            target_idx = None
             for idx, provider in enumerate(config["provider"]):
                 if provider.get("id", None) == origin_provider_id:
+                    old_config = copy.deepcopy(provider)
+                    target_idx = idx
                     config["provider"][idx] = new_config
                     break
             else:
                 raise ValueError(f"Provider ID {origin_provider_id} not found")
+            # reload instance; roll back on initialization failure
+            try:
+                await self.reload(new_config)
+            except Exception:
+                if target_idx is not None and old_config is not None:
+                    config["provider"][target_idx] = old_config
+                    try:
+                        await self.reload(old_config)
+                    except Exception:
+                        logger.exception(
+                            "Failed to restore provider %s after update failure",
+                            origin_provider_id,
+                        )
+                raise
             config.save_config()
-            # reload instance
-            await self.reload(new_config)
 
     async def create_provider(self, new_config: dict) -> None:
         """Add and load a provider, saving config only after it loads successfully."""
@@ -1065,7 +1082,7 @@ class ProviderManager:
                 raise
             config.save_config()
             # sync in-memory config for API queries (e.g., embedding provider list)
-            self.providers_config = astrbot_config["provider"]
+            self.providers_config = config["provider"]
 
     async def terminate(self) -> None:
         if self._mcp_init_task and not self._mcp_init_task.done():

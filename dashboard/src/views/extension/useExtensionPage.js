@@ -429,7 +429,7 @@ export const useExtensionPage = (initialTab = "installed") => {
         await checkUpdate();
       }
     } catch (err) {
-      toast(err, "error");
+      toast(resolveErrorMessage(err, tm("messages.operationFailed")), "error");
     } finally {
       if (withLoading) {
         loading_.value = false;
@@ -486,9 +486,6 @@ export const useExtensionPage = (initialTab = "installed") => {
       if (res.data.status === "error") {
         toast(res.data.message, "error");
         return;
-      }
-      if (!isFailed) {
-        Object.assign(extension_data, res.data);
       }
       toast(res.data.message, "success");
       await getExtensions();
@@ -927,7 +924,7 @@ export const useExtensionPage = (initialTab = "installed") => {
       await checkAndPromptConflicts();
     } catch (err) {
       extension.activated = previousActivated;
-      toast(err, "error");
+      toast(resolveErrorMessage(err, tm("messages.operationFailed")), "error");
     }
   };
 
@@ -945,7 +942,7 @@ export const useExtensionPage = (initialTab = "installed") => {
       await getExtensions();
     } catch (err) {
       extension.activated = previousActivated;
-      toast(err, "error");
+      toast(resolveErrorMessage(err, tm("messages.operationFailed")), "error");
     }
   };
 
@@ -1017,7 +1014,7 @@ export const useExtensionPage = (initialTab = "installed") => {
       if (curr_namespace.value === pluginName) {
         extension_config.log_level = previous;
       }
-      toast(err, "error");
+      toast(resolveErrorMessage(err, tm("messages.operationFailed")), "error");
     } finally {
       pluginLogLevelSaving.value = false;
     }
@@ -1335,7 +1332,7 @@ export const useExtensionPage = (initialTab = "installed") => {
         toast(res.data.message, "error");
       }
     } catch (e) {
-      toast(e, "error");
+      toast(resolveErrorMessage(e, tm("messages.operationFailed")), "error");
     }
   };
 

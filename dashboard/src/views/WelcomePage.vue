@@ -176,7 +176,7 @@ const metrics = computed(() => [
 const resources = [
   { key: 'github', icon: 'mdi-github', href: 'https://github.com/yingo-server/AstraHumanity/' },
   { key: 'docs', icon: 'mdi-file-document-outline', href: 'https://github.com/yingo-server/AstraHumanity/tree/main/docs' },
-  { key: 'afdian', icon: 'mdi-heart-outline', href: 'https://afdian.com/a/astrbot_team' },
+  { key: 'afdian', icon: 'mdi-heart-outline', href: 'https://github.com/yingo-server/AstraHumanity' },
 ];
 const onboardingSteps = computed(() => [
   { key: 'step1', completed: providerStepState.value === 'completed', action: openProviderDialog },

@@ -186,6 +186,11 @@ async def _run_service(operation, *, log_label: str | None = None):
         }
 
 
+async def _custom_sources_result(operation) -> tuple[dict, str]:
+    sources = await run_maybe_async(operation)
+    return {"sources": sources}, "保存成功"
+
+
 async def _run_json(
     request: Request,
     operation: Callable[[dict[str, Any]], Any],
@@ -652,9 +657,10 @@ async def create_plugin_source(
     _auth: AuthContext = Depends(require_plugin_install_scope),
     service: PluginService = Depends(get_service),
 ):
-    return ok(
-        {"sources": await service.create_custom_source(_model_dict(payload))},
-        message="保存成功",
+    body = _model_dict(payload)
+    return await _run_service(
+        lambda: _custom_sources_result(service.create_custom_source(body)),
+        log_label="/api/plugin/plugin-sources",
     )
 
 
@@ -664,9 +670,10 @@ async def replace_plugin_sources(
     _auth: AuthContext = Depends(require_plugin_install_scope),
     service: PluginService = Depends(get_service),
 ):
-    return ok(
-        {"sources": await service.replace_custom_sources(_model_dict(payload))},
-        message="保存成功",
+    body = _model_dict(payload)
+    return await _run_service(
+        lambda: _custom_sources_result(service.replace_custom_sources(body)),
+        log_label="/api/plugin/plugin-sources",
     )
 
 
@@ -676,9 +683,9 @@ async def delete_plugin_source_by_id(
     _auth: AuthContext = Depends(require_plugin_install_scope),
     service: PluginService = Depends(get_service),
 ):
-    return ok(
-        {"sources": await service.delete_custom_source(source_id)},
-        message="保存成功",
+    return await _run_service(
+        lambda: _custom_sources_result(service.delete_custom_source(source_id)),
+        log_label="/api/plugin/plugin-sources",
     )
 
 
@@ -688,9 +695,9 @@ async def delete_plugin_source(
     _auth: AuthContext = Depends(require_plugin_install_scope),
     service: PluginService = Depends(get_service),
 ):
-    return ok(
-        {"sources": await service.delete_custom_source(source_id)},
-        message="保存成功",
+    return await _run_service(
+        lambda: _custom_sources_result(service.delete_custom_source(source_id)),
+        log_label="/api/plugin/plugin-sources",
     )
 
 

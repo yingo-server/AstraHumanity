@@ -431,6 +431,8 @@ class SessionManagementService:
             raise SessionManagementServiceError("Overrides must be an object")
         await self.get_session_overrides(umo)
         profile_id = payload.get("profile_id")
+        if profile_id == "":
+            profile_id = None
         if profile_id is not None and (
             not isinstance(profile_id, str)
             or profile_id not in self.core_lifecycle.astrbot_config_mgr.confs
@@ -477,8 +479,9 @@ class SessionManagementService:
             )
             return {"message": f"规则 {rule_key} 已删除", "umo": umo}
 
+        await self.core_lifecycle.astrbot_config_mgr.ucr.delete_route(umo)
         await update_overrides(
-            umo, {}, clear_overrides=True, update_profile=rule_key == BINDING_KEY
+            umo, {}, clear_overrides=True, update_profile=True
         )
         return {"message": "所有规则已删除", "umo": umo}
 

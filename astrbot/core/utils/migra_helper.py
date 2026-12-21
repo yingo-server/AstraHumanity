@@ -481,7 +481,7 @@ def migrate_config_on_load(config: dict[str, Any], config_path: Path) -> bool:
                         "objective_summary": DEFAULT_OBJECTIVE_SUMMARY_PROMPT,
                     }
                     for key, default_prompt in prompt_defaults.items():
-                        if prompts.get(key) in (None, ""):
+                        if key not in prompts or prompts.get(key) is None:
                             prompts[key] = default_prompt
                             changed = True
                 except Exception:

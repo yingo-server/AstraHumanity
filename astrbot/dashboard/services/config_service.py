@@ -78,7 +78,19 @@ def _is_provider_secret_field(key: object) -> bool:
     if not isinstance(key, str):
         return False
     lowered = key.lower()
-    return lowered in _PROVIDER_SECRET_FIELDS
+    if lowered in _PROVIDER_SECRET_FIELDS:
+        return True
+    return lowered.endswith(
+        (
+            "_api_key",
+            "_key",
+            "_secret",
+            "_token",
+            "_password",
+            "_passwd",
+            "_code_hash",
+        )
+    )
 
 
 def _redact_secret_value(value: Any) -> Any:
@@ -153,6 +165,8 @@ def _restore_secret_field(new_value: Any, old_value: Any) -> Any:
 
 
 def try_cast(value: Any, type_: str):
+    if isinstance(value, bool):
+        return None
     if type_ == "int":
         try:
             return int(value)
@@ -928,12 +942,13 @@ class ConfigProfileService:
                 data={"totp_required": True},
             )
 
-        dashboard_cfg = config.get("dashboard")
-        if isinstance(dashboard_cfg, dict):
-            totp_cfg = dashboard_cfg.get("totp")
-            if isinstance(totp_cfg, dict) and not totp_cfg.get("enable"):
-                totp_cfg["secret"] = ""
-                totp_cfg["recovery_code_hash"] = ""
+        if config_id == "default":
+            dashboard_cfg = config.get("dashboard")
+            if isinstance(dashboard_cfg, dict):
+                totp_cfg = dashboard_cfg.get("totp")
+                if isinstance(totp_cfg, dict) and not totp_cfg.get("enable"):
+                    totp_cfg["secret"] = ""
+                    totp_cfg["recovery_code_hash"] = ""
         from astrbot.dashboard.services.agent_config_service import AgentConfigService
 
         host = self.core_lifecycle
@@ -949,7 +964,8 @@ class ConfigProfileService:
             save_config(
                 config, self.acm.confs[config_id], is_core=True, runtime=self.runtime
             )
-        set_pending_totp_secret(None)
+        if protected_2fa_changed:
+            set_pending_totp_secret(None)
         booter = computer_client.local_booter
         if booter is not None and isinstance(booter.shell, LocalShellComponent):
             await booter.shell.shutdown_sessions(invalid_only=True)
@@ -2255,6 +2271,20 @@ class ProviderConfigService:
         if self.provider_manager.get_provider_config_by_id(provider_id) is None:
             raise ApiError(f"Provider {provider_id} not found", status_code=404)
         references = self._provider_references(provider_id)
+        kb_manager = getattr(self.core_lifecycle, "kb_manager", None)
+        if kb_manager is not None and hasattr(kb_manager, "list_kbs"):
+            try:
+                kbs = await kb_manager.list_kbs()
+            except Exception:
+                logger.warning("Failed to inspect knowledge bases for provider references", exc_info=True)
+                kbs = []
+            for kb in kbs or []:
+                name = getattr(kb, "kb_name", None) or getattr(kb, "kb_id", None)
+                if getattr(kb, "embedding_provider_id", None) == provider_id:
+                    references.append(f"knowledge_base:{name}.embedding_provider_id")
+                if getattr(kb, "rerank_provider_id", None) == provider_id:
+                    references.append(f"knowledge_base:{name}.rerank_provider_id")
+            references = sorted(set(references))
         if references:
             raise ApiError(
                 f"Provider {provider_id} is still referenced by: "
