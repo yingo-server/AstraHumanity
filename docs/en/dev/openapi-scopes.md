@@ -86,6 +86,7 @@ Manage personas and persona folders.
 | `GET` | `/api/v1/personas/{persona_id}` | — |
 | `PUT` | `/api/v1/personas/{persona_id}` | — |
 | `DELETE` | `/api/v1/personas/{persona_id}` | — |
+| `POST` | `/api/v1/personas/{persona_id}/requirements` | — |
 
 ## `im`
 
@@ -227,6 +228,8 @@ Upload and download chat attachments.
 
 Manage plugins, plugin configuration, plugin sources, and marketplace data.
 
+- **Sensitive sub-scope `plugin:install`:** Install, update, uninstall plugins or edit plugin configuration. This sub-scope must be granted explicitly.
+
 | Method | Endpoint | Conditional sensitive sub-scope |
 | --- | --- | --- |
 | `GET` | `/api/v1/plugin-sources` | — |
@@ -292,6 +295,8 @@ Manage plugins, plugin configuration, plugin sources, and marketplace data.
 ## `mcp`
 
 Manage MCP server configuration and provider synchronization.
+
+- **Sensitive sub-scope `mcp:exec`:** Create, edit, test or run MCP servers (may execute local commands). This sub-scope must be granted explicitly.
 
 | Method | Endpoint | Conditional sensitive sub-scope |
 | --- | --- | --- |

@@ -1422,10 +1422,25 @@ export const pluginApi = {
       method: 'POST',
       body: formData,
     });
-    const data = await response.json();
+    const text = await response.text();
+    let data: any = null;
+    try {
+      data = text ? JSON.parse(text) : null;
+    } catch {
+      data = text;
+    }
     if (!response.ok) {
+      const detail = data?.detail;
+      const detailText = Array.isArray(detail)
+        ? detail.map((item: any) => item?.msg || item?.message || String(item)).join('; ')
+        : typeof detail === 'string'
+          ? detail
+          : '';
       throw new Error(
-        data?.message || `Plugin upload failed (${response.status})`,
+        data?.message ||
+          detailText ||
+          (typeof data === 'string' && data.trim()) ||
+          `Plugin upload failed (${response.status})`,
       );
     }
     return { data } as AxiosResponse<ApiEnvelope<OpenConfig>>;

@@ -16,7 +16,7 @@ from hypercorn.config import Config as HyperConfig
 from hypercorn.logging import AccessLogAtoms
 from hypercorn.logging import Logger as HypercornLogger
 
-from astrbot.core import LogManager, logger
+from astrbot.core import DEMO_MODE, LogManager, logger
 from astrbot.core.config.default import VERSION
 from astrbot.core.core_lifecycle import AstrBotCoreLifecycle
 from astrbot.core.dashboard_assets import resolve_dashboard_dist
@@ -327,6 +327,21 @@ class AstrBotDashboard:
         path = current_request.url.path
         if not path.startswith("/api"):
             return None
+        if DEMO_MODE and current_request.method in {"POST", "PUT", "PATCH", "DELETE"}:
+            allowed_auth_paths = {
+                "/api/auth/login",
+                "/api/auth/logout",
+                "/api/auth/desktop-session",
+                "/api/v1/auth/login",
+                "/api/v1/auth/logout",
+                "/api/v1/auth/desktop-session",
+            }
+            if path not in allowed_auth_paths:
+                r = JSONResponse(
+                    error("Demo mode: write operations are disabled"),
+                )
+                r.status_code = 403
+                return r
         rate_limit_response = await self._apply_auth_rate_limit(current_request, path)
         if rate_limit_response is not None:
             return rate_limit_response

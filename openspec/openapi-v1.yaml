@@ -8,8 +8,8 @@ info:
     JSON objects because their schemas are provided at runtime by template
     endpoints.
     Developer API keys currently support these scopes only: bot, provider,
-    persona, im, config, chat, data, file, plugin, mcp, skill, plus the sensitive
-    config:edit_admin and chat:admin sub-scopes. The config scope also grants bot
+    persona, im, config, chat, data, file, plugin, mcp, skill, tool, plus the sensitive
+    config:edit_admin, chat:admin, plugin:install and mcp:exec sub-scopes. The config scope also grants bot
     and provider access, but no parent scope grants a sensitive sub-scope.
 x-astrbot-scope-definitions:
   bot:
@@ -50,9 +50,22 @@ x-astrbot-scope-definitions:
   plugin:
     description: Manage plugins, plugin configuration, plugin sources, and marketplace data.
     description_zh: 管理插件、插件配置、插件源和插件市场数据。
+  "plugin:install":
+    description: Install, update, uninstall plugins or edit plugin configuration. This sub-scope must be granted explicitly.
+    description_zh: 安装、更新、卸载插件或修改插件配置。该子权限必须显式授予。
+    parent: plugin
+    sensitive: true
   mcp:
     description: Manage MCP server configuration and provider synchronization.
     description_zh: 管理 MCP 服务器配置和服务端同步。
+  "mcp:exec":
+    description: Create, edit, test or run MCP servers (may execute local commands). This sub-scope must be granted explicitly.
+    description_zh: 创建、编辑、测试或运行 MCP 服务器（可能执行本地命令）。该子权限必须显式授予。
+    parent: mcp
+    sensitive: true
+  tool:
+    description: List tools and toggle tool permissions.
+    description_zh: 查看工具列表并切换工具权限。
   skill:
     description: Manage Skills, archives, files, and Shipyard Neo Skill workflows.
     description_zh: 管理 Skills、Skill 压缩包、Skill 文件和 Shipyard Neo Skill 流程。
@@ -2178,7 +2191,7 @@ paths:
             type: string
       responses:
         "200":
-          $ref: "#/components/responses/Text"
+          $ref: "#/components/responses/Ok"
 
   /api/v1/plugins/changelog:
     get:
@@ -2194,7 +2207,7 @@ paths:
             type: string
       responses:
         "200":
-          $ref: "#/components/responses/Text"
+          $ref: "#/components/responses/Ok"
 
   /api/v1/plugins/reload:
     post:
@@ -2421,7 +2434,7 @@ paths:
         - $ref: "#/components/parameters/PluginId"
       responses:
         "200":
-          $ref: "#/components/responses/Text"
+          $ref: "#/components/responses/Ok"
 
   /api/v1/plugins/{plugin_id}/changelog:
     get:
@@ -2433,7 +2446,7 @@ paths:
         - $ref: "#/components/parameters/PluginId"
       responses:
         "200":
-          $ref: "#/components/responses/Text"
+          $ref: "#/components/responses/Ok"
 
   /api/v1/plugins/{plugin_id}/reload:
     post:
@@ -3554,7 +3567,7 @@ paths:
             type: string
       responses:
         "200":
-          $ref: "#/components/responses/Text"
+          $ref: "#/components/responses/Ok"
     put:
       tags: [Skills]
       summary: Update skill file content by body name and path
@@ -3654,7 +3667,7 @@ paths:
         - $ref: "#/components/parameters/FilePath"
       responses:
         "200":
-          $ref: "#/components/responses/Text"
+          $ref: "#/components/responses/Ok"
     put:
       tags: [Skills]
       summary: Update skill file content
@@ -4188,6 +4201,24 @@ paths:
       x-astrbot-scope: persona
       parameters:
         - $ref: "#/components/parameters/PersonaId"
+      responses:
+        "200":
+          $ref: "#/components/responses/Ok"
+
+  /api/v1/personas/{persona_id}/requirements:
+    post:
+      tags: [Personas]
+      summary: Add a persona-creation requirement
+      operationId: addPersonaRequirement
+      x-astrbot-scope: persona
+      parameters:
+        - $ref: "#/components/parameters/PersonaId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PersonaRequirementRequest"
       responses:
         "200":
           $ref: "#/components/responses/Ok"
@@ -6965,6 +6996,15 @@ components:
           type: [array, "null"]
           items:
             type: string
+
+    PersonaRequirementRequest:
+      type: object
+      required: [text]
+      properties:
+        text:
+          type: string
+          minLength: 1
+          maxLength: 4000
 
     PersonaRequest:
       type: object

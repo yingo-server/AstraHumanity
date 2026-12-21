@@ -86,6 +86,7 @@ outline: deep
 | `GET` | `/api/v1/personas/{persona_id}` | — |
 | `PUT` | `/api/v1/personas/{persona_id}` | — |
 | `DELETE` | `/api/v1/personas/{persona_id}` | — |
+| `POST` | `/api/v1/personas/{persona_id}/requirements` | — |
 
 ## `im`
 
@@ -227,6 +228,8 @@ outline: deep
 
 管理插件、插件配置、插件源和插件市场数据。
 
+- **敏感子权限 `plugin:install`:** 安装、更新、卸载插件或修改插件配置。该子权限必须显式授予。
+
 | 方法 | 接口 | 条件性敏感子权限 |
 | --- | --- | --- |
 | `GET` | `/api/v1/plugin-sources` | — |
@@ -292,6 +295,8 @@ outline: deep
 ## `mcp`
 
 管理 MCP 服务器配置和服务端同步。
+
+- **敏感子权限 `mcp:exec`:** 创建、编辑、测试或运行 MCP 服务器（可能执行本地命令）。该子权限必须显式授予。
 
 | 方法 | 接口 | 条件性敏感子权限 |
 | --- | --- | --- |

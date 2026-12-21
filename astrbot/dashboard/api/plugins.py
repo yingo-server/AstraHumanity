@@ -38,6 +38,7 @@ from astrbot.dashboard.schemas import (
 )
 from astrbot.dashboard.services.config_service import (
     ConfigDisplayService,
+    redact_provider_secrets,
     ConfigFileService,
 )
 from astrbot.dashboard.services.plugin_page_service import (
@@ -146,6 +147,16 @@ def _model_dict(payload) -> dict[str, Any]:
     if hasattr(payload, "model_dump"):
         return payload.model_dump(exclude_none=True)
     return payload if isinstance(payload, dict) else {}
+
+
+def _redact_plugin_config_response(data, auth: AuthContext):
+    """Mask plugin config secrets for API-key callers (JWT sees raw config)."""
+    if getattr(auth, "via", None) != "api_key" or not isinstance(data, dict):
+        return data
+    redacted = dict(data)
+    if isinstance(redacted.get("config"), dict):
+        redacted["config"] = redact_provider_secrets(redacted["config"])
+    return redacted
 
 
 def _service_ok(result):
@@ -740,16 +751,15 @@ async def uninstall_plugin_by_id(
 @router.get("/plugins/config")
 async def get_plugin_config_by_id(
     plugin_id: str = Query(...),
-    _auth: AuthContext = Depends(require_plugin_scope),
+    auth: AuthContext = Depends(require_plugin_scope),
     service: ConfigDisplayService = Depends(get_config_display_service),
 ):
-    return ok(
-        {
-            "plugin_name": plugin_id,
-            "log_level": LogManager.get_plugin_log_level(plugin_id),
-            **await service.get_configs(plugin_id),
-        }
-    )
+    data = {
+        "plugin_name": plugin_id,
+        "log_level": LogManager.get_plugin_log_level(plugin_id),
+        **await service.get_configs(plugin_id),
+    }
+    return ok(_redact_plugin_config_response(data, auth))
 
 
 @router.put("/plugins/config")
@@ -773,10 +783,11 @@ async def update_plugin_config_by_id(
 @router.get("/plugins/config/schema")
 async def get_plugin_config_schema_by_id(
     plugin_id: str = Query(...),
-    _auth: AuthContext = Depends(require_plugin_scope),
+    auth: AuthContext = Depends(require_plugin_scope),
     service: ConfigDisplayService = Depends(get_config_display_service),
 ):
-    return ok({"plugin_name": plugin_id, **await service.get_configs(plugin_id)})
+    data = {"plugin_name": plugin_id, **await service.get_configs(plugin_id)}
+    return ok(_redact_plugin_config_response(data, auth))
 
 
 @router.get("/plugins/config-files")
@@ -973,16 +984,15 @@ async def reload_failed_plugin(
 @router.get("/plugins/{plugin_id}/config")
 async def get_plugin_config(
     plugin_id: str,
-    _auth: AuthContext = Depends(require_plugin_scope),
+    auth: AuthContext = Depends(require_plugin_scope),
     service: ConfigDisplayService = Depends(get_config_display_service),
 ):
-    return ok(
-        {
-            "plugin_name": plugin_id,
-            "log_level": LogManager.get_plugin_log_level(plugin_id),
-            **await service.get_configs(plugin_id),
-        }
-    )
+    data = {
+        "plugin_name": plugin_id,
+        "log_level": LogManager.get_plugin_log_level(plugin_id),
+        **await service.get_configs(plugin_id),
+    }
+    return ok(_redact_plugin_config_response(data, auth))
 
 
 @router.put("/plugins/{plugin_id}/log-level")
@@ -1023,10 +1033,11 @@ async def update_plugin_config(
 @router.get("/plugins/{plugin_id}/config/schema")
 async def get_plugin_config_schema(
     plugin_id: str,
-    _auth: AuthContext = Depends(require_plugin_scope),
+    auth: AuthContext = Depends(require_plugin_scope),
     service: ConfigDisplayService = Depends(get_config_display_service),
 ):
-    return ok({"plugin_name": plugin_id, **await service.get_configs(plugin_id)})
+    data = {"plugin_name": plugin_id, **await service.get_configs(plugin_id)}
+    return ok(_redact_plugin_config_response(data, auth))
 
 
 @router.get("/plugins/{plugin_id}/config-files/{config_key:path}")

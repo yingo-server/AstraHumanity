@@ -68,19 +68,37 @@ def build_api_router() -> APIRouter:
         for route in child_router.routes:
             if not isinstance(route, APIRoute) or not route.include_in_schema:
                 continue
-            required_scopes = {
-                dependency.call.scope
+            scope_dependencies = [
+                dependency.call
                 for dependency in route.dependant.dependencies
                 if isinstance(dependency.call, ScopeDependency)
-            }
-            if len(required_scopes) != 1:
+            ]
+            scope_names = {dependency.scope for dependency in scope_dependencies}
+            if len(scope_names) != 1:
                 continue
-            required_scope = required_scopes.pop()
+            base_scope = next(iter(scope_names))
+            effective_scope = next(
+                (
+                    dependency.effective_scope
+                    for dependency in scope_dependencies
+                    if dependency.effective_scope
+                ),
+                base_scope,
+            )
             route.openapi_extra = {
                 **(route.openapi_extra or {}),
-                "x-astrbot-scope": required_scope,
+                "x-astrbot-scope": base_scope,
             }
-            scope_description = f"**Required scope:** `{required_scope}`"
+            if effective_scope != base_scope:
+                existing_sensitive = list(
+                    route.openapi_extra.get("x-astrbot-sensitive-scopes", [])
+                )
+                if effective_scope not in existing_sensitive:
+                    existing_sensitive.append(effective_scope)
+                route.openapi_extra["x-astrbot-sensitive-scopes"] = existing_sensitive
+            scope_description = f"**Required scope:** `{base_scope}`"
+            if effective_scope != base_scope:
+                scope_description += f"\n\n**Effective scope:** `{effective_scope}`"
             sensitive_scopes = route.openapi_extra.get("x-astrbot-sensitive-scopes", [])
             if sensitive_scopes:
                 formatted_scopes = ", ".join(f"`{scope}`" for scope in sensitive_scopes)
