@@ -1,4 +1,4 @@
-"""Fallback reply translations owned by the AstrBot plugin."""
+"""Fallback reply translations owned by the built-in AstraHumanity plugin."""
 
 MESSAGES = {
     "zh-CN": {

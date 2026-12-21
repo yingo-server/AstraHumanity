@@ -40,6 +40,12 @@
               tm("persona.contextMenu.setAsDefault")
             }}</v-list-item-title>
           </v-list-item>
+          <v-list-item @click.stop="$emit('dialogue')">
+            <template v-slot:prepend>
+              <v-icon size="small">mdi-forum-outline</v-icon>
+            </template>
+            <v-list-item-title>{{ tm("dialogue.title") }}</v-list-item-title>
+          </v-list-item>
           <v-list-item @click.stop="$emit('edit')">
             <template v-slot:prepend>
               <v-icon size="small">mdi-pencil</v-icon>
@@ -186,7 +192,7 @@ export default defineComponent({
       default: false,
     },
   },
-  emits: ["view", "edit", "move", "delete", "export", "setAsDefault"],
+  emits: ["view", "edit", "dialogue", "move", "delete", "export", "setAsDefault"],
   setup() {
     const { tm } = useModuleI18n("features/persona");
     const { tm: sharedTm } = useModuleI18n("core.shared");

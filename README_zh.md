@@ -4,217 +4,44 @@
 
 **人格，由对话而生 · Personas that grow through dialogue**
 
-AstraHumanity is a fork of [AstrBot](https://github.com/AstrBotDevs/AstrBot) (AGPL-3.0-or-later) that replaces AstrBot's static persona layer with a **dynamic persona layer**: a persona is a conversation that grows through dialogue, with an objective-note ledger for post-processing review. See [NEWHUMAN.md](NEWHUMAN.md) for the model and configuration (Settings → AI & Persona / Persona) and [brand/BRAND.md](brand/BRAND.md) for the brand assets.
+AstraHumanity 是一个以「对话生长」为核心的人格化 AI 助手与消息平台框架：人格不再是一段静态提示词，而是一段持续演进的对话记录（A）+ 客观要求要点（O），由后处理审查器按要点清洗回复。本项目基于 [AstrBot](https://github.com/AstrBotDevs/AstrBot)（AGPL-3.0-or-later）二次开发，上游归属与协议见 [NOTICE-NewHuman.md](NOTICE-NewHuman.md)。
 
-The upstream AstrBot README follows below.
+- 动态人格层说明与配置：[NEWHUMAN.md](NEWHUMAN.md)
+- 品牌资源与规范：[brand/BRAND.md](brand/BRAND.md)
+- 仓库地址：<https://github.com/yingo-server/AstraHumanity>
 
----
-
-
-
-<div align="center">
-
-<a href="https://github.com/yingo-server/AstraHumanity/blob/main/README.md">English</a> ｜
-<a href="https://github.com/yingo-server/AstraHumanity/blob/main/README_zh-TW.md">繁體中文</a> ｜
-<a href="https://github.com/yingo-server/AstraHumanity/blob/main/README_ja.md">日本語</a> ｜
-<a href="https://github.com/yingo-server/AstraHumanity/blob/main/README_fr.md">Français</a> ｜
-<a href="https://github.com/yingo-server/AstraHumanity/blob/main/README_es.md">Español</a> ｜
-<a href="https://github.com/yingo-server/AstraHumanity/blob/main/README_ru.md">Русский</a>
-
-<br>
-
-<div>
-<a href="https://trendshift.io/repositories/21369" target="_blank"><img src="https://trendshift.io/api/badge/repositories/21369" alt="AstrBotDevs%2FAstrBot | Trendshift" style="width: 250px; height: 55px;" width="250" height="55"/></a>
-<a href="https://hellogithub.com/repository/AstrBotDevs/AstrBot" target="_blank"><img src="https://api.hellogithub.com/v1/widgets/recommend.svg?rid=d127d50cd5e54c5382328acc3bb25483&claim_uid=ZO9by7qCXgSd6Lp&t=2" alt="Featured｜HelloGitHub" style="width: 250px; height: 54px;" width="250" height="54" /></a>
-</div>
-
-<br>
-
-<div>
-<a href="https://github.com/AstrBotDevs/AstrBot/releases/latest"><img src="https://img.shields.io/github/v/release/AstrBotDevs/AstrBot?color=76bad9"></a>
-<a href="https://www.python.org/downloads/"><img src="https://img.shields.io/badge/python-3.12+-blue.svg" alt="python"></a>
-<a href="https://deepwiki.com/AstrBotDevs/AstrBot"><img src="https://img.shields.io/badge/-Ask_DeepWiki-007ec6?logo=data%3Aimage%2Fpng%3Bbase64%2CiVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAACXBIWXMAAAPoAAAD6AG1e1JrAAACIUlEQVRYw%2B2XP2gUQRTGv7d3JhYWQawkIBaCVWzETos0gmAnVoKNTSoLK0E7EQQrC20sBVFBtLPQRgTBtBaKjYgIQUSxiJq7fT%2BLvCGPJZdNLt4dQj5Y3u7sznzfzLw%2Fs9IO%2FicANiniCujEfWdsQgBLxAbsbraPZcmBfcAt4DNwKQsZNfEUsAB8YRV12LfA6ZHuedg7AO7ed%2Fc%2BUBcbQhbiu%2B6wXIM6EnZWkszMJe2Ke0n6I2la0v51hFeSMLN6OwIK6jJwEBdUYb2MAxRSz6sY4geiahFgLe1Hwq6YWe3us8AN4FQQU4QM64SPY69Xyr43fADgNjAPXHb3peSsD4FDQ0VLEjAHvIhBPS6AHvA1bBO9JPAXcHFbIRtJ5yzwIQZ9CZwAusDJENIkLqsG8DpNyIZJwSUk9wLHgakcesC1JCCjiHm1kYDNOEjptCxpSVK%2F8f73OFLxPLAYM3oCzEX7MXf%2FlJbc%2F8kWpA4HgQdpYI9IWAbeh83whi84cHXL%2B58EPBoQhnmm94EzwE3gZ2p%2FDhzdbhg%2BTaRr01x7ftb4%2FjBwFzjXrCvDpmLW9crVLNeR9CaapoGemb2TdCERW1tNaBNQ8jktwmozqwtpqRNtdWAjARYk39IS12ZWRX7vmJmA71nQZgi36gN7gCvAj5xc3P0jcH7kx7Ik5IC73wsh14GZsZySow5002l4Jr0b6%2Bm4eSyvpAn8lEzsx2QHo8RfUrlN%2BuPq4ksAAAAASUVORK5CYII%3D&labelColor=000000"></a>
-<a href="https://zread.ai/AstrBotDevs/AstrBot" target="_blank"><img src="https://img.shields.io/badge/Ask_Zread-_.svg?style=flat&color=00b0aa&labelColor=000000&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB3aWR0aD0iMTYiIGhlaWdodD0iMTYiIHZpZXdCb3g9IjAgMCAxNiAxNiIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHBhdGggZD0iTTQuOTYxNTYgMS42MDAxSDIuMjQxNTZDMS44ODgxIDEuNjAwMSAxLjYwMTU2IDEuODg2NjQgMS42MDE1NiAyLjI0MDFWNC45NjAxQzEuNjAxNTYgNS4zMTM1NiAxLjg4ODEgNS42MDAxIDIuMjQxNTYgNS42MDAxSDQuOTYxNTZDNS4zMTUwMiA1LjYwMDEgNS42MDE1NiA1LjMxMzU2IDUuNjAxNTYgNC45NjAxVjIuMjQwMUM1LjYwMTU2IDEuODg2NjQgNS4zMTUwMiAxLjYwMDEgNC45NjE1NiAxLjYwMDFaIiBmaWxsPSIjZmZmIi8%2BCjxwYXRoIGQ9Ik00Ljk2MTU2IDEwLjM5OTlIMi4yNDE1NkMxLjg4ODEgMTAuMzk5OSAxLjYwMTU2IDEwLjY4NjQgMS42MDE1NiAxMS4wMzk5VjEzLjc1OTlDMS42MDE1NiAxNC4xMTM0IDEuODg4MSAxNC4zOTk5IDIuMjQxNTYgMTQuMzk5OUg0Ljk2MTU2QzUuMzE1MDIgMTQuMzk5OSA1LjYwMTU2IDE0LjExMzQgNS42MDE1NiAxMy43NTk5VjExLjAzOTlDNS42MDE1NiAxMC42ODY0IDUuMzE1MDIgMTAuMzk5OSA0Ljk2MTU2IDEwLjM5OTlaIiBmaWxsPSIjZmZmIi8%2BCjxwYXRoIGQ9Ik0xMy43NTg0IDEuNjAwMUgxMS4wMzg0QzEwLjY4NSAxLjYwMDEgMTAuMzk4NCAxLjg4NjY0IDEwLjM5ODQgMi4yNDAxVjQuOTYwMUMxMC4zOTg0IDUuMzEzNTYgMTAuNjg1IDUuNjAwMSAxMS4wMzg0IDUuNjAwMUgxMy43NTg0QzE0LjExMTkgNS42MDAxIDE0LjM5ODQgNS4zMTM1NiAxNC4zOTg0IDQuOTYwMVYyLjI0MDFDMTQuMzk4NCAxLjg4NjY0IDE0LjExMTkgMS42MDAxIDEzLjc1ODQgMS42MDAxWiIgZmlsbD0iI2ZmZiIvPgo8cGF0aCBkPSJNNCAxMkwxMiA0TDQgMTJaIiBmaWxsPSIjZmZmIi8%2BCjxwYXRoIGQ9Ik00IDEyTDEyIDQiIHN0cm9rZT0iI2ZmZiIgc3Ryb2tlLXdpZHRoPSIxLjUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPgo8L3N2Zz4K&logoColor=ffffff" alt="zread"/></a>
-<a href="https://hub.docker.com/r/soulter/astrbot"><img alt="Docker pull" src="https://img.shields.io/docker/pulls/soulter/astrbot.svg?color=76bad9"/></a>
-<a href="https://cloud.astrbot.app/market"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fapi.soulter.top%2Fastrbot%2Fplugin-num&query=%24.result&suffix=%E4%B8%AA&label=%E6%8F%92%E4%BB%B6%E5%B8%82%E5%9C%BA&cacheSeconds=3600"></a>
-<a href="https://gitcode.com/AstrBotDevs/AstrBot"><img src="https://gitcode.com/AstrBotDevs/AstrBot/star/badge.svg"></a>
-</div>
-
-<br>
-
-<a href="https://astrbot.app/">文档</a> ｜
-<a href="https://blog.astrbot.app/">博客</a> ｜
-<a href="https://astrbot.featurebase.app/roadmap">路线图</a> ｜
-<a href="https://github.com/AstrBotDevs/AstrBot/issues">问题提交</a> ｜
-<a href="mailto:community@astrbot.app">Email</a>
-
-</div>
-
-AstrBot 是一个开源的一站式 Agent 聊天机器人平台，可接入主流即时通讯应用，为个人、开发者和团队提供可靠、可扩展的对话式 AI 基础设施。无论你要构建个人 AI 伙伴、智能客服、自动化助手还是企业知识库，AstrBot 都能帮助你在即时通讯平台的工作流中快速构建可用于生产环境的 AI 应用。
-
-![screenshot_1 5x_postspark_2026-02-27_22-37-45](https://github.com/user-attachments/assets/f17cdb90-52d7-4773-be2e-ff64b566af6b)
-
-## 主要功能
-
-1. 💯 免费 & 开源。
-2. ✨ 内置出色的智能体运行框架（Agent Harness）。
-3. 🧩 [3000+ 个插件](https://cloud.astrbot.app/)可一键安装。
-4. 🌐 支持接入 QQ、微信、飞书、钉钉、Telegram、Slack 以及[更多平台](#支持的消息平台)。
-5. 🛡️ [Agent Sandbox](https://docs.astrbot.app/use/astrbot-agent-sandbox.html) 支持在隔离环境中安全地执行代码、调用 Shell，并在会话内复用资源。
-6. 🌈 支持 Web ChatUI。
-
-## 快速开始
-
-### Docker 部署（AstraHumanity）
-
-在本仓库根目录构建自带品牌 WebUI 的镜像：
+## 快速开始（Docker）
 
 ```bash
-docker build -t astrahumanity .
-docker run -d --name astrahumanity -p 6185:6185 \
-  -v /path/AstraHumanity/data:/AstraHumanity/data astrahumanity
+docker run -d --name astra-humanity --restart unless-stopped \
+  -p 3005:3005 \
+  -e DASHBOARD_PORT=3005 \
+  -e ASTRBOT_ROOT=/AstraHumanity \
+  -e ASTRBOT_PERSIST_PLUGIN_DEPS=1 \
+  -v /path/AstraHumanity/data:/AstraHumanity/data \
+  ghcr.io/yingo-server/astra-humanity:latest
 ```
 
-### 上游 AstrBot 的其它部署方式（不适用于本分叉）
+首次启动后访问 `http://<host>:3005`，使用启动日志中的管理员账号登录；忘记密码可执行 `docker exec astra-humanity astrbot password` 重置。
 
-以下方式均安装上游 AstrBot，**不是** AstraHumanity：雨云一键部署、上游 Docker 文档、AstrBot-desktop、AstrBot Launcher 以及宝塔/1Panel/CasaOS 面板部署。如需部署本分叉，请使用上面的源码安装或 Docker 构建方式。
+## 主要特性
 
-## ❤️ 赞助商
+- **动态人格**：对话式人格创建、客观要点（O）记录、第三方审查清洗回复、默认人格与会话级人格覆盖。
+- **原生设置融合**：场景模型（人格对话 / 要求摘要 / 人格审查）、提示词覆盖、模型使用场景提示与删除告警。
+- **多模型提供商**：对话 / Embedding / Rerank / TTS / STT / Decision 提供商模板，支持自定义 OpenAI 兼容端点。
+- **插件生态**：兼容上游 AstrBot 插件（`astrbot.api` 保持兼容），支持本地与市场安装、配置与页面扩展。
+- **消息平台**：QQ 官方机器人（WebSocket / Webhook）、OneBot v11、Telegram、Lark、Discord、微信等。
+- **Android 管理器**：CI 构建 Tauri 内置 Web 资源 APK 与无 WebView 轻量 APK。
 
-欢迎通过 [Afdian](https://afdian.com/a/astrbot_team) 或者[通过邮件](mailto:community@astrbot.app) 赞助我们。
-
-<p align="center">
-  <a target="_blank" href="https://astrbot.app/#/sponsors">
-    <img alt="sponsors" src="https://sponsors.astrbot.app/?v=1">
-  </a>
-</p>
-
-
-## 支持的消息平台
-
-将 AstrBot 连接到你常用的聊天平台。
-
-| 平台 | 维护方 |
-|---------|---------------|
-| **QQ** | 官方维护 |
-| **OneBot v11** | 官方维护 |
-| **Telegram** | 官方维护 |
-| **企微应用 & 企微智能机器人** | 官方维护 |
-| **微信公众号** | 官方维护 |
-| **飞书** | 官方维护 |
-| **钉钉** | 官方维护 |
-| **Slack** | 官方维护 |
-| **Discord** | 官方维护 |
-| **LINE** | 官方维护 |
-| **Satori** | 官方维护 |
-| **KOOK** | 官方维护 |
-| **Misskey** | 官方维护 |
-| **Mattermost** | 官方维护 |
-| **WhatsApp（将支持）** | 官方维护 |
-| [**Matrix**](https://github.com/stevessr/astrbot_plugin_matrix_adapter) | 社区维护 |
-| [**Rocket.Chat**](https://github.com/NET-Homeless/astrbot_plugin_rocket_chat_adapter) | 社区维护 |
-| [**VoceChat**](https://github.com/HikariFroya/astrbot_plugin_vocechat) | 社区维护 |
-
-## 支持的模型提供商
-
-| 提供商 | 类型 |
-|---------|---------------|
-| OpenAI 及兼容服务 | LLM |
-| Anthropic | LLM |
-| Google Gemini | LLM |
-| Moonshot AI | LLM |
-| 智谱 AI | LLM |
-| DeepSeek | LLM |
-| Ollama (本地部署) | LLM |
-| LM Studio (本地部署) | LLM |
-| [MiraRouter](https://mirarouter.com/) | LLM (API 网关, 支持所有模型) |
-| [胜算云](https://www.shengsuanyun.com/?from=CH_T70U2X9L) | LLM |
-| [AIHubMix](https://aihubmix.com/?aff=4bfH) | LLM (API 网关, 支持所有模型) |
-| [优云智算](https://www.compshare.cn/?ytag=GPU_YY-gh_astrbot&referral_code=FV7DcGowN4hB5UuXKgpE74) | LLM (API 网关, 支持所有模型) |
-| [302.AI](https://share.302.ai/rr1M3l) | LLM (API 网关, 支持所有模型)|
-| [小马算力](https://www.tokenpony.cn/3YPyf) | LLM (API 网关, 支持所有模型)|
-| [硅基流动](https://docs.siliconflow.cn/cn/usercases/use-siliconcloud-in-astrbot) | LLM (API 网关, 支持所有模型)  |
-| [PPIO 派欧云](https://ppio.com/user/register?invited_by=AIOONE) | LLM (API 网关, 支持所有模型) |
-| ModelScope | LLM |
-| OneAPI | LLM |
-| Dify | LLMOps 平台 |
-| 阿里云百炼应用 | LLMOps 平台 |
-| Coze | LLMOps 平台 |
-| OpenAI Whisper | 语音转文本 |
-| SenseVoice | 语音转文本 |
-| Xiaomi MiMo Omni | 语音转文本 |
-| [DeepSeek STT](https://api-docs.deepseek.com/zh-cn/guides/asr/) | 语音转文本 |
-| OpenAI TTS | 文本转语音 |
-| [DeepSeek TTS](https://api-docs.deepseek.com/zh-cn/guides/tts/) | 文本转语音 |
-| Gemini TTS | 文本转语音 |
-| GPT-Sovits-Inference | 文本转语音 |
-| GPT-Sovits | 文本转语音 |
-| FishAudio | 文本转语音 |
-| Edge TTS | 文本转语音 |
-| 阿里云百炼 TTS | 文本转语音 |
-| Azure TTS | 文本转语音 |
-| Minimax TTS | 文本转语音 |
-| Xiaomi MiMo TTS | 文本转语音 |
-| 火山引擎 TTS | 文本转语音 |
-
-## ❤️ 贡献
-
-欢迎任何 Issues/Pull Requests！只需要将你的更改提交到此项目 ：)
-
-### 如何贡献
-
-你可以通过查看问题或帮助审核 PR（拉取请求）来贡献。任何问题或 PR 都欢迎参与，以促进社区贡献。当然，这些只是建议，你可以以任何方式进行贡献。对于新功能的添加，请先通过 Issue 讨论。
-
-### 开发环境
-
-AstrBot 使用 `ruff` 进行代码格式化和检查。
+## 从源码运行
 
 ```bash
-git clone https://github.com/AstrBotDevs/AstrBot
-pip install pre-commit
-pre-commit install
+uv sync
+uv run main.py
 ```
 
-## 🌍 社区
+前端位于 `dashboard/`，使用 pnpm 构建：`cd dashboard && pnpm install && pnpm run build`。
 
-### QQ 群组
+## 许可
 
-我们有 15 个以上的交流群，详情请参阅[社区](https://docs.astrbot.app/community.html)。
-
-### Discord 频道
-
-<a href="https://discord.gg/hAVk6tgV36"><img alt="Discord_community" src="https://img.shields.io/badge/Discord-AstrBot-purple?style=for-the-badge&color=76bad9"></a>
-
-## ❤️ Special Thanks
-
-特别感谢所有 Contributors 和插件开发者对 AstrBot 的贡献 ❤️
-
-<a href="https://github.com/AstrBotDevs/AstrBot/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=AstrBotDevs/AstrBot&max=500&columns=17" />
-</a>
-
-开源伙伴 ❤️
-
-- [NapNeko/NapCatQQ](https://github.com/NapNeko/NapCatQQ) - 出色的猫猫框架
-- [Mai-with-u/MaiBot](https://github.com/Mai-with-u/MaiBot) - QQ 中强大的“数字生命”！
-
-## ⭐ Star History
-
-> [!TIP]
-> 如果本项目对您的生活 / 工作产生了帮助，或者您关注本项目的未来发展，请给项目 Star，这是我们维护这个开源项目的动力 <3
-
-<div align="center">
-
-[![Star History Chart](https://api.star-history.com/svg?repos=astrbotdevs/astrbot&type=Date)](https://star-history.com/#astrbotdevs/astrbot&Date)
-
-</div>
-
-<div align="center">
-
-_陪伴与能力从来不应该是对立面。我们希望创造的是一个既能理解情绪、给予陪伴，也能可靠完成工作的机器人。_
-
-_私は、高性能ですから!_
-
-<img src="https://files.astrbot.app/watashiwa-koseino-desukara.gif" width="100"/>
-
-</div>
+AGPL-3.0-or-later。AstraHumanity 是 AstrBot 的衍生作品，上游版权与许可声明见 [NOTICE-NewHuman.md](NOTICE-NewHuman.md)、[LICENSE-NewHuman.md](LICENSE-NewHuman.md) 与 [LICENSE](LICENSE)。

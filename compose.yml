@@ -1,18 +1,14 @@
-version: '3.8'
-
 services:
-  astrbot:
-    image: soulter/astrbot:latest
-    container_name: astrbot
-    restart: always
-    security_opt:
-      - no-new-privileges:true
+  astra-humanity:
+    image: ghcr.io/yingo-server/astra-humanity:latest
+    container_name: astra-humanity
+    restart: unless-stopped
     ports:
-      - "6185:6185" # AstrBot WebUI
-      - "6199:6199" # Optional. OneBot v11 WebSocket port
+      - "3005:3005"
     environment:
-      - TZ=Asia/Shanghai
+      TZ: Asia/Shanghai
+      DASHBOARD_PORT: "3005"
+      ASTRBOT_ROOT: /AstraHumanity
+      ASTRBOT_PERSIST_PLUGIN_DEPS: "1"
     volumes:
-      - ./data:/AstrBot/data
-      # - /etc/timezone:/etc/timezone:ro
-      - /etc/localtime:/etc/localtime:ro
+      - ./data:/AstraHumanity/data

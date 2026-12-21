@@ -13,7 +13,8 @@
     "addDialogPair": "添加对话对",
     "export": "导出",
     "import": "导入人格",
-    "more": "更多操作"
+    "more": "更多操作",
+    "createAndDialogue": "创建并开始对话"
   },
   "labels": {
     "presetDialogs": "预设对话 ({count} 对)",
@@ -67,7 +68,8 @@
     "chatPrefixPromptHelp": "日常聊天时附加在人格提示词前的引导语。",
     "postprocessPrompt": "人格审查提示词",
     "postprocessPromptHelp": "用于第三方审查员判断回复是否符合人格要求。",
-    "systemPromptHelp": "人格基础静态提示词；留空则使用「AI 与人格 → 人格基础提示词」中的全局默认值。"
+    "systemPromptHelp": "人格基础静态提示词；留空则使用「AI 与人格 → 人格基础提示词」中的全局默认值。",
+    "createThenDialogueHint": "填写人格 ID 并保存后，将在这里出现「与人格对话」；在对话里提出要求，即可逐步塑造人格。"
   },
   "dialog": {
     "create": {

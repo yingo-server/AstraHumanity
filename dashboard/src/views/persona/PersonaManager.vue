@@ -140,6 +140,7 @@
                 :is-default="persona.persona_id === defaultPersonaId"
                 @view="viewPersona(persona)"
                 @set-as-default="setAsDefaultPersona(persona)"
+                @dialogue="openDialogueForPersona(persona)"
                 @edit="editPersona(persona)"
                 @move="openMovePersonaDialog(persona)"
                 @delete="confirmDeletePersona(persona)"
@@ -188,6 +189,7 @@
     <PersonaForm
       v-model="showPersonaDialog"
       :editing-persona="editingPersona ?? undefined"
+      :focus-dialogue="focusDialogue"
       :current-folder-id="currentFolderId ?? undefined"
       :current-folder-name="currentFolderName ?? undefined"
       @saved="handlePersonaSaved"
@@ -605,6 +607,7 @@ export default defineComponent({
       moveDialogItem: null as Persona | Folder | null,
 
       defaultPersonaId: "" as string,
+      focusDialogue: false,
       defaultPersonaListener: null as (() => void) | null,
       settingDefaultLoading: false,
       viewRequestSeq: 0,
@@ -792,11 +795,19 @@ export default defineComponent({
     },
 
     openCreatePersonaDialog() {
+      this.focusDialogue = false;
       this.editingPersona = null;
       this.showPersonaDialog = true;
     },
 
     editPersona(persona: Persona) {
+      this.focusDialogue = false;
+      this.editingPersona = persona;
+      this.showPersonaDialog = true;
+    },
+
+    openDialogueForPersona(persona: Persona) {
+      this.focusDialogue = true;
       this.editingPersona = persona;
       this.showPersonaDialog = true;
     },
@@ -833,6 +844,7 @@ export default defineComponent({
 
     openEditFromViewDialog() {
       if (!this.viewingPersona) return;
+      this.focusDialogue = false;
       this.editingPersona = this.viewingPersona;
       this.showViewDialog = false;
       this.showPersonaDialog = true;
@@ -846,7 +858,11 @@ export default defineComponent({
     },
 
     openDialogueFromViewDialog() {
-      this.openEditFromViewDialog();
+      if (!this.viewingPersona) return;
+      this.focusDialogue = true;
+      this.editingPersona = this.viewingPersona;
+      this.showViewDialog = false;
+      this.showPersonaDialog = true;
     },
 
     handlePersonaSaved(message: string) {

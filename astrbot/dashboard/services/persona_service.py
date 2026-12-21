@@ -165,8 +165,6 @@ class PersonaService:
                     raise PersonaServiceError("客观要点格式不正确")
                 if len(str(text or "")) > MAX_OBJECTIVE_CHARS + 1:
                     raise PersonaServiceError("单条客观要点过长")
-        if not system_prompt and not (isinstance(messages, list) and messages):
-            raise PersonaServiceError("系统提示词或对话记录不能为空")
 
         self._validate_begin_dialogs(begin_dialogs)
 

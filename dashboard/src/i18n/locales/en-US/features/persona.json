@@ -13,7 +13,8 @@
     "addDialogPair": "Add Dialog Pair",
     "export": "Export",
     "import": "Import Persona",
-    "more": "More actions"
+    "more": "More actions",
+    "createAndDialogue": "Create & Start Dialogue"
   },
   "labels": {
     "presetDialogs": "Preset Dialogs ({count} pairs)",
@@ -67,7 +68,8 @@
     "chatPrefixPromptHelp": "Guidance prepended to the persona prompt during chat.",
     "postprocessPrompt": "Persona review prompt",
     "postprocessPromptHelp": "System prompt used by the third-person reviewer.",
-    "systemPromptHelp": "Base static persona prompt. Leave blank to use the global default from AI & Persona → Base Persona Prompt."
+    "systemPromptHelp": "Base static persona prompt. Leave blank to use the global default from AI & Persona → Base Persona Prompt.",
+    "createThenDialogueHint": "After choosing a persona ID and saving, the dialogue panel appears here. Send requirements in the conversation to shape the persona."
   },
   "dialog": {
     "create": {

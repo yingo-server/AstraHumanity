@@ -13,7 +13,8 @@
     "addDialogPair": "会話ペアを追加",
     "export": "エクスポート",
     "import": "ペルソナをインポート",
-    "more": "その他の操作"
+    "more": "その他の操作",
+    "createAndDialogue": "作成して対話を開始"
   },
   "labels": {
     "presetDialogs": "プリセット会話（{count} 組）",
@@ -67,7 +68,8 @@
     "chatPrefixPromptHelp": "チャット時にペルソナのプロンプトの前に付ける前置き文。",
     "postprocessPrompt": "ペルソナ審査プロンプト",
     "postprocessPromptHelp": "第三者審査員が返信の適合性を判断するためのシステムプロンプト。",
-    "systemPromptHelp": "人格の基本静的プロンプト。空欄のままにすると「AI とペルソナ → 基本プロンプト」のグローバル既定値を使用します。"
+    "systemPromptHelp": "人格の基本静的プロンプト。空欄のままにすると「AI とペルソナ → 基本プロンプト」のグローバル既定値を使用します。",
+    "createThenDialogueHint": "人格 ID を入力して保存すると、ここに「人格との対話」パネルが表示されます。対話で要望を送って人格を育てます。"
   },
   "dialog": {
     "create": {

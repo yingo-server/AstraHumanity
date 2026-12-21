@@ -96,8 +96,19 @@
             </v-col>
 
             <v-col cols="12" md="6" class="persona-panels-col">
+        <v-alert
+          v-if="!activePersonaId"
+          type="info"
+          variant="tonal"
+          density="compact"
+          class="mb-4"
+          icon="mdi-forum-outline"
+        >
+          {{ tm("form.createThenDialogueHint") }}
+        </v-alert>
         <section
           v-if="activePersonaId"
+          ref="dialogueCardRef"
           class="persona-dialogue-section mt-4"
         >
           <v-card variant="outlined" class="persona-dialogue-card">
@@ -314,7 +325,7 @@
           :disabled="!formValid"
           @click="savePersona"
         >
-          {{ tm("buttons.save") }}
+          {{ activePersonaId ? tm("buttons.save") : tm("buttons.createAndDialogue") }}
         </v-btn>
       </v-card-actions>
     </v-card>
@@ -322,7 +333,7 @@
 </template>
 
 <script setup>
-import { computed, reactive, ref, watch } from "vue";
+import { computed, nextTick, reactive, ref, watch } from "vue";
 import { personaApi, skillApi, toolApi } from "@/api/v1";
 import { useModuleI18n } from "@/i18n/composables";
 import {
@@ -340,6 +351,10 @@ const props = defineProps({
   editingPersona: {
     type: Object,
     default: null,
+  },
+  focusDialogue: {
+    type: Boolean,
+    default: false,
   },
   currentFolderId: {
     type: String,
@@ -363,6 +378,7 @@ const confirmDialog = useConfirmDialog();
 
 const saving = ref(false);
 const formValid = ref(false);
+const dialogueCardRef = ref<HTMLElement | null>(null);
 const expandedPanels = ref([]);
 const promptPanels = ref([]);
 const availableTools = ref(null);
@@ -628,6 +644,11 @@ watch(
     activePersonaId.value = persona?.persona_id || null;
     initializeForm(persona);
     syncDialogue(persona);
+    if (props.focusDialogue && activePersonaId.value) {
+      nextTick(() => {
+        dialogueCardRef.value?.scrollIntoView({ block: "start" });
+      });
+    }
     if (!persona) {
       loadExistingPersonaIds();
     }
