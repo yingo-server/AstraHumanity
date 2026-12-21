@@ -1,4 +1,5 @@
 import { computed, nextTick, ref, type Ref } from 'vue'
+import { resolveErrorMessage } from '@/utils/errorUtils'
 import { providerApi } from '@/api/v1'
 import { formatContextLimit, type ProviderModelMetadata } from '@/utils/providerMetadata'
 
@@ -178,6 +179,7 @@ export function useProviderModelConfigDialog(options: UseProviderModelConfigDial
 
   async function saveEditedProvider() {
     if (!providerEditData.value) return
+    const savingId = providerEditData.value.id
     const form = providerEditForm.value
     if (form && !(await form.validate()).valid) {
       // Reveal validation errors in the collapsed request parameters.
@@ -186,7 +188,7 @@ export function useProviderModelConfigDialog(options: UseProviderModelConfigDial
       return
     }
 
-    savingProviders.value.push(providerEditData.value.id)
+    savingProviders.value.push(savingId)
     try {
       const isAdding = providerEditMode.value === 'add'
       const sourceId = providerEditData.value.provider_source_id || selectedProviderSource.value?.id
@@ -218,9 +220,9 @@ export function useProviderModelConfigDialog(options: UseProviderModelConfigDial
       showProviderEditDialog.value = false
       await loadConfig()
     } catch (err: any) {
-      showMessage(err.response?.data?.message || err.message || tm('providerSources.saveError'), 'error')
+      showMessage(resolveErrorMessage(err, tm('providerSources.saveError')), 'error')
     } finally {
-      savingProviders.value = savingProviders.value.filter(id => id !== providerEditData.value?.id)
+      savingProviders.value = savingProviders.value.filter(id => id !== savingId)
     }
   }
 

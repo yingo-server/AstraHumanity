@@ -262,13 +262,18 @@ export default defineComponent({
         const exportData = {
           schema_version: 2,
           persona_id: this.persona.persona_id,
-          system_prompt: this.persona.system_prompt,
-          begin_dialogs: this.persona.begin_dialogs || [],
-          tools: this.persona.tools ?? null,
-          skills: this.persona.skills ?? null,
-          custom_error_message: this.persona.custom_error_message ?? null,
-          chat_prefix_prompt: this.persona.chat_prefix_prompt ?? "",
-          postprocess_prompt: this.persona.postprocess_prompt ?? "",
+          system_prompt: detail.system_prompt ?? this.persona.system_prompt,
+          begin_dialogs: detail.begin_dialogs ?? this.persona.begin_dialogs ?? [],
+          tools: detail.tools !== undefined ? detail.tools : (this.persona.tools ?? null),
+          skills: detail.skills !== undefined ? detail.skills : (this.persona.skills ?? null),
+          custom_error_message:
+            detail.custom_error_message !== undefined
+              ? detail.custom_error_message
+              : (this.persona.custom_error_message ?? null),
+          chat_prefix_prompt:
+            detail.chat_prefix_prompt ?? this.persona.chat_prefix_prompt ?? "",
+          postprocess_prompt:
+            detail.postprocess_prompt ?? this.persona.postprocess_prompt ?? "",
           messages: detail.messages || [],
           objectives: detail.objectives || [],
         };

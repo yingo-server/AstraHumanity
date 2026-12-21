@@ -327,6 +327,7 @@
 </template>
 
 <script setup>
+import { resolveErrorMessage } from "@/utils/errorUtils";
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { botApi, fileApi, systemConfigApi } from "@/api/v1";
 import AddNewPlatform from "@/components/platform/AddNewPlatform.vue";
@@ -588,8 +589,7 @@ function showSuccess(message) {
 }
 
 function showError(error) {
-  const message =
-    error?.response?.data?.message || error?.message || String(error);
+  const message = resolveErrorMessage(error, tm("messages.operationFailed"));
   showToast({ message, type: "error" });
 }
 </script>

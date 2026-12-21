@@ -142,6 +142,7 @@
                     :supports-reasoning="supportsReasoning"
                     :format-context-limit="formatContextLimit"
                     :testing-providers="testingProviders"
+                    :saving-providers="savingProviderToggles"
                     :scene-usage="(id) => providerSceneUsage.get(String(id)) || []"
                     :tm="tm"
                     @fetch-models="fetchAvailableModels"
@@ -372,6 +373,7 @@ const {
   loadingModels,
   savingSource,
   testingProviders,
+  savingProviderToggles,
   isSourceModified,
   configSchema,
   providerSourceSchema,

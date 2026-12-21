@@ -605,7 +605,7 @@ export function useProviderSources(options: UseProviderSourcesOptions) {
       showMessage(response.data.message || tm('providerSources.saveSuccess'))
       return true
     } catch (error: any) {
-      showMessage(error.response?.data?.message || error.message || tm('providerSources.saveError'), 'error')
+      showMessage(resolveErrorMessage(error, tm('providerSources.saveError')), 'error')
       return false
     } finally {
       savingSource.value = false
@@ -641,7 +641,7 @@ export function useProviderSources(options: UseProviderSourcesOptions) {
         throw new Error(response.data.message || tm('models.fetchError'))
       }
     } catch (error: any) {
-      showMessage(error.response?.data?.message || error.message || tm('models.fetchError'), 'error')
+      showMessage(resolveErrorMessage(error, tm('models.fetchError')), 'error')
     } finally {
       loadingModels.value = false
     }
@@ -702,7 +702,7 @@ export function useProviderSources(options: UseProviderSourcesOptions) {
       providers.value.push(newProvider)
       showMessage(res.data.message || tm('models.addSuccess', { model: modelName }))
     } catch (error: any) {
-      showMessage(error.response?.data?.message || error.message || tm('providerSources.saveError'), 'error')
+      showMessage(resolveErrorMessage(error, tm('providerSources.saveError')), 'error')
     } finally {
       await loadConfig()
     }
@@ -802,7 +802,7 @@ export function useProviderSources(options: UseProviderSourcesOptions) {
       showMessage(response.data.message || tm('messages.success.statusUpdate'))
       return true
     } catch (error: any) {
-      showMessage(error.response?.data?.message || error.message || tm('providerSources.saveError'), 'error')
+      showMessage(resolveErrorMessage(error, tm('providerSources.saveError')), 'error')
       return false
     } finally {
       await loadConfig()
@@ -815,14 +815,16 @@ export function useProviderSources(options: UseProviderSourcesOptions) {
     try {
       const startTime = performance.now()
       const response = await providerApi.test(String(provider.id))
-      if (response.data.status === 'ok' && response.data.data.error === null) {
+      const data = response.data?.data
+      if (response.data?.status === 'ok' && data && typeof data === 'object' && data.error == null) {
         const latency = Math.max(0, Math.round(performance.now() - startTime))
         showMessage(tm('models.testSuccessWithLatency', { id: provider.id, latency }))
       } else {
-        throw new Error(response.data.data.error || tm('models.testError'))
+        const detail = data && typeof data === 'object' ? data.error : ''
+        throw new Error(detail || tm('models.testError'))
       }
     } catch (error: any) {
-      showMessage(error.response?.data?.message || error.message || tm('models.testError'), 'error')
+      showMessage(resolveErrorMessage(error, tm('models.testError')), 'error')
     } finally {
       testingProviders.value = testingProviders.value.filter((id) => id !== provider.id)
     }
