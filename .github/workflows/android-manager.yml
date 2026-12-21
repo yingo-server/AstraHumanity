@@ -3,13 +3,13 @@ name: Android Manager APKs
 on:
   push:
     branches: [main]
+    tags:
+      - "v*"
     paths:
       - "manager/**"
       - "dashboard/**"
       - "brand/**"
       - ".github/workflows/android-manager.yml"
-  tags:
-    - "v*"
   workflow_dispatch:
 
 concurrency:
