@@ -499,7 +499,12 @@ class BotConfigRequest(OpenModel):
     enable: bool | None = None
     config: dict[str, Any] | None = None
 
-    def to_dashboard_config(self, *, fallback_id: str | None = None) -> dict[str, Any]:
+    def to_dashboard_config(
+        self,
+        *,
+        fallback_id: str | None = None,
+        inject_default_enabled: bool = True,
+    ) -> dict[str, Any]:
         config = dict(
             self.config
             or self.model_dump(
@@ -517,7 +522,7 @@ class BotConfigRequest(OpenModel):
             config["enable"] = self.enabled
         elif self.enable is not None:
             config["enable"] = self.enable
-        elif "enable" not in config:
+        elif inject_default_enabled and "enable" not in config:
             config["enable"] = True
         return config
 

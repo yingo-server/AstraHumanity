@@ -793,7 +793,7 @@ export const backupApi = {
       openApiV1.checkBackup({ path: { filename } }),
     );
   },
-  import(filename: string, confirmed = true) {
+  import(filename: string, confirmed = false) {
     return typed<any>(
       openApiV1.importBackup({
         path: { filename },

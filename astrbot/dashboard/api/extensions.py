@@ -127,6 +127,8 @@ async def update_command(
             ),
             service,
         )
+    if "permission_group" not in payload.model_fields_set:
+        raise ApiError("No recognized command update field", status_code=400)
     return await _update_command_permission(
         CommandPermissionRequest(
             handler_full_name=command_id,

@@ -397,6 +397,7 @@
 import { computed, onMounted, ref } from "vue";
 import { useTheme } from "vuetify";
 import { botApi, cronApi } from "@/api/v1";
+import { resolveErrorMessage } from "@/utils/errorUtils";
 import { useModuleI18n } from "@/i18n/composables";
 import OutlinedActionListItem from "@/components/shared/OutlinedActionListItem.vue";
 import StyledMenu from "@/components/shared/StyledMenu.vue";
@@ -706,6 +707,7 @@ async function toggleJob(job: any) {
 }
 
 async function deleteJob(job: any) {
+  if (!window.confirm(tm("messages.deleteConfirm"))) return;
   try {
     const res = await cronApi.delete(job.job_id);
     if (res.data.status === "ok") {
@@ -715,7 +717,7 @@ async function deleteJob(job: any) {
       toast(res.data.message || tm("messages.deleteFailed"), "error");
     }
   } catch (e: any) {
-    toast(e?.response?.data?.message || tm("messages.deleteFailed"), "error");
+    toast(resolveErrorMessage(e, tm("messages.deleteFailed")), "error");
   }
 }
 

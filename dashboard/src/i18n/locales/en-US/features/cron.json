@@ -168,6 +168,7 @@
     "createSuccess": "Created successfully",
     "createFailed": "Failed to create",
     "runStarted": "Started",
-    "runFailed": "Failed to run"
+    "runFailed": "Failed to run",
+    "deleteConfirm": "Delete this scheduled task?"
   }
 }

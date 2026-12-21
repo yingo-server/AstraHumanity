@@ -400,6 +400,7 @@ const exportTaskId = ref(null)
 const exportProgress = ref({ current: 0, total: 100, message: '' })
 const exportResult = ref(null)
 const exportError = ref('')
+const exportPollAttempts = ref(0)
 
 // 导入状态
 const importStatus = ref('idle') // idle, uploading, confirm, processing, completed, failed
@@ -407,6 +408,7 @@ const importFile = ref(null)
 const importTaskId = ref(null)
 const importProgress = ref({ current: 0, total: 100, message: '' })
 const importError = ref('')
+const importPollAttempts = ref(0)
 const uploadedFilename = ref('')  // 已上传的文件名
 const checkResult = ref(null)     // 预检查结果
 
@@ -529,26 +531,35 @@ const pollExportProgress = async () => {
     try {
         const response = await backupApi.progress(exportTaskId.value)
 
-        if (response.data.status === 'ok') {
-            const data = response.data.data
-            
-            if (data.status === 'processing' && data.progress) {
-                exportProgress.value = {
-                    current: data.progress.current || 0,
-                    total: data.progress.total || 100,
-                    message: data.progress.message || ''
-                }
-                setTimeout(pollExportProgress, 1000)
-            } else if (data.status === 'completed') {
-                exportStatus.value = 'completed'
-                exportResult.value = data.result
-                loadBackupList()
-            } else if (data.status === 'failed') {
-                exportStatus.value = 'failed'
-                exportError.value = data.error || 'Export failed'
-            } else {
-                setTimeout(pollExportProgress, 1000)
+        if (response.data.status !== 'ok') {
+            exportStatus.value = 'failed'
+            exportError.value = response.data.message || 'Failed to get export progress'
+            return
+        }
+        const data = response.data.data || {}
+        exportPollAttempts.value += 1
+        if (exportPollAttempts.value > 900) {
+            exportStatus.value = 'failed'
+            exportError.value = 'Export timed out'
+            return
+        }
+        if (data.status === 'processing' && data.progress) {
+            exportProgress.value = {
+                current: data.progress.current || 0,
+                total: data.progress.total || 100,
+                message: data.progress.message || ''
             }
+            setTimeout(pollExportProgress, 1000)
+        } else if (data.status === 'completed') {
+            exportPollAttempts.value = 0
+            exportStatus.value = 'completed'
+            exportResult.value = data.result
+            loadBackupList()
+        } else if (data.status === 'failed') {
+            exportStatus.value = 'failed'
+            exportError.value = data.error || 'Export failed'
+        } else {
+            setTimeout(pollExportProgress, 1000)
         }
     } catch (error) {
         exportStatus.value = 'failed'
@@ -558,6 +569,7 @@ const pollExportProgress = async () => {
 
 // 重置导出状态
 const resetExport = () => {
+    exportPollAttempts.value = 0
     exportStatus.value = 'idle'
     exportTaskId.value = null
     exportProgress.value = { current: 0, total: 100, message: '' }
@@ -577,6 +589,8 @@ const uploadAndCheck = async () => {
         if (uploader.status.value === 'error') {
             importStatus.value = 'failed'
             importError.value = uploader.errorMessage.value
+        } else {
+            importStatus.value = 'idle'
         }
         return
     }
@@ -662,24 +676,33 @@ const pollImportProgress = async () => {
     try {
         const response = await backupApi.progress(importTaskId.value)
 
-        if (response.data.status === 'ok') {
-            const data = response.data.data
-            
-            if (data.status === 'processing' && data.progress) {
-                importProgress.value = {
-                    current: data.progress.current || 0,
-                    total: data.progress.total || 100,
-                    message: data.progress.message || ''
-                }
-                setTimeout(pollImportProgress, 1000)
-            } else if (data.status === 'completed') {
-                importStatus.value = 'completed'
-            } else if (data.status === 'failed') {
-                importStatus.value = 'failed'
-                importError.value = data.error || 'Import failed'
-            } else {
-                setTimeout(pollImportProgress, 1000)
+        if (response.data.status !== 'ok') {
+            importStatus.value = 'failed'
+            importError.value = response.data.message || 'Failed to get import progress'
+            return
+        }
+        const data = response.data.data || {}
+        importPollAttempts.value += 1
+        if (importPollAttempts.value > 900) {
+            importStatus.value = 'failed'
+            importError.value = 'Import timed out'
+            return
+        }
+        if (data.status === 'processing' && data.progress) {
+            importProgress.value = {
+                current: data.progress.current || 0,
+                total: data.progress.total || 100,
+                message: data.progress.message || ''
             }
+            setTimeout(pollImportProgress, 1000)
+        } else if (data.status === 'completed') {
+            importPollAttempts.value = 0
+            importStatus.value = 'completed'
+        } else if (data.status === 'failed') {
+            importStatus.value = 'failed'
+            importError.value = data.error || 'Import failed'
+        } else {
+            setTimeout(pollImportProgress, 1000)
         }
     } catch (error) {
         importStatus.value = 'failed'
@@ -692,6 +715,7 @@ const resetImport = async () => {
     // 取消并清理可能存在的上传会话（包括失败后可续传的会话）
     await uploader.cancel()
 
+    importPollAttempts.value = 0
     importStatus.value = 'idle'
     importFile.value = null
     importTaskId.value = null

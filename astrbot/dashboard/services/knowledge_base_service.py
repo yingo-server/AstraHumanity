@@ -440,6 +440,22 @@ class KnowledgeBaseService:
         current_kb = await self.get_kb_manager().get_kb(kb_id)
         if not current_kb:
             raise KnowledgeBaseServiceError("知识库不存在")
+        kb_manager = self.get_kb_manager()
+        if "embedding_provider_id" in provided_updates:
+            emb_id = provided_updates.get("embedding_provider_id")
+            emb_provider = (
+                await kb_manager.provider_manager.get_provider_by_id(emb_id)
+                if emb_id
+                else None
+            )
+            if not emb_provider or not isinstance(emb_provider, EmbeddingProvider):
+                raise KnowledgeBaseServiceError("嵌入模型不存在或类型错误")
+        if "rerank_provider_id" in provided_updates:
+            rr_id = provided_updates.get("rerank_provider_id")
+            if rr_id:
+                rr_provider = await kb_manager.provider_manager.get_provider_by_id(rr_id)
+                if not isinstance(rr_provider, RerankProvider):
+                    raise KnowledgeBaseServiceError("重排序模型不存在")
         current = current_kb.kb
         update_data = {key: getattr(current, key, None) for key in update_keys}
         update_data.update(provided_updates)
@@ -813,15 +829,29 @@ class KnowledgeBaseService:
         payload = self._payload(data)
         query = payload.get("query")
         kb_names = payload.get("kb_names")
-        debug = payload.get("debug", False)
+        kb_id = payload.get("kb_id")
+        debug = payload.get("debug", False) is True
 
-        if not query:
+        if not isinstance(query, str) or not query.strip():
             raise KnowledgeBaseServiceError("缺少参数 query")
+        query = query.strip()[:2000]
         kb_manager = self.get_kb_manager()
-        if not kb_names or not isinstance(kb_names, list):
-            raise KnowledgeBaseServiceError("缺少参数 kb_names 或格式错误")
+        if kb_id:
+            kb_helper = await kb_manager.get_kb(str(kb_id))
+            if not kb_helper:
+                raise KnowledgeBaseServiceError("知识库不存在")
+            kb_names = [kb_helper.kb.kb_name]
+        if not isinstance(kb_names, list) or not kb_names:
+            raise KnowledgeBaseServiceError("缺少参数 kb_ids 或格式错误")
+        kb_names = [str(name).strip() for name in kb_names if str(name).strip()]
+        if not kb_names:
+            raise KnowledgeBaseServiceError("缺少参数 kb_ids 或格式错误")
 
-        top_k = payload.get("top_k", 5)
+        try:
+            top_k = int(payload.get("top_k", 5))
+        except (TypeError, ValueError):
+            top_k = 5
+        top_k = max(1, min(top_k, 50))
         config = self.core_lifecycle.astrbot_config
         results = await kb_manager.retrieve(
             query=query,

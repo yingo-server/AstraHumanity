@@ -56,6 +56,29 @@ class StatServiceError(Exception):
     pass
 
 
+def _validate_public_http_url(url: str | None, label: str) -> str:
+    """Validate http(s) URL and reject literal local/private hosts (SSRF guard)."""
+    import ipaddress
+    from urllib.parse import urlsplit
+
+    text = str(url or "").strip().rstrip("/")
+    if not text:
+        raise StatServiceError(f"{label} is required")
+    parsed = urlsplit(text)
+    if parsed.scheme.lower() not in {"http", "https"} or not parsed.hostname:
+        raise StatServiceError(f"{label} must be a valid http(s) URL")
+    host = parsed.hostname.lower().strip("[]")
+    if host in {"localhost", "metadata.google.internal"} or host.endswith(".localhost"):
+        raise StatServiceError(f"{label} must point to a public host")
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        ip = None
+    if ip is not None and not ip.is_global:
+        raise StatServiceError(f"{label} must point to a public host")
+    return text
+
+
 # Speed tests download real payloads, so these budgets stop a single click
 # from pulling tens of megabytes.
 _SPEED_SAMPLE_SECONDS = 6.0
@@ -711,6 +734,10 @@ class StatService:
             target_url = "https://github.com/AstrBotDevs/AstrBot/raw/refs/heads/master/.python-version"
             # An empty proxy_url means "no acceleration", so GitHub is tested directly.
             normalized_proxy = (proxy_url or "").strip().rstrip("/")
+            if normalized_proxy:
+                normalized_proxy = _validate_public_http_url(
+                    normalized_proxy, "proxy_url"
+                )
             test_url = (
                 f"{normalized_proxy}/{target_url}" if normalized_proxy else target_url
             )
@@ -757,9 +784,9 @@ class StatService:
             if not normalized_url:
                 raise StatServiceError("index_url is required")
 
-            parsed = urlparse(normalized_url)
-            if parsed.scheme not in ("http", "https") or not parsed.netloc:
-                raise StatServiceError("index_url must be a valid http(s) URL")
+            normalized_url = _validate_public_http_url(
+                normalized_url, "index_url"
+            )
 
             start_time = time.time()
             async with (
@@ -809,9 +836,9 @@ class StatService:
             if not normalized_url:
                 raise StatServiceError("index_url is required")
 
-            parsed = urlparse(normalized_url)
-            if parsed.scheme not in ("http", "https") or not parsed.netloc:
-                raise StatServiceError("index_url must be a valid http(s) URL")
+            normalized_url = _validate_public_http_url(
+                normalized_url, "index_url"
+            )
 
             async with aiohttp.ClientSession() as session:
                 # pip ships a single platform independent wheel and every mirror
@@ -936,6 +963,10 @@ class StatService:
         """
         try:
             normalized_proxy = (proxy_url or "").strip().rstrip("/")
+            if normalized_proxy:
+                normalized_proxy = _validate_public_http_url(
+                    normalized_proxy, "proxy_url"
+                )
             test_url = (
                 f"{normalized_proxy}/{_GITHUB_SPEED_TARGET_URL}"
                 if normalized_proxy

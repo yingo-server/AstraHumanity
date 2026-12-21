@@ -63,9 +63,9 @@ async def _run(operation, *, prefix: str):
         return ok(result)
     except (KnowledgeBaseServiceError, ValueError) as exc:
         return error(str(exc))
-    except Exception as exc:
-        logger.error("%s: %s", prefix, exc, exc_info=True)
-        return error(f"{prefix}: {exc!s}")
+    except Exception:
+        logger.error("%s failed", prefix, exc_info=True)
+        return error(f"{prefix}")
 
 
 async def _run_json(

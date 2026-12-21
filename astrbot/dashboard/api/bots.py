@@ -111,7 +111,7 @@ async def update_bot_by_id(
     bot_id = _required_text(payload.bot_id, "bot_id")
     await service.update_bot(
         bot_id,
-        payload.to_dashboard_config(fallback_id=bot_id),
+        payload.to_dashboard_config(fallback_id=bot_id, inject_default_enabled=False),
     )
     return ok(message="更新平台配置成功~")
 
@@ -182,7 +182,7 @@ async def update_bot(
     _auth: AuthContext = Depends(require_bot_scope),
     service: BotConfigService = Depends(get_service),
 ):
-    await service.update_bot(bot_id, payload.to_dashboard_config(fallback_id=bot_id))
+    await service.update_bot(bot_id, payload.to_dashboard_config(fallback_id=bot_id, inject_default_enabled=False))
     return ok(message="更新平台配置成功~")
 
 
