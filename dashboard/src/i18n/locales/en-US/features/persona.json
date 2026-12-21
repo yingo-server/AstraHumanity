@@ -99,7 +99,7 @@
     "deleteConfirm": "Are you sure you want to delete persona \"{id}\"? This action cannot be undone.",
     "deleteSuccess": "Deleted successfully",
     "deleteError": "Delete failed",
-    "exportConfirm": "Export includes persona details, conversation history, objective notes and prompt overrides; tool/skill selections are not included. Continue?",
+    "exportConfirm": "Export includes persona details, conversation history, objective notes, prompt overrides, and tool/skill selections (not the concrete tool/skill definitions). Continue?",
     "exportSuccess": "Exported successfully",
     "exportError": "Export failed: {error}",
     "importSuccess": "Persona imported with conversation history and objective notes",

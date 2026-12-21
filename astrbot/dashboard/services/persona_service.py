@@ -429,6 +429,7 @@ class PersonaService:
         return {
             "persona_id": persona.persona_id,
             "system_prompt": persona.system_prompt,
+            "system_prompt_override": getattr(persona, "system_prompt_override", None),
             "begin_dialogs": persona.begin_dialogs or [],
             "tools": (persona.tools or []) if empty_lists_for_tools else persona.tools,
             "skills": (skills or []) if empty_lists_for_tools else skills,

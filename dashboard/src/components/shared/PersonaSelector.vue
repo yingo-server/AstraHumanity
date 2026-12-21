@@ -41,7 +41,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from "vue";
+import { ref, computed, onMounted , onBeforeUnmount } from "vue";
 import { personaApi } from "@/api/v1";
 import BaseFolderItemSelector from "@/components/folder/BaseFolderItemSelector.vue";
 import PersonaForm from "./PersonaForm.vue";
@@ -291,6 +291,10 @@ function handleError(error: string) {
 onMounted(() => {
   loadFolderTree();
   window.addEventListener("astrbot:persona-saved", onExternalPersonaSaved);
+});
+
+onBeforeUnmount(() => {
+  window.removeEventListener("astrbot:persona-saved", onExternalPersonaSaved);
 });
 
 function onExternalPersonaSaved(event: Event) {

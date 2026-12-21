@@ -68,7 +68,7 @@
           </v-list-item>
           <v-divider class="my-1" />
           <v-list-item
-            v-if="persona.persona_id !== 'default'"
+            v-if="!isDefault && persona.persona_id !== 'default'"
             @click.stop="$emit('delete')"
             class="text-error"
           >
@@ -254,10 +254,8 @@ export default defineComponent({
         const detailRes = await personaApi.get(this.persona.persona_id);
         if (detailRes.data?.status !== "ok") {
           throw new Error(
-            resolveErrorMessage(
-              { response: detailRes },
+            detailRes.data?.message ||
               this.tm("messages.exportError", { error: "" }),
-            ),
           );
         }
         const detail = detailRes.data?.data || {};
@@ -287,16 +285,20 @@ export default defineComponent({
         URL.revokeObjectURL(url);
 
         // 通过事件通知父组件显示成功消息
-        this.$emit("export", this.tm("messages.exportSuccess"));
+        this.$emit("export", {
+          ok: true,
+          message: this.tm("messages.exportSuccess"),
+        });
       } catch (error: any) {
         console.error("导出人格失败:", error);
         // 通过事件通知父组件显示错误消息
-        this.$emit(
-          "export",
-          this.tm("messages.exportError", {
-            error: resolveErrorMessage(error, String(error)),
-          }),
-        );
+        this.$emit("export", {
+          ok: false,
+          message: resolveErrorMessage(
+            error,
+            this.tm("messages.exportError", { error: "" }),
+          ),
+        });
       }
     },
   },

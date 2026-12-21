@@ -347,6 +347,7 @@ async def require_system_scope(request: Request) -> AuthContext:
     return await require_scope(request, "system")
 
 
+
 async def optional_system_auth(request: Request) -> AuthContext | None:
     if not _has_auth_credentials(request):
         return None

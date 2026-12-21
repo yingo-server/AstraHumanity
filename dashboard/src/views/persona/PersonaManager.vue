@@ -190,6 +190,7 @@
       v-model="showPersonaDialog"
       :editing-persona="editingPersona ?? undefined"
       :focus-dialogue="focusDialogue"
+      :default-persona-id="defaultPersonaId"
       :current-folder-id="currentFolderId ?? undefined"
       :current-folder-name="currentFolderName ?? undefined"
       @saved="handlePersonaSaved"
@@ -608,6 +609,7 @@ export default defineComponent({
 
       defaultPersonaId: "" as string,
       focusDialogue: false,
+      externalPersonaListener: null as (() => void) | null,
       defaultPersonaListener: null as (() => void) | null,
       settingDefaultLoading: false,
       viewRequestSeq: 0,
@@ -688,12 +690,23 @@ export default defineComponent({
         this.defaultPersonaListener,
       );
     }
+    if (this.externalPersonaListener) {
+      window.removeEventListener(
+        "astrbot:persona-saved",
+        this.externalPersonaListener,
+      );
+    }
   },
   async mounted() {
     this.defaultPersonaListener = () => this.loadDefaultPersona();
     window.addEventListener(
       "astrbot:default-persona-changed",
       this.defaultPersonaListener,
+    );
+    this.externalPersonaListener = () => this.refreshCurrentFolder();
+    window.addEventListener(
+      "astrbot:persona-saved",
+      this.externalPersonaListener,
     );
     await this.initialize();
   },
@@ -967,12 +980,20 @@ export default defineComponent({
     },
 
     // 导出/导入操作
-    handlePersonaExport(message: string) {
-      // 根据消息内容判断成功还是失败
-      if (message.includes(this.tm("messages.exportSuccess"))) {
-        this.showSuccess(message);
+    handlePersonaExport(payload: string | { ok: boolean; message: string }) {
+      if (typeof payload === "string") {
+        // Backwards compatible with callers emitting plain strings.
+        if (payload.includes(this.tm("messages.exportSuccess"))) {
+          this.showSuccess(payload);
+        } else {
+          this.showError(payload);
+        }
+        return;
+      }
+      if (payload?.ok) {
+        this.showSuccess(payload.message);
       } else {
-        this.showError(message);
+        this.showError(payload?.message || this.tm("messages.exportError", { error: "" }));
       }
     },
 
@@ -995,6 +1016,10 @@ export default defineComponent({
         try {
           data = JSON.parse(text);
         } catch (e) {
+          this.showError(this.tm("messages.importFormatError"));
+          return;
+        }
+        if (!data || typeof data !== "object" || Array.isArray(data)) {
           this.showError(this.tm("messages.importFormatError"));
           return;
         }
@@ -1030,11 +1055,12 @@ export default defineComponent({
 
         let renamed = false;
         if (existingIds.includes(personaId)) {
-          personaId = `${personaId}_imported`;
-          // 如果 _imported 也存在，加数字后缀
+          const baseId = personaId;
           let counter = 1;
+          personaId = `${baseId}_imported`;
+          // 如果 _imported 也存在，加数字后缀
           while (existingIds.includes(personaId)) {
-            personaId = `${data.persona_id}_imported_${counter}`;
+            personaId = `${baseId}_imported_${counter}`;
             counter++;
           }
           renamed = true;

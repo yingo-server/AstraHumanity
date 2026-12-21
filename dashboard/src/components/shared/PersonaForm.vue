@@ -306,7 +306,7 @@
 
       <v-card-actions class="persona-form-actions">
         <v-btn
-          v-if="activePersonaId && activePersonaId !== 'default'"
+          v-if="activePersonaId && activePersonaId !== 'default' && activePersonaId !== defaultPersonaId"
           color="error"
           variant="text"
           :disabled="saving"
@@ -355,6 +355,10 @@ const props = defineProps({
   focusDialogue: {
     type: Boolean,
     default: false,
+  },
+  defaultPersonaId: {
+    type: String,
+    default: "",
   },
   currentFolderId: {
     type: String,
@@ -433,7 +437,8 @@ const systemPromptRules = computed(() => [
 function initializeForm(persona = null) {
   Object.assign(personaForm, {
     persona_id: persona?.persona_id || "",
-    system_prompt: persona?.system_prompt || "",
+    system_prompt:
+      persona?.system_prompt_override ?? persona?.system_prompt ?? "",
     custom_error_message: persona?.custom_error_message || "",
     chat_prefix_prompt: persona?.chat_prefix_prompt || "",
     postprocess_prompt: persona?.postprocess_prompt || "",
@@ -516,9 +521,11 @@ async function savePersona() {
 
   saving.value = true;
   const session = formSession;
+  const trimmedPersonaId = String(personaForm.persona_id || "").trim();
+  personaForm.persona_id = trimmedPersonaId;
   const payload = {
     ...personaForm,
-    persona_id: activePersonaId.value || personaForm.persona_id,
+    persona_id: activePersonaId.value || trimmedPersonaId,
     begin_dialogs: [...personaForm.begin_dialogs],
     tools: personaForm.tools === null ? null : [...personaForm.tools],
     skills: personaForm.skills === null ? null : [...personaForm.skills],
@@ -533,9 +540,11 @@ async function savePersona() {
       // closed mid-flight. Refresh listeners without showing a stale toast.
       if (response.data?.status === "ok") {
         const stale = response.data?.data;
+        const stalePersona = stale?.persona ?? stale;
         const staleId =
-          (typeof stale === "string" ? stale : stale?.persona_id) ||
-          payload.persona_id;
+          (typeof stalePersona === "string"
+            ? stalePersona
+            : stalePersona?.persona_id) || payload.persona_id;
         window.dispatchEvent(
           new CustomEvent("astrbot:persona-saved", {
             detail: { persona_id: staleId, created: wasCreating, stale: true },
@@ -547,9 +556,11 @@ async function savePersona() {
     if (response.data?.status === "ok") {
       if (wasCreating) {
         const created = response.data?.data;
+        const createdPersona = created?.persona ?? created;
         const createdId =
-          (typeof created === "string" ? created : created?.persona_id) ||
-          personaForm.persona_id;
+          (typeof createdPersona === "string"
+            ? createdPersona
+            : createdPersona?.persona_id) || trimmedPersonaId;
         activePersonaId.value = createdId;
         emit("saved", response.data?.message || tm("messages.saveSuccess"), {
           created: true,
@@ -646,8 +657,15 @@ watch(
     syncDialogue(persona);
     if (props.focusDialogue && activePersonaId.value) {
       nextTick(() => {
-        dialogueCardRef.value?.scrollIntoView({ block: "start" });
+        requestAnimationFrame(() =>
+          dialogueCardRef.value?.scrollIntoView({ block: "start" }),
+        );
       });
+      window.setTimeout(() => {
+        if (props.modelValue && activePersonaId.value) {
+          dialogueCardRef.value?.scrollIntoView({ block: "start" });
+        }
+      }, 320);
     }
     if (!persona) {
       loadExistingPersonaIds();
@@ -728,7 +746,9 @@ async function submitRequirement() {
     if (response.data?.status === "ok" && data) {
       dialogueMessages.value = data.messages || [];
       dialogueObjectives.value = data.objectives || [];
+      dialogueError.value = "";
       requirementText.value = "";
+      dialogueLoading.value = false;
       emit("dialogue-sent", response.data?.message || tm("dialogue.sent"));
       window.dispatchEvent(new CustomEvent("astrbot:persona-saved"));
     } else {
@@ -738,6 +758,9 @@ async function submitRequirement() {
     emit("error", resolveErrorMessage(error, tm("dialogue.failed")));
   } finally {
     requirementSaving.value = false;
+    if (requestSeq === dialogueRequestSeq) {
+      dialogueLoading.value = false;
+    }
   }
 }
 </script>

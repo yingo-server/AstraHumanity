@@ -35,10 +35,14 @@ def _merge(base: dict[str, Any], override: Any) -> dict[str, Any]:
     if not isinstance(override, dict):
         return merged
     for key, value in override.items():
-        if isinstance(value, dict) and isinstance(merged.get(key), dict):
-            merged[key] = _merge(merged[key], value)
-        else:
-            merged[key] = deepcopy(value)
+        current = merged.get(key)
+        if isinstance(current, dict):
+            if isinstance(value, dict):
+                merged[key] = _merge(current, value)
+            # Non-dict overrides of structured sections are ignored; the
+            # built-in defaults keep the expected shape.
+            continue
+        merged[key] = deepcopy(value)
     return merged
 
 

@@ -34,6 +34,7 @@ async def require_tool_scope(request: Request) -> AuthContext:
     return await require_scope(request, "tool")
 
 
+
 require_mcp_scope = ScopeDependency("mcp")
 require_mcp_exec_scope = ScopeDependency("mcp", effective_scope=MCP_EXEC_SCOPE)
 

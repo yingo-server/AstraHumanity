@@ -461,33 +461,35 @@ def migrate_config_on_load(config: dict[str, Any], config_path: Path) -> bool:
             )
         config["config_version"] = 5
         changed = True
-    if config.get("config_version", 0) < 6:
+    if not isinstance(config_version, int) or config_version < 6:
+        newhuman = config.get("newhuman")
+        if isinstance(newhuman, dict):
+            prompts = newhuman.get("prompts")
+            if isinstance(prompts, dict):
+                try:
+                    from astrbot.core.newhuman.prompts import (
+                        DEFAULT_BASE_PROMPT,
+                        DEFAULT_CHAT_PREFIX_PROMPT,
+                        DEFAULT_OBJECTIVE_SUMMARY_PROMPT,
+                        DEFAULT_POSTPROCESS_PROMPT,
+                    )
+
+                    prompt_defaults = {
+                        "base": DEFAULT_BASE_PROMPT,
+                        "chat_prefix": DEFAULT_CHAT_PREFIX_PROMPT,
+                        "postprocess": DEFAULT_POSTPROCESS_PROMPT,
+                        "objective_summary": DEFAULT_OBJECTIVE_SUMMARY_PROMPT,
+                    }
+                    for key, default_prompt in prompt_defaults.items():
+                        if prompts.get(key) in (None, ""):
+                            prompts[key] = default_prompt
+                            changed = True
+                except Exception:
+                    logger.warning(
+                        "Failed to migrate newhuman prompt defaults", exc_info=True
+                    )
         config["config_version"] = 6
         changed = True
-    newhuman = config.get("newhuman")
-    if isinstance(newhuman, dict):
-        prompts = newhuman.get("prompts")
-        if isinstance(prompts, dict):
-            try:
-                from astrbot.core.newhuman.prompts import (
-                    DEFAULT_BASE_PROMPT,
-                    DEFAULT_CHAT_PREFIX_PROMPT,
-                    DEFAULT_OBJECTIVE_SUMMARY_PROMPT,
-                    DEFAULT_POSTPROCESS_PROMPT,
-                )
-
-                prompt_defaults = {
-                    "base": DEFAULT_BASE_PROMPT,
-                    "chat_prefix": DEFAULT_CHAT_PREFIX_PROMPT,
-                    "postprocess": DEFAULT_POSTPROCESS_PROMPT,
-                    "objective_summary": DEFAULT_OBJECTIVE_SUMMARY_PROMPT,
-                }
-                for key, default_prompt in prompt_defaults.items():
-                    if prompts.get(key) in (None, ""):
-                        prompts[key] = default_prompt
-                        changed = True
-            except Exception:
-                logger.warning("Failed to migrate newhuman prompt defaults", exc_info=True)
     platforms = config.get("platform")
     if isinstance(platforms, list):
         for platform_config in platforms:

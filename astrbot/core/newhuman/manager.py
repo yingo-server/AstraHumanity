@@ -114,6 +114,8 @@ class PersonaRecord:
     created_at: datetime | None = None
     updated_at: datetime | None = None
     extra: dict = field(default_factory=dict)
+    #: Editable system prompt override; None means inherit global default.
+    system_prompt_override: str | None = None
     #: Per-persona prompt overrides (None -> global newhuman.prompts.*).
     chat_prefix_prompt: str | None = None
     postprocess_prompt: str | None = None
@@ -130,6 +132,7 @@ class PersonaRecord:
             "id": self.persona_id,
             "persona_id": self.persona_id,
             "system_prompt": self.system_prompt,
+            "system_prompt_override": self.system_prompt_override,
             "begin_dialogs": self.begin_dialogs,
             "tools": self.tools,
             "skills": self.skills,
@@ -298,15 +301,19 @@ class NewPersonaManager:
             conf = getattr(self.acm, "default_conf", None) if self.acm is not None else None
         if not isinstance(conf, dict):
             return SYSTEM_DEFAULT_PERSONA_ID
-        agent_runner = conf.get("agent", {}) or {}
-        runner_config = agent_runner.get("config", {}) or {}
+        agent_runner = conf.get("agent")
+        if not isinstance(agent_runner, dict):
+            agent_runner = {}
+        runner_config = agent_runner.get("config")
+        if not isinstance(runner_config, dict):
+            runner_config = {}
         if agent_runner.get("runtime") == "astrbot":
-            return (
-                (runner_config.get("persona", {}) or {}).get(
-                    "persona_id", SYSTEM_DEFAULT_PERSONA_ID
-                )
-                or SYSTEM_DEFAULT_PERSONA_ID
-            )
+            persona_cfg = runner_config.get("persona")
+            if isinstance(persona_cfg, dict):
+                value = persona_cfg.get("persona_id", SYSTEM_DEFAULT_PERSONA_ID)
+            else:
+                value = SYSTEM_DEFAULT_PERSONA_ID
+            return value or SYSTEM_DEFAULT_PERSONA_ID
         return runner_config.get("persona_id", SYSTEM_DEFAULT_PERSONA_ID) or SYSTEM_DEFAULT_PERSONA_ID
 
     # ---- lifecycle -------------------------------------------------------
@@ -478,7 +485,7 @@ class NewPersonaManager:
         # with another profile's default persona across the await below.
         if self._allow_template_refresh:
             templates = self._load_prompt_templates(umo)
-            if not umo:
+            if umo is None:
                 self.service.templates = templates
         else:
             templates = self.service.templates
@@ -506,6 +513,7 @@ class NewPersonaManager:
         return PersonaRecord(
             persona_id=persona.persona_id,
             system_prompt=base,
+            system_prompt_override=persona.base_prompt,
             rendered_prompt=self.service.chat_system_prompt(
                 persona, templates=template_set
             ),
@@ -553,6 +561,9 @@ class NewPersonaManager:
             raise ValueError(
                 "Persona ID 'default' is reserved for the system default persona."
             )
+        if system_prompt is not None and not isinstance(system_prompt, str):
+            raise ValueError("system_prompt must be a string")
+        system_prompt = (system_prompt or "").strip()
         try:
             sort_order_value = int(sort_order or 0)
         except (TypeError, ValueError) as exc:
@@ -578,13 +589,14 @@ class NewPersonaManager:
                 ) from exc
             raise
         try:
-            if chat_prefix_prompt or postprocess_prompt or messages or objectives:
+            if chat_prefix_prompt or postprocess_prompt:
                 ctx = await self.service.update_persona(
                     persona_id,
                     chat_prefix_prompt=chat_prefix_prompt or None,
                     postprocess_prompt=postprocess_prompt or None,
                 )
-                await self.service.replace_context(
+            if messages is not None or objectives is not None:
+                ctx = await self.service.replace_context(
                     persona_id, messages=messages, objectives=objectives
                 )
         except Exception:
@@ -613,6 +625,10 @@ class NewPersonaManager:
     ) -> PersonaRecord:
         if await self.service.get_persona(persona_id) is None:
             raise ValueError(f"Persona with ID {persona_id} does not exist.")
+        if system_prompt is not None and not isinstance(system_prompt, str):
+            raise ValueError("system_prompt must be a string")
+        if system_prompt is not None:
+            system_prompt = system_prompt.strip()
         extra: dict[str, Any] = {}
         if folder_id is not NOT_GIVEN:
             extra["folder_id"] = folder_id or None
@@ -657,6 +673,7 @@ class NewPersonaManager:
             await self.service.delete_persona(persona_id)
         except PersonaNotFoundError as exc:
             raise ValueError(f"Persona with ID {persona_id} does not exist.") from exc
+        self._requirement_locks.pop(persona_id, None)
         await self.reload()
 
     # ---- persona layer specific API (new) --------------------------------
@@ -817,7 +834,9 @@ class NewPersonaManager:
 
     # ---- v3 compatibility view -------------------------------------------
 
-    def get_persona_v3_by_id(self, persona_id: str | None) -> dict | None:
+    def get_persona_v3_by_id(
+        self, persona_id: str | None, umo: Any = None
+    ) -> dict | None:
         if not persona_id:
             return None
         persona = next(
@@ -827,7 +846,7 @@ class NewPersonaManager:
         if persona is not None:
             return persona
         if persona_id == SYSTEM_DEFAULT_PERSONA_ID:
-            return self._default_personality()
+            return self._default_personality(self.templates_for(umo))
         return None
 
     def _default_personality(self, templates: Any = None) -> dict:
@@ -876,8 +895,14 @@ class NewPersonaManager:
         await self.reload(umo)
         personas_snapshot = list(self.personas_v3)
         cfg = self.acm.get_conf(umo) if self.acm is not None else {}
-        agent_runner = (cfg or {}).get("agent", {})
-        runner_config = agent_runner.get("config", {})
+        if not isinstance(cfg, dict):
+            cfg = {}
+        agent_runner = cfg.get("agent")
+        if not isinstance(agent_runner, dict):
+            agent_runner = {}
+        runner_config = agent_runner.get("config")
+        if not isinstance(runner_config, dict):
+            runner_config = {}
         try:
             from astrbot.core.session_overrides import get_overrides
 
@@ -886,7 +911,8 @@ class NewPersonaManager:
             overrides = {}
         persona_path = "agent.config.persona.persona_id"
         legacy_path = "agent.config.persona_id"
-        nested = (runner_config.get("persona", {}) or {}).get("persona_id")
+        persona_cfg = runner_config.get("persona")
+        nested = persona_cfg.get("persona_id") if isinstance(persona_cfg, dict) else None
         flat = runner_config.get("persona_id")
         if agent_runner.get("runtime") == "astrbot":
             preferred, alternate = persona_path, legacy_path

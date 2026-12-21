@@ -99,7 +99,7 @@
     "deleteConfirm": "确定要删除人格 \"{id}\" 吗？此操作不可撤销。",
     "deleteSuccess": "删除成功",
     "deleteError": "删除失败",
-    "exportConfirm": "导出包含人格详情、对话记录、客观要点与提示词覆盖；不包含工具与技能的具体配置。是否继续？",
+    "exportConfirm": "导出包含人格详情、对话记录、客观要点、提示词覆盖，以及工具与技能的选择项（不含工具/技能的具体配置）。是否继续？",
     "exportSuccess": "导出成功",
     "exportError": "导出失败：{error}",
     "importSuccess": "人格导入成功，对话记录与客观要点已一并导入",

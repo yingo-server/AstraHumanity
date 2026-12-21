@@ -588,6 +588,14 @@ DASHBOARD_SECURITY_PATHS = (
 )
 
 
+def _contains_redacted_secret(value: Any) -> bool:
+    if isinstance(value, dict):
+        return any(_contains_redacted_secret(item) for item in value.values())
+    if isinstance(value, list):
+        return any(_contains_redacted_secret(item) for item in value)
+    return value == PROVIDER_REDACTED_SECRET
+
+
 def _dashboard_security_changed(current: dict, incoming: dict) -> bool:
     """Whether a config write touches dashboard credentials/2FA settings."""
     if not isinstance(incoming, dict) or not isinstance(incoming.get("dashboard"), dict):
@@ -787,6 +795,12 @@ class ConfigProfileService:
                 status_code=403,
             )
         profile_config = copy.deepcopy(config or DEFAULT_CONFIG)
+        base_conf = getattr(self.acm, "default_conf", None)
+        if not isinstance(base_conf, dict):
+            base_conf = DEFAULT_CONFIG
+        profile_config = restore_provider_secrets(profile_config, base_conf)
+        if _contains_redacted_secret(profile_config):
+            raise ValueError("配置包含无法还原的脱敏凭据，请重新填写后再保存")
         if "agent" in profile_config:
             profile_config["agent"] = normalize_agent(profile_config["agent"])
         errors, profile_config = validate_config(
