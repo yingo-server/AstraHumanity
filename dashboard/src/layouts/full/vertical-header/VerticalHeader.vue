@@ -992,8 +992,8 @@ const languages = computed(() =>
 const currentLocale = computed(() => locale.value);
 const cliUpdateGuideUrl = computed(() =>
   currentLocale.value === "zh-CN"
-    ? "https://docs.astrbot.app/deploy/update#package"
-    : "https://docs.astrbot.app/en/deploy/update#package",
+    ? "https://github.com/yingo-server/AstraHumanity"
+    : "https://github.com/yingo-server/AstraHumanity",
 );
 const changeLanguage = async (langCode: string) => {
   await switchLanguage(langCode as Locale);
@@ -1552,7 +1552,7 @@ onMounted(async () => {
                 <MarkdownContent
                   :content="releaseMessage"
                   :is-dark="isDarkTheme"
-                  base-url="https://github.com/AstrBotDevs/AstrBot"
+                  base-url="https://github.com/yingo-server/AstraHumanity"
                 />
               </div>
             </div>
@@ -1594,7 +1594,7 @@ onMounted(async () => {
                     t("core.header.updateDialog.preReleaseWarning.description")
                   }}
                   <a
-                    href="https://github.com/AstrBotDevs/AstrBot/issues"
+                    href="https://github.com/yingo-server/AstraHumanity/issues"
                     target="_blank"
                     class="text-decoration-none"
                   >
@@ -1748,7 +1748,7 @@ onMounted(async () => {
           <MarkdownContent
             :content="selectedReleaseNotes"
             :is-dark="isDarkTheme"
-            base-url="https://github.com/AstrBotDevs/AstrBot"
+            base-url="https://github.com/yingo-server/AstraHumanity"
           />
         </v-card-text>
         <v-card-actions>

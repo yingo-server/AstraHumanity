@@ -288,15 +288,13 @@
     "empty": "还没有注册的工作台视图。启用提供此类视图的插件后，会显示在这里。",
     "loadError": "无法加载工作台视图。",
     "retry": "重试",
-
     "title": "工作台",
     "openView": "在工作台中打开",
     "hide": "收起工作台",
     "expand": "展开工作台",
     "restore": "还原面板大小",
     "resize": "调整工作台宽度",
-    "closeTab": "关闭 {title}",
-    "resize": "调整工作台宽度"
+    "closeTab": "关闭 {title}"
   },
   "executionError": {
     "noModel": {
@@ -313,7 +311,7 @@
     },
     "ffmpegNotFound": {
       "title": "未找到 FFmpeg",
-      "description": "请在 AstrBot 运行环境中安装 FFmpeg 并确保其位于 PATH 中，然后重试。"
+      "description": "请在 AstraHumanity 运行环境中安装 FFmpeg 并确保其位于 PATH 中，然后重试。"
     },
     "generic": {
       "title": "这次回复未能完成",

@@ -43,9 +43,11 @@
               <v-textarea
                 v-model="personaForm.system_prompt"
                 :label="tm('form.systemPrompt')"
+                :hint="tm('form.systemPromptHelp')"
                 :rules="systemPromptRules"
                 variant="outlined"
                 rows="16"
+                persistent-hint
                 class="mb-4"
               />
 
@@ -407,9 +409,9 @@ const personaIdRules = computed(() => [
     tm("validation.personaIdExists"),
 ]);
 const systemPromptRules = computed(() => [
-  (value) => Boolean(value) || tm("validation.required"),
   (value) =>
-    (value && value.length >= 10) || tm("validation.minLength", { min: 10 }),
+    !value || value.trim().length === 0 || value.trim().length >= 10 ||
+    tm("validation.minLength", { min: 10 }),
 ]);
 
 function initializeForm(persona = null) {

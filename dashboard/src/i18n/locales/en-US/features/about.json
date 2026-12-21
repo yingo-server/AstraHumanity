@@ -8,10 +8,10 @@
   "contributors": {
     "title": "Contributors",
     "description": "This project is maintained by many open source community members. Thanks to every contributor for their dedication!",
-    "viewLink": "View AstrBot Contributors"
+    "viewLink": "View upstream project contributors"
   },
   "stats": {
     "title": "Global Deployment",
-    "license": "AstrBot is open source under AGPL v3 license"
+    "license": "AstraHumanity is open source under AGPL v3 license"
   }
-} 
+}

@@ -12,7 +12,7 @@ import pyotp
 
 from astrbot import logger
 from astrbot.core import DEMO_MODE
-from astrbot.core.config.astrbot_config import AstrBotConfig
+from astrbot.core.config.astrbot_config import AstraHumanityConfig
 from astrbot.core.db import BaseDatabase
 from astrbot.core.desktop_runtime import (
     is_desktop_session_auth_enabled,
@@ -97,7 +97,7 @@ SKIP_DEFAULT_PASSWORD_AUTH_ENV = "ASTRBOT_DASHBOARD_SKIP_DEFAULT_PASSWORD_AUTH"
 SKIP_DEFAULT_PASSWORD_AUTH_ENV_OLD = "DASHBOARD_SKIP_DEFAULT_PASSWORD_AUTH"
 LOCAL_DASHBOARD_HOSTS = {"127.0.0.1", "localhost", "::1"}
 DEFAULT_PASSWORD_LOGIN_FAILURE_MESSAGE = (
-    "Login failed. If this is your first time using AstrBot, the old default "
+    "Login failed. If this is your first time using AstraHumanity, the old default "
     "astrbot password has been replaced by a random strong password printed in "
     "the startup logs. Check the initial password in the logs and try again. "
     "Learn more: https://docs.astrbot.app/en/faq.html\n\n"
@@ -107,9 +107,9 @@ DEFAULT_PASSWORD_LOGIN_FAILURE_MESSAGE = (
 )
 MD5_PASSWORD_LOGIN_FAILURE_MESSAGE = (
     "Incorrect username or password. If you cannot log in after upgrading "
-    "AstrBot even though the password is correct, see "
+    "AstraHumanity even though the password is correct, see "
     "https://docs.astrbot.app/en/faq.html\n\n"
-    "用户名或密码错误。如果你在升级 AstrBot 后遇到了密码正确但无法登录的情况，"
+    "用户名或密码错误。如果你在升级 AstraHumanity 后遇到了密码正确但无法登录的情况，"
     "请参考 https://docs.astrbot.app/faq.html"
 )
 TOTP_TRUSTED_DEVICE_COOKIE_NAME = _TOTP_TRUSTED_DEVICE_COOKIE_NAME
@@ -130,7 +130,7 @@ class AuthService:
     def __init__(
         self,
         db: BaseDatabase,
-        config: AstrBotConfig,
+        config: AstraHumanityConfig,
         *,
         demo_mode: bool = DEMO_MODE,
     ) -> None:

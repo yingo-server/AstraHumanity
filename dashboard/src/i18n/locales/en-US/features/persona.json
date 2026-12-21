@@ -66,7 +66,8 @@
     "chatPrefixPrompt": "Chat prefix prompt",
     "chatPrefixPromptHelp": "Guidance prepended to the persona prompt during chat.",
     "postprocessPrompt": "Persona review prompt",
-    "postprocessPromptHelp": "System prompt used by the third-person reviewer."
+    "postprocessPromptHelp": "System prompt used by the third-person reviewer.",
+    "systemPromptHelp": "Base static persona prompt. Leave blank to use the global default from AI & Persona → Base Persona Prompt."
   },
   "dialog": {
     "create": {

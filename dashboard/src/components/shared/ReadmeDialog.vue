@@ -5,7 +5,7 @@ import { pluginApi, statsApi } from "@/api/v1";
 import { useI18n } from "@/i18n/composables";
 import MarkdownContent from "@/components/shared/MarkdownContent.vue";
 
-const ASTRBOT_REPO_URL = "https://github.com/AstrBotDevs/AstrBot";
+const ASTRBOT_REPO_URL = "https://github.com/yingo-server/AstraHumanity";
 
 const props = defineProps({
   // Renders inline (no dialog chrome) when the caller embeds the content.

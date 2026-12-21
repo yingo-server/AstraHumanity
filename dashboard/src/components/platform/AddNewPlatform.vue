@@ -747,7 +747,7 @@
         <p>{{ tm("dialog.securityWarning.aiocqhttpTokenMissing") }}</p>
         <span
           ><a
-            href="https://docs.astrbot.app/platform/aiocqhttp.html"
+            href="https://github.com/yingo-server/AstraHumanity/tree/main/docs"
             target="_blank"
             >{{ tm("dialog.securityWarning.learnMore") }}</a
           ></span

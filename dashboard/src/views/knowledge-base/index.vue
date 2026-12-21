@@ -26,7 +26,7 @@
         variant="text"
         size="small"
         color="grey"
-        href="https://docs.astrbot.app/use/knowledge-base.html"
+        href="https://github.com/yingo-server/AstraHumanity/tree/main/docs"
         target="_blank"
       />
     </div>

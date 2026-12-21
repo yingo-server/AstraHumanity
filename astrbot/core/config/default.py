@@ -9,6 +9,12 @@ from astrbot.core.astr_agent_runtime.computer.booters.cua_defaults import (
 from astrbot.core.utils.astrbot_path import get_astrbot_data_path
 
 from .agent import get_runtime_config_default
+from astrbot.core.newhuman.prompts import (
+    DEFAULT_BASE_PROMPT,
+    DEFAULT_CHAT_PREFIX_PROMPT,
+    DEFAULT_OBJECTIVE_SUMMARY_PROMPT,
+    DEFAULT_POSTPROCESS_PROMPT,
+)
 
 PLUGIN_DEFAULT_REGISTRY_URL = "https://cloud.astrbot.app/api/v1/market/plugins.json"
 
@@ -152,10 +158,10 @@ DEFAULT_CONFIG = {
             "max_review_segments": 8,
         },
         "prompts": {
-            "base": "",
-            "chat_prefix": "",
-            "postprocess": "",
-            "objective_summary": "",
+            "base": DEFAULT_BASE_PROMPT,
+            "chat_prefix": DEFAULT_CHAT_PREFIX_PROMPT,
+            "postprocess": DEFAULT_POSTPROCESS_PROMPT,
+            "objective_summary": DEFAULT_OBJECTIVE_SUMMARY_PROMPT,
         },
     },
     "provider_settings": {
@@ -2029,6 +2035,21 @@ CONFIG_METADATA_2 = {
                         "elevenlabs-tts-style": "",
                         "elevenlabs-tts-use-speaker-boost": True,
                         "timeout": "20",
+                        "proxy": "",
+                    },
+                    "自定义 Embedding": {
+                        "id": "custom_embedding",
+                        "type": "openai_embedding",
+                        "provider": "openai",
+                        "provider_type": "embedding",
+                        "hint": "provider_group.provider.openai_embedding.hint",
+                        "enable": True,
+                        "embedding_api_key": "",
+                        "embedding_api_base": "",
+                        "embedding_model": "",
+                        "embedding_dimensions": 1024,
+                        "embedding_dimensions_mode": "auto",
+                        "timeout": 20,
                         "proxy": "",
                     },
                     "OpenAI Embedding": {

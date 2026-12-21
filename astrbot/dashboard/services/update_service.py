@@ -10,13 +10,13 @@ from typing import Any
 
 from astrbot.core import logger, pip_installer
 from astrbot.core.config.default import VERSION
-from astrbot.core.core_lifecycle import AstrBotCoreLifecycle
+from astrbot.core.core_lifecycle import AstraHumanityCoreLifecycle
 from astrbot.core.dashboard_assets import get_dashboard_version
 from astrbot.core.desktop_runtime import (
     DESKTOP_MANAGED_RESTART_MESSAGE,
     is_desktop_managed_backend,
 )
-from astrbot.core.updater import AstrBotUpdater, UpdateProgress
+from astrbot.core.updater import AstraHumanityUpdater, UpdateProgress
 
 
 async def call_get_dashboard_version(*args, **kwargs):
@@ -44,8 +44,8 @@ class UpdateServiceError(Exception):
 class UpdateService:
     def __init__(
         self,
-        astrbot_updater: AstrBotUpdater,
-        core_lifecycle: AstrBotCoreLifecycle,
+        astrbot_updater: AstraHumanityUpdater,
+        core_lifecycle: AstraHumanityCoreLifecycle,
         *,
         get_dashboard_version_func: Callable[..., Awaitable[str | None]],
         pip_install_func: Callable[..., Awaitable[Any]],
@@ -172,7 +172,7 @@ class UpdateService:
         Args:
             progress_id: Progress record id reported to the frontend.
             version: Target version without the latest sentinel.
-            reboot: Whether to restart AstrBot after applying files.
+            reboot: Whether to restart AstraHumanity after applying files.
             proxy: Optional GitHub proxy URL.
         """
         if os.environ.get("ASTRBOT_CLI") == "1":
@@ -180,10 +180,10 @@ class UpdateService:
                 status="error",
                 error_code="cli_update_required",
                 message=(
-                    "AstrBot was started via the CLI and cannot be updated from the WebUI. "
+                    "AstraHumanity was started via the CLI and cannot be updated from the WebUI. "
                     "For a uv tool install, run uv tool upgrade astrbot. For a pip install, "
                     "run python -m pip install --upgrade astrbot in the original Python "
-                    "environment. Then restart AstrBot. "
+                    "environment. Then restart AstraHumanity. "
                     "Upgrade guide: https://docs.astrbot.app/en/deploy/update#package"
                 ),
             )
@@ -255,9 +255,9 @@ class UpdateService:
                     98,
                 )
                 await self.core_lifecycle.restart()
-                message = "更新成功，AstrBot 将在 2 秒内全量重启以应用新的代码。"
+                message = "更新成功，AstraHumanity 将在 2 秒内全量重启以应用新的代码。"
             else:
-                message = "更新成功，AstrBot 将在下次启动时应用新的代码。"
+                message = "更新成功，AstraHumanity 将在下次启动时应用新的代码。"
 
             self.update_progress[progress_id].update(
                 {
@@ -295,7 +295,7 @@ class UpdateService:
                 logger.error(f"Failed to ensure Dashboard assets: {exc}")
                 raise UpdateServiceError(f"管理面板修复失败: {exc}") from exc
             return UpdateServiceResult(
-                message="管理面板已与当前 AstrBot 版本同步。",
+                message="管理面板已与当前 AstraHumanity 版本同步。",
                 headers=self.clear_site_data_headers,
             )
         except UpdateServiceError:

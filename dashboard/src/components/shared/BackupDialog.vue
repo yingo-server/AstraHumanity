@@ -878,7 +878,7 @@ const formatISODate = (isoString) => {
     }
 }
 
-// 重启 AstrBot
+// 重启 AstraHumanity
 const restartAstrBot = async () => {
     try {
         await restartAstrBotRuntime(wfr.value)

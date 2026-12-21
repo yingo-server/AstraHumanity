@@ -80,7 +80,7 @@
 
     <section v-if="showAnnouncement" class="overview-panel announcement-panel">
       <h2 class="text-h3 font-weight-bold mb-4">{{ tm('announcement.title') }}</h2>
-      <MarkdownContent :content="welcomeAnnouncement" base-url="https://github.com/AstrBotDevs/AstrBot" />
+      <MarkdownContent :content="welcomeAnnouncement" base-url="https://github.com/yingo-server/AstraHumanity" />
     </section>
 
     <v-dialog v-model="showComputerAccessDialog" max-width="540">
@@ -174,8 +174,8 @@ const metrics = computed(() => [
   };
 }));
 const resources = [
-  { key: 'github', icon: 'mdi-github', href: 'https://github.com/AstrBotDevs/AstrBot/' },
-  { key: 'docs', icon: 'mdi-file-document-outline', href: 'https://docs.astrbot.app' },
+  { key: 'github', icon: 'mdi-github', href: 'https://github.com/yingo-server/AstraHumanity/' },
+  { key: 'docs', icon: 'mdi-file-document-outline', href: 'https://github.com/yingo-server/AstraHumanity/tree/main/docs' },
   { key: 'afdian', icon: 'mdi-heart-outline', href: 'https://afdian.com/a/astrbot_team' },
 ];
 const onboardingSteps = computed(() => [

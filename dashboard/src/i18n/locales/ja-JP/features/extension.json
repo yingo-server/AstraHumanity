@@ -135,7 +135,7 @@
       "stars": "Star 数",
       "updatedAt": "更新日時",
       "tags": "タグ",
-      "astrbotVersion": "AstrBot バージョン要件",
+      "astrbotVersion": "AstraHumanity バージョン要件",
       "supportPlatforms": "対応プラットフォーム",
       "authorWebsite": "開発者のウェブサイト",
       "pluginHomepage": "プラグインのホームページ",
@@ -223,7 +223,7 @@
       "dataHint": "data/plugin_data、plugins_data ディレクトリ内のデータと、データベース内のプラグインの KV データを削除します"
     },
     "install": {
-      "sourceRequired": "このプラグインソースを追加してから、インストールを確認してください。続行すると AstrBot がこの URL にアクセスします。信頼できるソースのみ追加してください。",
+      "sourceRequired": "このプラグインソースを追加してから、インストールを確認してください。続行すると AstraHumanity がこの URL にアクセスします。信頼できるソースのみ追加してください。",
       "addSourceAndContinue": "追加して続行",
       "validatingSource": "プラグインソースを確認中…",
       "savingSource": "プラグインソースを追加中…",
@@ -239,7 +239,7 @@
       "supportPlatformsCount": "{count} 個のプラットフォームに対応",
       "sectionTitle": "インストール",
       "downloadSource": "次の場所からプラグインパッケージをインストールします：",
-      "repositorySecurityWarning": "AstrBot は、コードリポジトリからダウンロードしたプラグインの安全性を保証できません。信頼できる配布元であることを確認してからインストールしてください。"
+      "repositorySecurityWarning": "AstraHumanity は、コードリポジトリからダウンロードしたプラグインの安全性を保証できません。信頼できる配布元であることを確認してからインストールしてください。"
     },
     "update": {
       "title": "プラグインを更新",
@@ -314,7 +314,7 @@
     "pluginDisabled": "このプラグインは無効です。ページにアクセスする前に有効化してください。",
     "pluginViewNotFound": "プラグインビューが見つかりません",
     "pluginViewLoadFailed": "プラグインビューの読み込みに失敗しました",
-    "incompatibleAstrbotVersion": "このプラグインは現在の AstrBot バージョンに対応していないため、インストールできません。",
+    "incompatibleAstrbotVersion": "このプラグインは現在の AstraHumanity バージョンに対応していないため、インストールできません。",
     "missingMarketPluginId": "有効なプラグイン識別子がないため、このプラグインマーケットのソースからインストールできません",
     "sourceBindSuccess": "プラグインソースを更新しました",
     "validatingPlugin": "プラグインを検証中…",
@@ -430,7 +430,7 @@
     "neoPayloadTitle": "Neo Payload の詳細",
     "neoPayloadFailed": "Payload の読み込みに失敗しました",
     "runtimeNoneWarning": "Computer Use の実行環境が「None」に設定されています。実行環境が有効になっていないため、エージェントがスキルを正しく実行できない可能性があります。",
-    "runtimeHint": "設定の「Computer Use」で実行環境を「local」または「sandbox」に設定すると、AstrBot が提供されたスキルを正常に使用できます。ワークスペーススキルは現在このページに表示されません。",
+    "runtimeHint": "設定の「Computer Use」で実行環境を「local」または「sandbox」に設定すると、AstraHumanity が提供されたスキルを正常に使用できます。ワークスペーススキルは現在このページに表示されません。",
     "neoRuntimeRequired": "Neo スキルは、実行環境が sandbox で、サンドボックスドライバーが shipyard_neo の場合にのみ利用できます。",
     "sourceLocalOnly": "ローカルスキル",
     "sourceSandboxOnly": "サンドボックスのプリセットスキル",
@@ -468,7 +468,7 @@
       "handlersCount": "件のハンドラー",
       "supportPlatform": "対応プラットフォーム",
       "supportPlatformsCount": "{count} 個のプラットフォームに対応",
-      "astrbotVersion": "AstrBot バージョン要件"
+      "astrbotVersion": "AstraHumanity バージョン要件"
     },
     "alt": {
       "logo": "ロゴ",

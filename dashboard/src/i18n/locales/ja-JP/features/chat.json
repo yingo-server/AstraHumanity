@@ -288,15 +288,13 @@
     "empty": "ワークベンチビューが登録されていません。対応するプラグインを有効にしてください。",
     "loadError": "ビューを読み込めませんでした。",
     "retry": "再試行",
-
     "title": "ワークベンチ",
     "openView": "ワークベンチで開く",
     "hide": "ワークベンチを閉じる",
     "expand": "ワークベンチを拡大",
     "restore": "パネルサイズを戻す",
     "resize": "ワークベンチの幅を調整",
-    "closeTab": "{title} を閉じる",
-    "resize": "ワークベンチの幅を調整"
+    "closeTab": "{title} を閉じる"
   },
   "executionError": {
     "noModel": {
@@ -313,7 +311,7 @@
     },
     "ffmpegNotFound": {
       "title": "FFmpeg が見つかりません",
-      "description": "AstrBot の実行環境に FFmpeg をインストールし、PATH に追加してから再試行してください。"
+      "description": "AstraHumanity の実行環境に FFmpeg をインストールし、PATH に追加してから再試行してください。"
     },
     "generic": {
       "title": "返信を完了できませんでした",

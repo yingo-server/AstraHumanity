@@ -180,7 +180,7 @@ getCurrentVersion();
             {{ changelogError }}
           </v-alert>
           <div v-else-if="changelogContent" class="changelog-content">
-            <MarkdownContent :content="changelogContent" base-url="https://github.com/AstrBotDevs/AstrBot" />
+            <MarkdownContent :content="changelogContent" base-url="https://github.com/yingo-server/AstraHumanity" />
           </div>
         </div>
       </v-card-text>

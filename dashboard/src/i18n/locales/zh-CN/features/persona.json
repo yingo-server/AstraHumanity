@@ -66,7 +66,8 @@
     "chatPrefixPrompt": "聊天前缀提示词",
     "chatPrefixPromptHelp": "日常聊天时附加在人格提示词前的引导语。",
     "postprocessPrompt": "人格审查提示词",
-    "postprocessPromptHelp": "用于第三方审查员判断回复是否符合人格要求。"
+    "postprocessPromptHelp": "用于第三方审查员判断回复是否符合人格要求。",
+    "systemPromptHelp": "人格基础静态提示词；留空则使用「AI 与人格 → 人格基础提示词」中的全局默认值。"
   },
   "dialog": {
     "create": {

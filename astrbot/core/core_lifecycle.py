@@ -156,7 +156,7 @@ class AstrBotCoreLifecycle:
         负责初始化各个组件, 包括 ProviderManager、PlatformManager、ConversationManager、PluginManager、PipelineScheduler、EventBus、AstrBotUpdater等。
         """
         # 初始化日志代理
-        logger.info("AstrBot v" + VERSION)
+        logger.info("AstraHumanity v" + VERSION)
         if os.environ.get("TESTING", ""):
             LogManager.configure_logger(
                 logger, self.astrbot_config, override_level="DEBUG"
