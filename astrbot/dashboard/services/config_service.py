@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import copy
 import inspect
 import os
@@ -1726,6 +1727,8 @@ class BotConfigService:
                     await self.core_lifecycle.platform_manager.reload(config)
                 except BaseException:
                     self.config["platform"][idx] = old_bot
+                    with contextlib.suppress(Exception):
+                        await self.core_lifecycle.platform_manager.reload(old_bot)
                     raise
                 return
         raise ValueError(f"Bot {bot_id} not found")

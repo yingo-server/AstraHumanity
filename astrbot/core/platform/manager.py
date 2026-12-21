@@ -245,7 +245,9 @@ class PlatformManager:
             logger.error(
                 f"Platform adapter not found: {platform_config['type']}({platform_config['id']}).",
             )
-            return
+            raise RuntimeError(
+                f"Platform adapter not found: {platform_config['type']}"
+            )
         cls_type = platform_cls_map[platform_config["type"]]
         try:
             inst: Platform = cls_type(platform_config, self.settings, self.event_queue)
@@ -257,7 +259,7 @@ class PlatformManager:
                 exc,
                 exc_info=True,
             )
-            return
+            raise RuntimeError(f"Failed to instantiate platform adapter: {exc}") from exc
         self._inst_map[platform_config["id"]] = {
             "inst": inst,
             "client_id": inst.client_self_id,

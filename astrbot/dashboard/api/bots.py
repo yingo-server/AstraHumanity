@@ -172,7 +172,10 @@ async def test_bot_by_id(
     payload: BotConfigRequest,
     _auth: AuthContext = Depends(require_bot_scope),
 ):
-    bot_id = _required_text(payload.bot_id, "bot_id")
+    try:
+        bot_id = _required_text(payload.bot_id, "bot_id")
+    except ValueError as exc:
+        raise _bot_api_error(exc) from exc
     return ok({"id": bot_id, "status": "unsupported"})
 
 

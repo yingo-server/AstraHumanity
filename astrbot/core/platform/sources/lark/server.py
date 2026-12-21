@@ -151,6 +151,11 @@ class LarkWebhookServer:
             logger.error("[Lark Webhook] 请求体为空")
             return {"error": "Empty request body"}, 400
 
+        # Fail closed when neither credential is configured.
+        if not self.encrypt_key and not self.verification_token:
+            logger.error("[Lark Webhook] 未配置加密密钥或验证 Token，拒绝回调")
+            return {"error": "Webhook credentials not configured"}, 401
+
         # 如果配置了 encrypt_key，进行签名验证
         if self.encrypt_key:
             timestamp = request.headers.get("X-Lark-Request-Timestamp", "")

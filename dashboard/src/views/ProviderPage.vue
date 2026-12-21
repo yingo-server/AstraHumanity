@@ -334,6 +334,7 @@
 <script setup>
 import { computed, nextTick, ref, watch } from 'vue'
 import { providerApi } from '@/api/v1'
+import { resolveErrorMessage } from '@/utils/errorUtils'
 import { useModuleI18n } from '@/i18n/composables'
 import AstrBotConfig from '@/components/shared/AstrBotConfig.vue'
 import ProviderModelsPanel from '@/components/provider/ProviderModelsPanel.vue'

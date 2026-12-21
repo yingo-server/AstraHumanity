@@ -144,6 +144,33 @@ jobs:
                   item.write_text(content, encoding="utf-8")
           PY
 
+      - name: Configure Tauri Android signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "${ANDROID_KEYSTORE_BASE64:-}" ] || [ -z "${ANDROID_KEYSTORE_PASSWORD:-}" ] || [ -z "${ANDROID_KEY_ALIAS:-}" ]; then
+            if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+              echo "Release builds require ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS secrets." >&2
+              exit 1
+            fi
+            echo "No release keystore secrets; building with default signing." >&2
+            exit 0
+          fi
+          STORE_PATH="$GITHUB_WORKSPACE/manager/src-tauri/gen/android/app/keystore.jks"
+          mkdir -p "$(dirname "$STORE_PATH")"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$STORE_PATH"
+          cat > manager/src-tauri/gen/android/keystore.properties <<EOF
+          password=${ANDROID_KEYSTORE_PASSWORD}
+          keyAlias=${ANDROID_KEY_ALIAS}
+          storeFile=${STORE_PATH}
+          keyPassword=${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}
+          EOF
+          chmod 600 manager/src-tauri/gen/android/keystore.properties "$STORE_PATH"
+
       - name: Build Tauri Android APK
         working-directory: manager
         env:

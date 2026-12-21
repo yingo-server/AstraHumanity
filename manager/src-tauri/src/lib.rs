@@ -1,4 +1,5 @@
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU16, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -41,6 +42,7 @@ struct AppState {
     config_path: PathBuf,
     upstream: tokio::sync::RwLock<Option<String>>,
     client: reqwest::Client,
+    local_port: AtomicU16,
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -66,6 +68,7 @@ pub fn run() {
                 config_path,
                 upstream: tokio::sync::RwLock::new(initial_upstream),
                 client,
+                local_port: AtomicU16::new(0),
             });
 
             tauri::async_runtime::spawn(async move {
@@ -160,12 +163,16 @@ async fn start_manager_server(state: Arc<AppState>) -> anyhow::Result<u16> {
         .route("/api", any(http_proxy))
         .route("/api/*rest", any(http_proxy))
         .fallback(serve_static)
-        .with_state(state)
-        .layer(middleware::from_fn(validate_local_request));
+        .with_state(state.clone())
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            validate_local_request,
+        ));
 
     for port in 18845u16..=18945u16 {
         match TcpListener::bind(("127.0.0.1", port)).await {
             Ok(listener) => {
+                state.local_port.store(port, Ordering::SeqCst);
                 tokio::spawn(async move {
                     let _ = axum::serve(listener, app).await;
                 });
@@ -177,35 +184,37 @@ async fn start_manager_server(state: Arc<AppState>) -> anyhow::Result<u16> {
     anyhow::bail!("no free localhost port available")
 }
 
-fn header_is_local_host(value: &str) -> bool {
-    let host = value
-        .split(':')
-        .next()
-        .unwrap_or("")
-        .trim()
-        .to_ascii_lowercase();
-    matches!(host.as_str(), "127.0.0.1" | "localhost" | "[::1]" | "::1")
+fn header_is_local_host(value: &str, port: u16) -> bool {
+    let host = value.trim().to_ascii_lowercase();
+    let port = port.to_string();
+    host == format!("127.0.0.1:{port}")
+        || host == format!("localhost:{port}")
+        || host == format!("[::1]:{port}")
 }
 
-fn origin_is_local(value: &str) -> bool {
-    let lowered = value.trim().to_ascii_lowercase();
-    lowered.starts_with("http://127.0.0.1:")
-        || lowered == "http://127.0.0.1"
-        || lowered.starts_with("http://localhost:")
-        || lowered == "http://localhost"
-        || lowered.starts_with("http://[::1]:")
+fn origin_is_local(value: &str, port: u16) -> bool {
+    let origin = value.trim().to_ascii_lowercase();
+    let port = port.to_string();
+    origin == format!("http://127.0.0.1:{port}")
+        || origin == format!("http://localhost:{port}")
+        || origin == format!("http://[::1]:{port}")
 }
 
-async fn validate_local_request(req: Request, next: Next) -> Response {
+async fn validate_local_request(
+    State(state): State<Arc<AppState>>,
+    req: Request,
+    next: Next,
+) -> Response {
+    let port = state.local_port.load(Ordering::SeqCst);
     let host_ok = req
         .headers()
         .get("host")
         .and_then(|value| value.to_str().ok())
-        .is_some_and(header_is_local_host)
+        .is_some_and(|value| header_is_local_host(value, port))
         || req
             .uri()
             .authority()
-            .is_some_and(|authority| header_is_local_host(authority.as_str()));
+            .is_some_and(|authority| header_is_local_host(authority.as_str(), port));
     if !host_ok {
         return (
             StatusCode::FORBIDDEN,
@@ -220,7 +229,10 @@ async fn validate_local_request(req: Request, next: Next) -> Response {
         .map(str::to_string);
     let is_mutation = !matches!(*req.method(), Method::GET | Method::HEAD | Method::OPTIONS);
     if is_mutation {
-        if !origin.as_deref().is_some_and(origin_is_local) {
+        if !origin
+            .as_deref()
+            .is_some_and(|value| origin_is_local(value, port))
+        {
             return (
                 StatusCode::FORBIDDEN,
                 Json(json!({"status": "error", "message": "Forbidden origin"})),
@@ -228,7 +240,7 @@ async fn validate_local_request(req: Request, next: Next) -> Response {
                 .into_response();
         }
     } else if let Some(origin) = origin.as_deref() {
-        if !origin_is_local(origin) {
+        if !origin_is_local(origin, port) {
             return (
                 StatusCode::FORBIDDEN,
                 Json(json!({"status": "error", "message": "Forbidden origin"})),
