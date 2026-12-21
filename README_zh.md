@@ -6,6 +6,8 @@
 
 AstraHumanity 是一个以「对话生长」为核心的人格化 AI 助手与消息平台框架：人格不再是一段静态提示词，而是一段持续演进的对话记录（A）+ 客观要求要点（O），由后处理审查器按要点清洗回复。本项目基于 [AstrBot](https://github.com/AstrBotDevs/AstrBot)（AGPL-3.0-or-later）二次开发，上游归属与协议见 [NOTICE-NewHuman.md](NOTICE-NewHuman.md)。
 
+- 项目架构：[ARCHITECTURE.md](ARCHITECTURE.md)
+- 工程与开发指南：[ENGINEERING.md](ENGINEERING.md)
 - 动态人格层说明与配置：[NEWHUMAN.md](NEWHUMAN.md)
 - 品牌资源与规范：[brand/BRAND.md](brand/BRAND.md)
 - 仓库地址：<https://github.com/yingo-server/AstraHumanity>
