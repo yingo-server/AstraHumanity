@@ -10,6 +10,7 @@
 import asyncio
 import base64
 import hashlib
+import hmac
 import json
 from collections.abc import Awaitable, Callable
 
@@ -97,7 +98,7 @@ class LarkWebhookServer:
         bytes_b = bytes_b1 + body
         h = hashlib.sha256(bytes_b)
         calculated_signature = h.hexdigest()
-        return calculated_signature == signature
+        return hmac.compare_digest(calculated_signature, signature)
 
     def decrypt_event(self, encrypted_data: str) -> dict:
         """解密事件数据
@@ -156,12 +157,14 @@ class LarkWebhookServer:
             nonce = request.headers.get("X-Lark-Request-Nonce", "")
             signature = request.headers.get("X-Lark-Signature", "")
 
-            if timestamp and nonce and signature:
-                if not self.verify_signature(
-                    timestamp, nonce, self.encrypt_key, body, signature
-                ):
-                    logger.error("[Lark Webhook] 签名验证失败")
-                    return {"error": "Invalid signature"}, 401
+            if not (timestamp and nonce and signature):
+                logger.warning("[Lark Webhook] 缺少签名请求头")
+                return {"error": "Missing signature headers"}, 401
+            if not self.verify_signature(
+                timestamp, nonce, self.encrypt_key, body, signature
+            ):
+                logger.error("[Lark Webhook] 签名验证失败")
+                return {"error": "Invalid signature"}, 401
 
         # 检查是否是加密事件
         if "encrypt" in event_data:

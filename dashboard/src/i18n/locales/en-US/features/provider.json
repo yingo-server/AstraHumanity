@@ -160,7 +160,8 @@
     "labels": {
       "proxy": "Proxy"
     },
-    "providerDisabled": "This provider is disabled"
+    "providerDisabled": "This provider is disabled",
+    "templateNotFound": "Matching provider template was not found"
   },
   "models": {
     "reasoningEffort": {

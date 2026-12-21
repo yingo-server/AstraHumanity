@@ -160,7 +160,8 @@
     "labels": {
       "proxy": "Прокси"
     },
-    "providerDisabled": "Этот провайдер отключён"
+    "providerDisabled": "Этот провайдер отключён",
+    "templateNotFound": "Не найден подходящий шаблон провайдера"
   },
   "models": {
     "reasoningEffort": {

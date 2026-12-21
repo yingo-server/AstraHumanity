@@ -128,7 +128,6 @@
 
 <script setup lang="ts">
 import { computed, ref, watch, onMounted, onUnmounted } from 'vue';
-import axios from 'axios';
 import OverviewStatus from '@/components/overview/OverviewStatus.vue';
 import OverviewSystemStats from '@/components/overview/OverviewSystemStats.vue';
 import type { StatsDailyUsage, StatsSystemResources as SystemStats } from '@/api/generated/openapi-v1';
@@ -444,13 +443,8 @@ async function saveComputerAccessRuntime() {
 }
 
 async function loadWelcomeAnnouncement() {
-  try {
-    const res = await axios.get('https://cloud.astrbot.app/api/v1/announcement');
-    welcomeAnnouncementRaw.value = res?.data?.data?.notice?.welcome_page ?? null;
-  } catch (e) {
-    welcomeAnnouncementRaw.value = null;
-    console.error(e);
-  }
+  // Open-source builds do not depend on any external announcement service.
+  welcomeAnnouncementRaw.value = null;
 }
 
 onMounted(async () => {

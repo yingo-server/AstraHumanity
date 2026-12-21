@@ -515,7 +515,7 @@ export function useProviderSources(options: UseProviderSourcesOptions) {
       ? { ...baseTemplate, id: sponsor.id, api_base: sponsor.api_base }
       : baseTemplate
     if (!template) {
-      showMessage('未找到对应的模板配置', 'error')
+      showMessage(tm('providerSources.templateNotFound'), 'error')
       return
     }
 

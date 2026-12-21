@@ -247,7 +247,17 @@ class PlatformManager:
             )
             return
         cls_type = platform_cls_map[platform_config["type"]]
-        inst: Platform = cls_type(platform_config, self.settings, self.event_queue)
+        try:
+            inst: Platform = cls_type(platform_config, self.settings, self.event_queue)
+        except Exception as exc:
+            logger.error(
+                "Failed to instantiate platform adapter %s(%s): %s",
+                platform_config["type"],
+                platform_config["id"],
+                exc,
+                exc_info=True,
+            )
+            return
         self._inst_map[platform_config["id"]] = {
             "inst": inst,
             "client_id": inst.client_self_id,
@@ -286,6 +296,8 @@ class PlatformManager:
 
             try:
                 await task
+                if platform and platform.status == PlatformStatus.RUNNING:
+                    platform.status = PlatformStatus.STOPPED
             except asyncio.CancelledError:
                 if platform:
                     platform.status = PlatformStatus.STOPPED

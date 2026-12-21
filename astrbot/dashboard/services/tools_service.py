@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import copy
 import re
 import traceback
 from typing import Any
@@ -255,11 +256,14 @@ class ToolsService:
             server_config = self._restore_masked_mcp_config(server_config, old_config)
             self._validate_server_config(server_config)
 
+            previous_servers = copy.deepcopy(config["mcpServers"])
             if is_rename:
-                config["mcpServers"].pop(old_name)
+                config["mcpServers"].pop(old_name, None)
             config["mcpServers"][name] = server_config
 
-            if self.tool_mgr.save_mcp_config(config):
+            if not self.tool_mgr.save_mcp_config(config):
+                raise ToolsServiceError("Failed to save configuration")
+            try:
                 await self._sync_updated_server_runtime(
                     name=name,
                     old_name=old_name,
@@ -268,8 +272,18 @@ class ToolsService:
                     only_update_active=only_update_active,
                     server_config=config["mcpServers"][name],
                 )
-                return f"Successfully updated MCP server {name}"
-            raise ToolsServiceError("Failed to save configuration")
+            except Exception:
+                config["mcpServers"] = previous_servers
+                try:
+                    self.tool_mgr.save_mcp_config(config)
+                    if old_active and isinstance(old_config, dict):
+                        await self.tool_mgr.enable_mcp_server(
+                            old_name, old_config, timeout=15
+                        )
+                except Exception:
+                    logger.error(traceback.format_exc())
+                raise
+            return f"Successfully updated MCP server {name}"
         except ToolsServiceError:
             raise
         except Exception as exc:
@@ -635,14 +649,20 @@ class ToolsService:
             old_dict = old_config if isinstance(old_config, dict) else {}
             restored = {}
             for key, value in new_config.items():
-                if value == "******" and old_dict.get(key) not in (None, ""):
+                if (
+                    isinstance(value, str)
+                    and "******" in value
+                    and old_dict.get(key) not in (None, "")
+                ):
                     restored[key] = old_dict[key]
                 elif key in _MCP_CONTAINER_SECRET_KEYS and isinstance(value, dict):
                     old_container = old_dict.get(key) if isinstance(old_dict.get(key), dict) else {}
                     restored[key] = {
                         env_key: (
                             old_container[env_key]
-                            if env_value == "******" and env_key in old_container
+                            if isinstance(env_value, str)
+                            and "******" in env_value
+                            and env_key in old_container
                             else env_value
                         )
                         for env_key, env_value in value.items()

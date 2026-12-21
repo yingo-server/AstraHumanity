@@ -160,7 +160,8 @@
     "labels": {
       "proxy": "プロキシアドレス"
     },
-    "providerDisabled": "このプロバイダーは無効になっています"
+    "providerDisabled": "このプロバイダーは無効になっています",
+    "templateNotFound": "対応するテンプレート設定が見つかりません"
   },
   "models": {
     "reasoningEffort": {

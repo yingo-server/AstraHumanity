@@ -931,6 +931,17 @@ class SkillManager:
             file_names = [name for name in names if name and not name.endswith("/")]
             if not file_names:
                 raise ValueError("Zip archive is empty.")
+            infos = zf.infolist()
+            if len(infos) > 2000:
+                raise ValueError("Skill archive has too many entries.")
+            total_uncompressed = sum(max(0, info.file_size) for info in infos)
+            total_compressed = sum(max(1, info.compress_size) for info in infos)
+            if total_uncompressed > 50 * 1024 * 1024:
+                raise ValueError("Skill archive is too large.")
+            if any(info.file_size > 10 * 1024 * 1024 for info in infos):
+                raise ValueError("A file inside the skill archive is too large.")
+            if total_uncompressed > 200 * 1024 * 1024 and total_uncompressed > total_compressed * 100:
+                raise ValueError("Skill archive compression ratio is unsafe.")
 
             has_root_skill_md = any(
                 len(parts := PurePosixPath(name).parts) == 1

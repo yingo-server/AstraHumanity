@@ -160,7 +160,8 @@
     "labels": {
       "proxy": "代理地址"
     },
-    "providerDisabled": "该提供商未被用户启用"
+    "providerDisabled": "该提供商未被用户启用",
+    "templateNotFound": "未找到对应的模板配置"
   },
   "models": {
     "reasoningEffort": {

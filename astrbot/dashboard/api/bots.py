@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Query, Request
 
-from astrbot.dashboard.responses import error, ok
+from astrbot.dashboard.responses import ApiError, error, ok
 from astrbot.dashboard.schemas import BotCleanupTarget, BotConfigRequest, EnabledPatch
 from astrbot.dashboard.services.config_service import BotConfigService
 
@@ -49,6 +49,16 @@ def _config_from_body(body: dict) -> dict:
     }
 
 
+def _bot_api_error(exc: ValueError) -> ApiError:
+    text = str(exc or "")
+    lowered = text.lower()
+    if "not found" in lowered or "不存在" in text:
+        return ApiError(text or "Bot not found", status_code=404)
+    if "already exists" in lowered or "已经存在" in text or "已存在" in text:
+        return ApiError(text or "Bot already exists", status_code=409)
+    return ApiError(text or "Invalid bot configuration", status_code=400)
+
+
 def _alias_error(message: str):
     return error(message)
 
@@ -81,7 +91,10 @@ async def create_bot(
     _auth: AuthContext = Depends(require_bot_scope),
     service: BotConfigService = Depends(get_service),
 ):
-    await service.create_bot(payload.to_dashboard_config())
+    try:
+        await service.create_bot(payload.to_dashboard_config())
+    except ValueError as exc:
+        raise _bot_api_error(exc) from exc
     return ok(message="新增平台配置成功~")
 
 
@@ -99,7 +112,10 @@ async def get_bot_by_id(
     _auth: AuthContext = Depends(require_bot_scope),
     service: BotConfigService = Depends(get_service),
 ):
-    return ok(service.get_bot(bot_id))
+    try:
+        return ok(service.get_bot(bot_id))
+    except ValueError as exc:
+        raise _bot_api_error(exc) from exc
 
 
 @router.put("/bots/by-id")
@@ -108,11 +124,16 @@ async def update_bot_by_id(
     _auth: AuthContext = Depends(require_bot_scope),
     service: BotConfigService = Depends(get_service),
 ):
-    bot_id = _required_text(payload.bot_id, "bot_id")
-    await service.update_bot(
-        bot_id,
-        payload.to_dashboard_config(fallback_id=bot_id, inject_default_enabled=False),
-    )
+    try:
+        bot_id = _required_text(payload.bot_id, "bot_id")
+        await service.update_bot(
+            bot_id,
+            payload.to_dashboard_config(
+                fallback_id=bot_id, inject_default_enabled=False
+            ),
+        )
+    except ValueError as exc:
+        raise _bot_api_error(exc) from exc
     return ok(message="更新平台配置成功~")
 
 
@@ -123,7 +144,10 @@ async def delete_bot_by_id(
     _auth: AuthContext = Depends(require_bot_scope),
     service: BotConfigService = Depends(get_service),
 ):
-    await service.delete_bot(bot_id, cleanup=cleanup)
+    try:
+        await service.delete_bot(bot_id, cleanup=cleanup)
+    except ValueError as exc:
+        raise _bot_api_error(exc) from exc
     return ok(message="删除平台配置成功~")
 
 
@@ -133,8 +157,13 @@ async def set_bot_enabled_by_id(
     _auth: AuthContext = Depends(require_bot_scope),
     service: BotConfigService = Depends(get_service),
 ):
-    bot_id = _required_text(payload.bot_id, "bot_id")
-    await service.set_bot_enabled(bot_id, bool(payload.enabled))
+    try:
+        bot_id = _required_text(payload.bot_id, "bot_id")
+        if payload.enabled is None:
+            raise ValueError("Missing key: enabled")
+        await service.set_bot_enabled(bot_id, bool(payload.enabled))
+    except ValueError as exc:
+        raise _bot_api_error(exc) from exc
     return ok(message="更新平台配置成功~")
 
 
@@ -154,7 +183,10 @@ async def set_bot_enabled(
     _auth: AuthContext = Depends(require_bot_scope),
     service: BotConfigService = Depends(get_service),
 ):
-    await service.set_bot_enabled(bot_id, payload.enabled)
+    try:
+        await service.set_bot_enabled(bot_id, payload.enabled)
+    except ValueError as exc:
+        raise _bot_api_error(exc) from exc
     return ok(message="更新平台配置成功~")
 
 
@@ -172,7 +204,10 @@ async def get_bot(
     _auth: AuthContext = Depends(require_bot_scope),
     service: BotConfigService = Depends(get_service),
 ):
-    return ok(service.get_bot(bot_id))
+    try:
+        return ok(service.get_bot(bot_id))
+    except ValueError as exc:
+        raise _bot_api_error(exc) from exc
 
 
 @router.put("/bots/{bot_id:path}")
@@ -182,7 +217,15 @@ async def update_bot(
     _auth: AuthContext = Depends(require_bot_scope),
     service: BotConfigService = Depends(get_service),
 ):
-    await service.update_bot(bot_id, payload.to_dashboard_config(fallback_id=bot_id, inject_default_enabled=False))
+    try:
+        await service.update_bot(
+            bot_id,
+            payload.to_dashboard_config(
+                fallback_id=bot_id, inject_default_enabled=False
+            ),
+        )
+    except ValueError as exc:
+        raise _bot_api_error(exc) from exc
     return ok(message="更新平台配置成功~")
 
 
@@ -193,7 +236,10 @@ async def delete_bot(
     _auth: AuthContext = Depends(require_bot_scope),
     service: BotConfigService = Depends(get_service),
 ):
-    await service.delete_bot(bot_id, cleanup=cleanup)
+    try:
+        await service.delete_bot(bot_id, cleanup=cleanup)
+    except ValueError as exc:
+        raise _bot_api_error(exc) from exc
     return ok(message="删除平台配置成功~")
 
 
@@ -233,7 +279,7 @@ async def update_dashboard_alias_platform(
         await service.update_bot(
             str(bot_id),
             BotConfigRequest(config=config).to_dashboard_config(
-                fallback_id=str(bot_id)
+                fallback_id=str(bot_id), inject_default_enabled=False
             ),
         )
         return ok(message="更新平台配置成功~")
