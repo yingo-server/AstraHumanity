@@ -1064,7 +1064,9 @@ watch(currSessionId, (sessionId) => {
 const isDark = computed(() => customizer.uiTheme === "PurpleThemeDark");
 const canSend = computed(
   () =>
-    Boolean(draft.value.trim() || stagedFiles.value.length) && !sending.value,
+    Boolean(draft.value.trim() || stagedFiles.value.length) &&
+    !sending.value &&
+    !isSessionRunning(currSessionId.value),
 );
 const currentSession = computed(
   () =>
@@ -1978,6 +1980,7 @@ async function handleRegenerateMessage(
 ) {
   if (
     !currSessionId.value ||
+    isSessionRunning(currSessionId.value) ||
     isUserMessage(message) ||
     message.can_retry === false
   )

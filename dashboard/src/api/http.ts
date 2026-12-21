@@ -108,7 +108,7 @@ function normalizeAxiosError(error: AxiosError) {
   if (error.response?.status === 429) {
     const data = error.response.data as { message?: string } | undefined;
     if (data?.message) {
-      return Promise.reject(data.message);
+      return Promise.reject(new Error(data.message));
     }
   }
   return Promise.reject(error);

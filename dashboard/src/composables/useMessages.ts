@@ -926,7 +926,22 @@ export function useMessages(options: UseMessagesOptions) {
     })
       .then(async (response) => {
         if (!response.ok || !response.body) {
-          throw new Error(`SSE connection failed: ${response.status}`);
+          let message = `SSE connection failed: ${response.status}`;
+          try {
+            const body = await response.json();
+            const detail = body?.detail;
+            const detailText = Array.isArray(detail)
+              ? detail
+                  .map((item: any) => item?.msg || item?.message || String(item))
+                  .join("; ")
+              : typeof detail === "string"
+                ? detail
+                : "";
+            message = body?.message || detailText || message;
+          } catch {
+            // Non-JSON error body: keep the status message.
+          }
+          throw new Error(message);
         }
         await readSseStream(response.body, (payload) => {
           processStreamPayload(botRecord, payload, userRecord, connection);
@@ -1704,27 +1719,30 @@ async function readSseStream(
   const decoder = new TextDecoder();
   let buffer = "";
 
+  const dispatchEvent = (event: string) => {
+    const data = event
+      .split(/\r?\n/)
+      .filter((line) => line.startsWith("data:"))
+      .map((line) => line.slice(5).trimStart())
+      .join("\n");
+    if (!data) return;
+    try {
+      onPayload(JSON.parse(data));
+    } catch (error) {
+      console.error("Failed to parse SSE payload:", error, data);
+    }
+  };
+
   while (true) {
     const { value, done } = await reader.read();
     if (done) break;
     buffer += decoder.decode(value, { stream: true });
-    const events = buffer.split("\n\n");
+    const events = buffer.split(/\r?\n\r?\n/);
     buffer = events.pop() || "";
-
-    for (const event of events) {
-      const data = event
-        .split("\n")
-        .filter((line) => line.startsWith("data:"))
-        .map((line) => line.slice(5).trimStart())
-        .join("\n");
-      if (!data) continue;
-      try {
-        onPayload(JSON.parse(data));
-      } catch (error) {
-        console.error("Failed to parse SSE payload:", error, data);
-      }
-    }
+    for (const event of events) dispatchEvent(event);
   }
+  buffer += decoder.decode();
+  if (buffer.trim()) dispatchEvent(buffer);
 }
 
 function normalizePartsInternal(parts: unknown): MessagePart[] {

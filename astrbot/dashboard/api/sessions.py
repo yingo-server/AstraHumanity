@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, Query, Request
 
 from astrbot.core import logger
 from astrbot.dashboard.async_utils import run_maybe_async
-from astrbot.dashboard.responses import error, ok
+from astrbot.dashboard.responses import ApiError, ok
 from astrbot.dashboard.schemas import (
     SessionGroupRequest,
     SessionRuleRequest,

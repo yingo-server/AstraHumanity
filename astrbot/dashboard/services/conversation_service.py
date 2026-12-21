@@ -9,11 +9,14 @@ from io import BytesIO
 from astrbot.core import logger
 from astrbot.core.core_lifecycle import AstrBotCoreLifecycle
 from astrbot.core.db import BaseDatabase
+from astrbot.core.db.conversation import ConversationConflictError
 from astrbot.core.umo_alias import build_umo_alias_map, parse_umo, serialize_umo_alias
 
 
 class ConversationServiceError(Exception):
-    pass
+    def __init__(self, message: str, status_code: int = 400) -> None:
+        super().__init__(message)
+        self.status_code = status_code
 
 
 @dataclass
@@ -151,7 +154,7 @@ class ConversationService:
             conversation_id=cid,
         )
         if not conversation:
-            raise ConversationServiceError("对话不存在")
+            raise ConversationServiceError("对话不存在", 404)
 
         webchat_titles = await self._get_webchat_titles([conversation])
         alias_map = build_umo_alias_map(await self.db_helper.get_umo_aliases([user_id]))
@@ -178,7 +181,7 @@ class ConversationService:
             conversation_id=cid,
         )
         if not conversation:
-            raise ConversationServiceError("对话不存在")
+            raise ConversationServiceError("对话不存在", 404)
 
         persona_id = payload.get("persona_id")
 
@@ -197,6 +200,12 @@ class ConversationService:
             return await self._delete_conversations(payload.get("conversations", []))
 
         user_id, cid = self._require_user_and_cid(payload)
+        conversation = await self.conv_mgr.get_conversation(
+            unified_msg_origin=user_id,
+            conversation_id=cid,
+        )
+        if not conversation:
+            raise ConversationServiceError("对话不存在", 404)
         await self.conv_mgr.delete_conversation(
             unified_msg_origin=user_id,
             conversation_id=cid,
@@ -218,14 +227,19 @@ class ConversationService:
             conversation_id=cid,
         )
         if not conversation:
-            raise ConversationServiceError("对话不存在")
+            raise ConversationServiceError("对话不存在", 404)
 
-        writer = await self.conv_mgr.create_event_writer(
-            unified_msg_origin=user_id,
-            conversation_id=cid,
-            expected_revision=conversation.revision,
-        )
-        await writer.save_history(history, origin="user")
+        try:
+            writer = await self.conv_mgr.create_event_writer(
+                unified_msg_origin=user_id,
+                conversation_id=cid,
+                expected_revision=conversation.revision,
+            )
+            await writer.save_history(history, origin="user")
+        except ConversationConflictError as exc:
+            raise ConversationServiceError(
+                "对话已被其他操作修改，请刷新后重试", 409
+            ) from exc
 
         return {"message": "对话历史更新成功"}
 
@@ -444,17 +458,21 @@ class ConversationService:
 
     @staticmethod
     def _normalize_history(history):
+        if not isinstance(history, (list, str)):
+            raise ConversationServiceError(
+                "history 必须是有效的 JSON 字符串或数组"
+            )
         try:
-            if isinstance(history, list):
-                history = json.dumps(history)
-            else:
-                json.loads(history)
-        except json.JSONDecodeError as exc:
+            parsed = json.loads(history) if isinstance(history, str) else history
+        except (json.JSONDecodeError, TypeError) as exc:
             raise ConversationServiceError(
                 "history 必须是有效的 JSON 字符串或数组"
             ) from exc
-
-        return json.loads(history) if isinstance(history, str) else history
+        if not isinstance(parsed, list):
+            raise ConversationServiceError("history 必须是消息数组")
+        if any(not isinstance(item, dict) for item in parsed):
+            raise ConversationServiceError("history 中的每条消息必须是对象")
+        return parsed
 
     @staticmethod
     def _payload(data: object) -> dict:

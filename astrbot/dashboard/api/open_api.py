@@ -47,8 +47,17 @@ def _model_dict(payload) -> dict[str, Any]:
     return payload if isinstance(payload, dict) else {}
 
 
-def _open_api_error(message: str) -> JSONResponse:
-    return JSONResponse(error(message))
+def _strip_internal_chat_fields(data: dict[str, Any]) -> dict[str, Any]:
+    """Drop client-supplied internal (``_``-prefixed) chat control fields."""
+    return {
+        key: value
+        for key, value in data.items()
+        if not (isinstance(key, str) and key.startswith("_"))
+    }
+
+
+def _open_api_error(message: str, status_code: int = 400) -> JSONResponse:
+    return JSONResponse(error(message), status_code=status_code)
 
 
 def _get_chat_config_list(service: OpenApiService) -> list[dict]:
@@ -63,7 +72,7 @@ async def _build_streaming_chat_response(
     try:
         stream = await chat_service.build_chat_stream(username, post_data)
     except ChatServiceError as exc:
-        return _open_api_error(str(exc))
+        return _open_api_error(str(exc), getattr(exc, "status_code", 400))
 
     return StreamingResponse(
         stream,
@@ -182,7 +191,7 @@ async def chat(
     chat_service: ChatService = Depends(get_chat_service),
 ):
     return await _open_api_chat_response(
-        _model_dict(payload),
+        _strip_internal_chat_fields(_model_dict(payload)),
         auth,
         service,
         chat_service,
@@ -277,9 +286,20 @@ async def get_open_api_file(
 ):
     try:
         file_path, mimetype = await chat_service.resolve_attachment_file(attachment_id)
-        return FileResponse(file_path, media_type=mimetype)
+        inline = isinstance(mimetype, str) and (
+            mimetype.startswith(("image/", "audio/", "video/"))
+            and mimetype.lower() not in {"image/svg+xml"}
+        )
+        headers = {"X-Content-Type-Options": "nosniff"}
+        if not inline:
+            headers["Content-Disposition"] = "attachment"
+        return FileResponse(
+            file_path,
+            media_type=mimetype or "application/octet-stream",
+            headers=headers,
+        )
     except ChatServiceError as exc:
-        return _open_api_error(str(exc))
+        return _open_api_error(str(exc), getattr(exc, "status_code", 400))
     except (FileNotFoundError, OSError):
         return _open_api_error("File access error")
 

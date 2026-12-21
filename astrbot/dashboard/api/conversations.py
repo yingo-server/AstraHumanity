@@ -49,7 +49,7 @@ def _model_dict(payload) -> dict[str, Any]:
 
 
 def _raise_conversation_error(exc: ConversationServiceError) -> None:
-    raise ApiError(str(exc)) from exc
+    raise ApiError(str(exc), status_code=getattr(exc, "status_code", 400)) from exc
 
 
 async def _run(operation):

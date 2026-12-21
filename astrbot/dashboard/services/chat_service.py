@@ -480,7 +480,23 @@ def extract_attachment_ids(history_list) -> list[str]:
 
 
 class ChatServiceError(Exception):
-    pass
+    def __init__(self, message: str, status_code: int | None = None) -> None:
+        super().__init__(message)
+        if status_code is None:
+            lowered = message.lower()
+            if "permission denied" in lowered or "belongs to another" in lowered:
+                status_code = 403
+            elif "not found" in lowered or "does not belong" in lowered:
+                status_code = 404
+            elif (
+                "stop the active run" in lowered
+                or "already exists" in lowered
+                or "in progress" in lowered
+            ):
+                status_code = 409
+            else:
+                status_code = 400
+        self.status_code = status_code
 
 
 @dataclass(slots=True)
@@ -653,10 +669,22 @@ class ChatService:
         if not attachment:
             raise ChatServiceError("Attachment not found")
 
+        attachments_dir = Path(self.attachments_dir).resolve(strict=False)
         file_path = Path(attachment.path).resolve(strict=False)
+        if not file_path.is_relative_to(attachments_dir):
+            raise ChatServiceError("File access error")
         if not file_path.exists():
             raise ChatServiceError("File access error")
-        return str(file_path), attachment.mime_type
+        mime = attachment.mime_type
+        if isinstance(mime, str) and mime.lower() in {
+            "image/svg+xml",
+            "text/html",
+            "application/xhtml+xml",
+            "text/javascript",
+            "application/javascript",
+        }:
+            mime = "application/octet-stream"
+        return str(file_path), mime
 
     async def resolve_attachment_file_from_dashboard_query(
         self,
@@ -751,6 +779,9 @@ class ChatService:
             raise ChatServiceError(
                 f"File too large (limit {MAX_UPLOAD_FILE_SIZE_MB} MB)"
             ) from exc
+        if attach_type == "file":
+            # Never trust a client-declared inline MIME type (HTML/SVG/JS XSS).
+            content_type = "application/octet-stream"
         if attach_type == "image":
             detected_mime_type = await detect_image_mime_type_async(
                 file_path,
@@ -1414,6 +1445,12 @@ class ChatService:
                         webchat_conv_id,
                         exc,
                     )
+        elif platform_history_id == "webchat_thread":
+            thread = await self.db.get_webchat_thread_by_id(webchat_conv_id)
+            if thread is None:
+                raise ChatServiceError("Thread not found")
+            if thread.creator != username:
+                raise ChatServiceError("Permission denied")
 
         message_id = str(uuid.uuid4())
         turn_id = post_data.get("_turn_id") or new_event_id()

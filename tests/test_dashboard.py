@@ -2554,7 +2554,7 @@ async def test_batch_delete_sessions_rejects_non_object_payload(
         headers=authenticated_header,
     )
 
-    assert response.status_code == 200
+    assert response.status_code == 400
     data = await response.get_json()
     assert data["status"] == "error"
     assert data["message"] == "Invalid JSON body: expected object"
@@ -2684,7 +2684,7 @@ async def test_get_chat_session_rejects_session_owned_by_another_user(
         headers=authenticated_header,
     )
 
-    assert response.status_code == 200
+    assert response.status_code == 403
     data = await response.get_json()
     assert data["status"] == "error"
     assert data["message"] == "Permission denied"

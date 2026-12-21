@@ -347,13 +347,34 @@ async def _run(operation):
         result = await run_maybe_async(operation)
         return ok(result)
     except ChatServiceError as exc:
-        return error(str(exc))
+        return JSONResponse(
+            error(str(exc)), status_code=getattr(exc, "status_code", 400)
+        )
+
+
+def _strip_internal_fields(data: dict[str, Any] | None) -> dict[str, Any] | None:
+    if data is None:
+        return None
+    return {
+        key: value
+        for key, value in data.items()
+        if not (isinstance(key, str) and key.startswith("_"))
+    }
 
 
 def _file_response(file_path: str, mimetype: str | None):
-    if mimetype:
-        return FileResponse(file_path, media_type=mimetype)
-    return FileResponse(file_path)
+    inline = isinstance(mimetype, str) and (
+        mimetype.startswith(("image/", "audio/", "video/"))
+        and mimetype.lower() not in {"image/svg+xml"}
+    )
+    headers = {"X-Content-Type-Options": "nosniff"}
+    if not inline:
+        headers["Content-Disposition"] = "attachment"
+    return FileResponse(
+        file_path,
+        media_type=mimetype or "application/octet-stream",
+        headers=headers,
+    )
 
 
 async def _send_chat(
@@ -362,23 +383,27 @@ async def _send_chat(
     username: str,
     service: ChatService,
     payload: dict[str, Any] | None = None,
+    strip_internal: bool = False,
 ):
     post_data = payload if payload is not None else await _json_or_none(request)
     if post_data is None:
-        return JSONResponse(error("Missing JSON body"))
+        return JSONResponse(error("Missing JSON body"), status_code=400)
+    if strip_internal:
+        post_data = _strip_internal_fields(post_data) or {}
 
     try:
         stream = await service.build_chat_stream(username, post_data)
     except ChatServiceError as exc:
-        return JSONResponse(error(str(exc)))
+        return JSONResponse(
+            error(str(exc)), status_code=getattr(exc, "status_code", 400)
+        )
 
     return StreamingResponse(
         stream,
         media_type="text/event-stream",
         headers={
             "Cache-Control": "no-cache",
-            "Transfer-Encoding": "chunked",
-            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
         },
     )
 
@@ -591,7 +616,10 @@ async def send_chat_thread_message(
     try:
         chat_payload = await service.prepare_thread_chat_payload(
             auth.username,
-            {"thread_id": thread_id, **_model_dict(payload)},
+            {
+                "thread_id": thread_id,
+                **_strip_internal_fields(_model_dict(payload)),
+            },
         )
     except ChatServiceError as exc:
         return JSONResponse(error(str(exc)))
@@ -609,7 +637,12 @@ async def dashboard_send_chat(
     username: str = Depends(require_dashboard_user),
     service: ChatService = Depends(get_service),
 ):
-    return await _send_chat(request=request, username=username, service=service)
+    return await _send_chat(
+        request=request,
+        username=username,
+        service=service,
+        strip_internal=True,
+    )
 
 
 @legacy_router.get("/new_session")

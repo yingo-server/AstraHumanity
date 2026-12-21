@@ -153,6 +153,17 @@ class LiveChatService:
 
         if "token_type" in payload:
             raise LiveChatAuthError("Invalid token")
+        jti = payload.get("jti")
+        if isinstance(jti, str) and jti:
+            try:
+                from astrbot.dashboard.services.auth_service import AuthService
+
+                if AuthService.is_jti_revoked(self.config, jti):
+                    raise LiveChatAuthError("Invalid token")
+            except LiveChatAuthError:
+                raise
+            except Exception:
+                pass
         username = payload.get("username")
         if not isinstance(username, str) or not username.strip():
             raise LiveChatAuthError("Invalid token")
@@ -586,7 +597,7 @@ class LiveChatService:
                 {
                     "ct": "chat",
                     "t": "error",
-                    "data": f"Chat processing failed: {exc}",
+                    "data": "Chat processing failed",
                     "code": "PROCESSING_ERROR",
                     **request_metadata,
                 },
@@ -836,7 +847,7 @@ class LiveChatService:
 
         except Exception as exc:
             logger.error(f"[Live Chat] 处理音频失败: {exc}", exc_info=True)
-            await send_json({"t": "error", "data": f"处理失败: {str(exc)}"})
+            await send_json({"t": "error", "data": "处理失败，请稍后重试"})
 
         finally:
             session.is_processing = False

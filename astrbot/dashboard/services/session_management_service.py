@@ -28,7 +28,9 @@ AVAILABLE_SESSION_RULE_KEYS = [OVERRIDE_KEY]
 
 
 class SessionManagementServiceError(Exception):
-    pass
+    def __init__(self, message: str, status_code: int = 400) -> None:
+        super().__init__(message)
+        self.status_code = status_code
 
 
 class SessionManagementService:
@@ -161,7 +163,7 @@ class SessionManagementService:
                 raise SessionManagementServiceError("请指定分组 ID")
             groups = await self.get_groups()
             if group_id not in groups:
-                raise SessionManagementServiceError(f"分组 '{group_id}' 不存在")
+                raise SessionManagementServiceError(f"分组 '{group_id}' 不存在", 404)
             return groups[group_id].get("umos", [])
 
         all_umos = await self.list_known_umos()
@@ -368,9 +370,9 @@ class SessionManagementService:
                 else next((item for item in profiles if item["id"] == profile_id), None)
             )
             if profile is None:
-                raise SessionManagementServiceError("Unknown configuration profile")
+                raise SessionManagementServiceError("Unknown configuration profile", 404)
         if profile is None:
-            raise SessionManagementServiceError("Unknown configuration profile")
+            raise SessionManagementServiceError("Unknown configuration profile", 404)
         base = acm.confs.get(profile["id"], acm.default_conf)
         values = {}
         for path in OVERRIDE_TYPES:
@@ -433,7 +435,7 @@ class SessionManagementService:
             not isinstance(profile_id, str)
             or profile_id not in self.core_lifecycle.astrbot_config_mgr.confs
         ):
-            raise SessionManagementServiceError("Unknown configuration profile")
+            raise SessionManagementServiceError("Unknown configuration profile", 404)
         try:
             await update_overrides(
                 umo,
@@ -602,7 +604,7 @@ class SessionManagementService:
 
         groups = await self.get_groups()
         if group_id not in groups:
-            raise SessionManagementServiceError(f"分组 '{group_id}' 不存在")
+            raise SessionManagementServiceError(f"分组 '{group_id}' 不存在", 404)
 
         group = groups[group_id]
         if name is not None:
@@ -639,7 +641,7 @@ class SessionManagementService:
 
         groups = await self.get_groups()
         if group_id not in groups:
-            raise SessionManagementServiceError(f"分组 '{group_id}' 不存在")
+            raise SessionManagementServiceError(f"分组 '{group_id}' 不存在", 404)
 
         group_name = groups[group_id].get("name", group_id)
         del groups[group_id]
