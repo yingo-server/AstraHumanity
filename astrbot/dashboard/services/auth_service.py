@@ -12,7 +12,7 @@ import pyotp
 
 from astrbot import logger
 from astrbot.core import DEMO_MODE
-from astrbot.core.config.astrbot_config import AstraHumanityConfig
+from astrbot.core.config.astrbot_config import AstrBotConfig
 from astrbot.core.db import BaseDatabase
 from astrbot.core.desktop_runtime import (
     is_desktop_session_auth_enabled,
@@ -130,7 +130,7 @@ class AuthService:
     def __init__(
         self,
         db: BaseDatabase,
-        config: AstraHumanityConfig,
+        config: AstrBotConfig,
         *,
         demo_mode: bool = DEMO_MODE,
     ) -> None:

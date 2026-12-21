@@ -10,13 +10,13 @@ from typing import Any
 
 from astrbot.core import logger, pip_installer
 from astrbot.core.config.default import VERSION
-from astrbot.core.core_lifecycle import AstraHumanityCoreLifecycle
+from astrbot.core.core_lifecycle import AstrBotCoreLifecycle
 from astrbot.core.dashboard_assets import get_dashboard_version
 from astrbot.core.desktop_runtime import (
     DESKTOP_MANAGED_RESTART_MESSAGE,
     is_desktop_managed_backend,
 )
-from astrbot.core.updater import AstraHumanityUpdater, UpdateProgress
+from astrbot.core.updater import AstrBotUpdater, UpdateProgress
 
 
 async def call_get_dashboard_version(*args, **kwargs):
@@ -44,8 +44,8 @@ class UpdateServiceError(Exception):
 class UpdateService:
     def __init__(
         self,
-        astrbot_updater: AstraHumanityUpdater,
-        core_lifecycle: AstraHumanityCoreLifecycle,
+        astrbot_updater: AstrBotUpdater,
+        core_lifecycle: AstrBotCoreLifecycle,
         *,
         get_dashboard_version_func: Callable[..., Awaitable[str | None]],
         pip_install_func: Callable[..., Awaitable[Any]],
