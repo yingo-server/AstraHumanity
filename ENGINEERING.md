@@ -148,7 +148,7 @@ CI 工作流 `.github/workflows/android-manager.yml`（路径触发：`manager/*
 ## 9. 发布与运维
 
 - 镜像发布：推送 `v*` tag 触发 `astra-image.yml` 构建版本标签；主分支每次 push 更新 `:latest` 与 `:sha-*`。
-- 部署参考：`compose.yml` 或 `docs/PORTS.md` 的端口备注（本项目的 WebUI 端口、数据卷、依赖服务 FreeLLM 等）。容器健康状态为 `healthy` 即表示 WebUI 存活。
+- 部署参考：`compose.yml` 或 `docs/PORTS.md` 的端口备注（本项目的 WebUI 端口与数据卷）。容器健康状态为 `healthy` 即表示 WebUI 存活。
 - 备份/恢复：WebUI「设置 → 备份」可导出/导入 `backups`；数据卷 `/AstraHumanity/data` 是完整状态。
 - Telegram/插件/平台配置在 WebUI 中维护；服务器部署时避免把生产地址、密钥写入仓库或文档（仓库必须保持可公开开源）。
 - 插件兼容：保持 `astrbot.api` 接口与 `data/plugins` 目录结构；使用 `/api/v1/plugins/validate/repo` 校验上游插件仓库元数据与版本范围，市场接口为 `/api/v1/plugins/market`。

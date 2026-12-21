@@ -11,6 +11,7 @@ COPY dashboard/package.json dashboard/pnpm-lock.yaml dashboard/pnpm-workspace.ya
 RUN pnpm install --frozen-lockfile
 
 COPY pyproject.toml /tmp/pyproject.toml
+COPY astrbot/core/utils/t2i/template/shiki_runtime.iife.js /src/astrbot/core/utils/t2i/template/shiki_runtime.iife.js
 COPY dashboard/ ./
 
 RUN pnpm run build \

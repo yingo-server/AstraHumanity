@@ -150,9 +150,10 @@ jobs:
           CI: "true"
         run: |
           set -euo pipefail
+          RELEASE_VERSION="0.1.${GITHUB_RUN_NUMBER}"
           for attempt in 1 2 3; do
-            echo "Tauri Android build attempt ${attempt}"
-            if pnpm tauri android build --apk --ci; then
+            echo "Tauri Android build attempt ${attempt} (version ${RELEASE_VERSION})"
+            if pnpm tauri android build --apk --ci --config "{\"version\":\"${RELEASE_VERSION}\"}"; then
               exit 0
             fi
             if [ "$attempt" = "3" ]; then
