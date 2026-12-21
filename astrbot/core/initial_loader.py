@@ -45,15 +45,28 @@ class InitialLoader:
         try:
             core_lifecycle = AstrBotCoreLifecycle(self.log_broker, self.db)
 
+            async def _cleanup_failed_start() -> None:
+                try:
+                    await core_lifecycle.stop()
+                except BaseException:
+                    logger.warning(
+                        "Cleanup after failed initialization raised", exc_info=True
+                    )
+                try:
+                    await self.db.engine.dispose()
+                except BaseException:
+                    pass
+
             try:
                 await core_lifecycle.initialize()
             except asyncio.CancelledError:
-                logger.info("🌈 Shutting down AstrBot...")
-                await self.db.engine.dispose()
+                logger.info("🌈 Shutting down AstraHumanity...")
+                await _cleanup_failed_start()
                 return
             except Exception as e:
                 logger.critical(traceback.format_exc())
-                logger.critical(f"😭 Failed to initialize AstrBot: {e} !!!")
+                logger.critical(f"😭 Failed to initialize AstraHumanity: {e} !!!")
+                await _cleanup_failed_start()
                 return
 
             core_task = core_lifecycle.start()

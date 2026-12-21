@@ -45,6 +45,9 @@ class ChatUsageWriter:
                 self._warn_after = now + 30
                 logger.warning("Chat usage queue is full. Dropping new records.")
             return
+        self._ensure_worker()
+
+    def _ensure_worker(self) -> None:
         if self._task is None or self._task.done():
             self._task = Context().run(
                 asyncio.create_task, self._write_batches(), name="chat_usage_writer"
@@ -72,6 +75,9 @@ class ChatUsageWriter:
             finally:
                 for _ in batch:
                     self._queue.task_done()
+        self._task = None
+        if not self._closed and not self._queue.empty():
+            self._ensure_worker()
 
     async def flush(self) -> None:
         """Wait for queued writes before deleting their database rows."""
@@ -81,4 +87,7 @@ class ChatUsageWriter:
         """Stop accepting records and finish any queued transactions."""
         self._closed = True
         if self._task is not None:
-            await asyncio.shield(self._task)
+            try:
+                await asyncio.wait_for(asyncio.shield(self._task), timeout=10)
+            except TimeoutError:
+                logger.warning("Timed out while flushing chat usage records.")

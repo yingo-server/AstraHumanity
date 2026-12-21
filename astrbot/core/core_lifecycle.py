@@ -78,6 +78,12 @@ class AstrBotCoreLifecycle:
         self.agent_runtimes: dict[str, AgentRuntime] = {}
         self.cron_manager: CronJobManager | None = None
         self.temp_dir_cleaner: TempDirCleaner | None = None
+        self.curr_tasks: list[asyncio.Task] = []
+        self.plugin_manager: PluginManager | None = None
+        self.provider_manager: ProviderManager | None = None
+        self.platform_manager: PlatformManager | None = None
+        self.kb_manager = None
+        self.dashboard_shutdown_event = asyncio.Event()
         self._default_chat_provider_warning_emitted = False
 
         # 设置代理
@@ -202,8 +208,9 @@ class AstrBotCoreLifecycle:
                 self.astrbot_config_mgr,
             )
         except Exception as e:
-            logger.error(f"AstrBot migration failed: {e!s}")
+            logger.error("AstraHumanity migration failed: %s", e)
             logger.error(traceback.format_exc())
+            raise RuntimeError("Configuration migration failed") from e
 
         # 初始化事件队列
         self.event_queue = Queue()
@@ -441,21 +448,27 @@ class AstrBotCoreLifecycle:
         if self.subagents is not None:
             await self.subagents.close()
 
-        for plugin in self.plugin_manager.context.get_all_stars():
-            try:
-                await self.plugin_manager._terminate_plugin(plugin)
-            except Exception as e:
-                logger.warning(traceback.format_exc())
-                logger.warning(
-                    f"插件 {plugin.name} 未被正常终止 {e!s}, 可能会导致资源泄露等问题。",
-                )
+        plugin_manager = getattr(self, "plugin_manager", None)
+        if plugin_manager is not None:
+            for plugin in plugin_manager.context.get_all_stars():
+                try:
+                    await plugin_manager._terminate_plugin(plugin)
+                except Exception as e:
+                    logger.warning(traceback.format_exc())
+                    logger.warning(
+                        f"插件 {plugin.name} 未被正常终止 {e!s}, 可能会导致资源泄露等问题。",
+                    )
 
         if isinstance(context, Context):
             await context.service._drain_components()
 
-        await self.provider_manager.terminate()
-        await self.platform_manager.terminate()
-        await self.kb_manager.terminate()
+        for manager_name in ("provider_manager", "platform_manager", "kb_manager"):
+            manager = getattr(self, manager_name, None)
+            if manager is not None:
+                try:
+                    await manager.terminate()
+                except Exception:
+                    logger.warning("%s terminate failed", manager_name, exc_info=True)
         if sp.db_helper is self.db:
             await sp.close()
         self.dashboard_shutdown_event.set()
