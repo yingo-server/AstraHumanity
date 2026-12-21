@@ -369,7 +369,7 @@ async def test_open_chat_sessions_pagination(
     raw_key, _ = await _create_api_key(
         app,
         authenticated_header,
-        scopes=["chat"],
+        scopes=["chat", "chat:admin"],
         name_prefix="chat-scope-key",
     )
 
@@ -710,7 +710,7 @@ async def test_open_chat_sessions_input_validation_and_filtering(
     raw_key, _ = await _create_api_key(
         app,
         authenticated_header,
-        scopes=["chat"],
+        scopes=["chat", "chat:admin"],
         name_prefix="chat-sessions-bounds-key",
     )
 

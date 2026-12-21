@@ -6,6 +6,7 @@
 """
 
 import asyncio
+import contextlib
 import signal
 import traceback
 
@@ -118,6 +119,17 @@ class InitialLoader:
                         logger.error(f"AstrBot exited with an error: {exc!r}")
                 finally:
                     await self.db.engine.dispose()
+            except Exception as exc:
+                logger.error("AstraHumanity runtime failed: %r", exc, exc_info=True)
+                try:
+                    await core_lifecycle.stop()
+                except BaseException:
+                    logger.warning("Cleanup after runtime failure raised", exc_info=True)
+                core_lifecycle.dashboard_shutdown_event.set()
+                with contextlib.suppress(BaseException):
+                    await asyncio.wait({task}, timeout=DASHBOARD_SHUTDOWN_TIMEOUT)
+                await self.db.engine.dispose()
+                raise
         finally:
             if sigterm_installed:
                 loop.remove_signal_handler(signal.SIGTERM)

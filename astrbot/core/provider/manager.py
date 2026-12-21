@@ -988,15 +988,17 @@ class ProviderManager:
         if prov_inst == self.curr_decision_provider_inst:
             self.curr_decision_provider_inst = None
 
-        if getattr(prov_inst, "terminate", None):
-            await prov_inst.terminate()  # type: ignore
+        try:
+            if getattr(prov_inst, "terminate", None):
+                await prov_inst.terminate()  # type: ignore
+        finally:
+            self.inst_map.pop(provider_id, None)
 
         logger.info(
             f"Provider adapter {provider_id} terminated "
             f"({len(self.provider_insts)}, {len(self.stt_provider_insts)}, "
             f"{len(self.tts_provider_insts)})",
         )
-        del self.inst_map[provider_id]
 
     async def delete_provider(
         self, provider_id: str | None = None, provider_source_id: str | None = None
@@ -1097,9 +1099,15 @@ class ProviderManager:
             *self.embedding_provider_insts,
             *self.rerank_provider_insts,
             *self.decision_provider_insts,
+            *self.stt_provider_insts,
+            *self.tts_provider_insts,
         ]:
             if hasattr(provider_inst, "terminate"):
-                await provider_inst.terminate()  # type: ignore
+                try:
+                    await provider_inst.terminate()  # type: ignore
+                except Exception:
+                    logger.error("Failed to terminate provider adapter", exc_info=True)
+        self.inst_map.clear()
         try:
             await self.llm_tools.disable_mcp_server()
         except Exception:

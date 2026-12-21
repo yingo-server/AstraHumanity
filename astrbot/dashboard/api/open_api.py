@@ -225,10 +225,15 @@ async def chat_sessions(
         except (ChatServiceError, OpenApiServiceError) as exc:
             return _open_api_error(str(exc), getattr(exc, "status_code", 400) or 400)
 
+    requested_username = request.query_params.get("username")
+    if requested_username and not (
+        "*" in auth.scopes or CHAT_ADMIN_SCOPE in auth.scopes
+    ) and requested_username != auth.username:
+        return _open_api_error("Insufficient API key scope", 403)
     try:
         return ok(
             await service.get_chat_sessions_from_dashboard_query(
-                username=request.query_params.get("username"),
+                username=requested_username,
                 page=request.query_params.get("page", 1),
                 page_size=request.query_params.get("page_size", 20),
                 platform_id=request.query_params.get("platform_id"),

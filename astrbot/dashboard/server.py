@@ -131,6 +131,11 @@ _RATE_LIMITED_ENDPOINTS: frozenset = frozenset(
         "/api/config/astrbot/update",
         "/api/auth/totp/setup",
         "/api/v1/auth/totp/setup",
+        "/api/auth/totp/recovery",
+        "/api/v1/auth/totp/recovery",
+        "/api/auth/account/edit",
+        "/api/v1/auth/account",
+        "/api/v1/auth/setup",
         "/api/auth/login",
         "/api/v1/auth/login",
         "/api/v1/auth/desktop-session",
@@ -435,6 +440,19 @@ class AstrBotDashboard:
                 from astrbot.dashboard.services.auth_service import AuthService
 
                 if AuthService.is_jti_revoked(self.config, jti):
+                    return None, "Token 无效"
+            version = payload.get("token_version")
+            if version is not None:
+                try:
+                    current_version = int(
+                        (self.config.get("dashboard", {}) or {}).get(
+                            "jwt_token_version", 0
+                        )
+                        or 0
+                    )
+                except (TypeError, ValueError):
+                    current_version = 0
+                if version != current_version:
                     return None, "Token 无效"
 
         username = payload.get("username")

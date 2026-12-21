@@ -112,6 +112,12 @@ def _is_sensitive_pip_value_key(raw_key: str) -> bool:
 
 def _redact_url_credentials(raw_value: str) -> str:
     """Redact URL credentials and known inline secret values for safe logging."""
+    raw_value = re.sub(
+        r"([?&](?:token|api_token|access_token|auth_token|key|api_key|password|passwd|secret)=)[^&\s]+",
+        r"\1****",
+        raw_value,
+        flags=re.IGNORECASE,
+    )
     parsed = urlparse(raw_value)
     if parsed.netloc and "@" in parsed.netloc:
         hostname = parsed.hostname or ""
@@ -236,15 +242,18 @@ async def _run_subprocess_streaming(
                     if used == 0:
                         text, used = decode(chunk_bytes, final=True)
                     del buf[:used]
+                    text = _redact_url_credentials(text)
                     logger.info(text)
                     output_lines.append(text)
                 if part.endswith((b"\r", b"\n")):
                     line = decode(bytes(buf), final=True)[0]
                     buf.clear()
+                    line = _redact_url_credentials(line)
                     logger.info(line)
                     output_lines.append(line)
         if buf:
             line = decode(bytes(buf), final=True)[0]
+            line = _redact_url_credentials(line)
             logger.info(line)
             output_lines.append(line)
 

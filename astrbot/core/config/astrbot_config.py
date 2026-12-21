@@ -257,8 +257,27 @@ class AstrBotConfig(dict):
                     new_conf[key] = conf[key]
                     has_new |= child_has_new
             else:
-                # 直接使用现有配置
-                new_conf[key] = conf[key]
+                # 标量默认值做严格类型校验（bool 与 int 不混用）
+                expected = value
+                actual = conf[key]
+                type_ok = True
+                if isinstance(expected, bool):
+                    type_ok = isinstance(actual, bool)
+                elif isinstance(expected, (int, float)):
+                    type_ok = isinstance(actual, (int, float)) and not isinstance(actual, bool)
+                elif isinstance(expected, str):
+                    type_ok = isinstance(actual, str)
+                elif isinstance(expected, list):
+                    type_ok = isinstance(actual, list)
+                if type_ok:
+                    new_conf[key] = actual
+                else:
+                    logger.warning(
+                        "Config key %s has invalid type %s; restoring default",
+                        (path + "." + key if path else key), type(actual).__name__,
+                    )
+                    new_conf[key] = copy.deepcopy(expected)
+                    has_new = True
 
         # 检查是否存在参考配置中没有的配置项
         for key in list(conf.keys()):

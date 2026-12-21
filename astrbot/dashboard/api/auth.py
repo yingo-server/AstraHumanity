@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import logging
+
+logger = logging.getLogger(__name__)
 
 import jwt
 from fastapi import APIRouter, Depends, Request
@@ -131,7 +134,19 @@ def _check_dashboard_jwt_revoked(request: Request, payload: dict) -> None:
         except ApiError:
             raise
         except Exception:
-            pass
+            logger.warning("Failed to check JWT revocation status", exc_info=True)
+            raise ApiError("Token 无效", status_code=401)
+    version = payload.get("token_version")
+    if version is not None and auth_service is not None:
+        getter = getattr(auth_service, "token_version", None)
+        if callable(getter):
+            try:
+                current = int(getter())
+            except Exception:
+                logger.warning("Failed to read JWT token version", exc_info=True)
+                raise ApiError("Token 无效", status_code=401)
+            if version != current:
+                raise ApiError("Token 无效", status_code=401)
 
 
 async def require_dashboard_user(request: Request) -> str:
@@ -175,10 +190,12 @@ async def _require_api_key_scope(
     api_key = await request.app.state.db.get_active_api_key_by_hash(key_hash)
     if not api_key:
         raise ApiError("Invalid API key", status_code=401)
+    from astrbot.dashboard.services.auth_service import DEFAULT_API_KEY_SCOPES
+
     scopes = (
         [str(scope) for scope in api_key.scopes]
         if isinstance(api_key.scopes, list)
-        else [str(scope) for scope in DEFAULT_OPEN_API_SCOPES]
+        else [str(scope) for scope in DEFAULT_API_KEY_SCOPES]
     )
     if (
         "*" not in scopes

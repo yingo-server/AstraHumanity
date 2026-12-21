@@ -422,6 +422,7 @@ class AuthService:
             return self.error("Invalid request payload")
 
         if not verify_dashboard_password(password, req_password):
+            await asyncio.sleep(1.0)
             return self.error("原密码错误")
 
         new_pwd = post_data.get("new_password", None)
@@ -452,6 +453,8 @@ class AuthService:
             except ValueError as exc:
                 return self.error(str(exc))
             set_dashboard_password_hashes(self.config, new_pwd)
+            dashboard_cfg = self.config.setdefault("dashboard", {})
+            dashboard_cfg["jwt_token_version"] = self.token_version() + 1
             await set_password_storage_upgraded(self.db, self.config, True)
             await set_password_change_required(self.db, self.config, False)
             if is_totp_enabled(self.config):
