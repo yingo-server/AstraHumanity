@@ -838,6 +838,7 @@ class KnowledgeBaseService:
         payload = self._payload(data)
         query = payload.get("query")
         kb_names = payload.get("kb_names")
+        kb_ids = payload.get("kb_ids")
         kb_id = payload.get("kb_id")
         debug = payload.get("debug", False) is True
 
@@ -845,6 +846,18 @@ class KnowledgeBaseService:
             raise KnowledgeBaseServiceError("缺少参数 query")
         query = query.strip()[:2000]
         kb_manager = self.get_kb_manager()
+        if kb_id and kb_ids:
+            raise KnowledgeBaseServiceError("kb_id 与 kb_ids 不能同时传入")
+        if kb_ids is not None:
+            if not isinstance(kb_ids, list) or not kb_ids:
+                raise KnowledgeBaseServiceError("缺少参数 kb_ids 或格式错误")
+            kb_names = []
+            for item in kb_ids:
+                kb_helper = await kb_manager.get_kb(str(item))
+                if kb_helper:
+                    kb_names.append(kb_helper.kb.kb_name)
+            if not kb_names:
+                raise KnowledgeBaseServiceError("知识库不存在")
         if kb_id:
             kb_helper = await kb_manager.get_kb(str(kb_id))
             if not kb_helper:
@@ -862,12 +875,24 @@ class KnowledgeBaseService:
             top_k = 5
         top_k = max(1, min(top_k, 50))
         config = self.core_lifecycle.astrbot_config
+        threshold_raw = payload.get("threshold")
+        threshold = None
+        if threshold_raw is not None:
+            try:
+                threshold = float(threshold_raw)
+            except (TypeError, ValueError) as exc:
+                raise KnowledgeBaseServiceError("threshold 必须是数字") from exc
+            threshold = max(0.0, min(1.0, threshold))
+        rerank_raw = payload.get("rerank", True)
+        enable_rerank = rerank_raw is not False
         results = await kb_manager.retrieve(
             query=query,
             kb_names=kb_names,
             top_k_fusion=config.get("kb_fusion_top_k", 20),
             top_m_final=top_k,
             dense_weight=config.get("kb_dense_weight", 0.9),
+            enable_rerank=enable_rerank,
+            score_threshold=threshold,
         )
         result_list = results["results"] if results else []
         response_data = {
@@ -897,33 +922,56 @@ class KnowledgeBaseService:
         kb_id = payload.get("kb_id")
         if not kb_id:
             raise KnowledgeBaseServiceError("缺少参数 kb_id")
-        url = payload.get("url")
-        if not url:
-            raise KnowledgeBaseServiceError("缺少参数 url")
+        raw_urls = payload.get("urls")
+        if raw_urls is None:
+            raw_urls = [payload.get("url")] if payload.get("url") else []
+        if not isinstance(raw_urls, list) or not raw_urls:
+            raise KnowledgeBaseServiceError("缺少参数 url 或 urls")
+        if len(raw_urls) > 20:
+            raise KnowledgeBaseServiceError("单次最多导入 20 个 URL")
+
+        from astrbot.dashboard.services.stat_service import (
+            StatServiceError,
+            _validate_public_http_url,
+        )
+
+        urls: list[str] = []
+        for raw in raw_urls:
+            if not isinstance(raw, str):
+                raise KnowledgeBaseServiceError("URL 必须是字符串")
+            try:
+                urls.append(_validate_public_http_url(raw, "URL"))
+            except StatServiceError as exc:
+                raise KnowledgeBaseServiceError(str(exc)) from exc
 
         kb_helper = await self.get_kb_manager().get_kb(kb_id)
         if not kb_helper:
             raise KnowledgeBaseServiceError("知识库不存在")
 
-        task_id = str(uuid.uuid4())
-        self.init_task(task_id, status="pending")
-        asyncio.create_task(
-            self.background_upload_from_url_task(
-                task_id=task_id,
-                kb_helper=kb_helper,
-                url=url,
-                chunk_size=payload.get("chunk_size", 512),
-                chunk_overlap=payload.get("chunk_overlap", 50),
-                batch_size=payload.get("batch_size", 32),
-                tasks_limit=payload.get("tasks_limit", 3),
-                max_retries=payload.get("max_retries", 3),
-                enable_cleaning=payload.get("enable_cleaning", False),
-                cleaning_provider_id=payload.get("cleaning_provider_id"),
-            ),
-        )
+        task_ids: list[str] = []
+        for url in urls:
+            task_id = str(uuid.uuid4())
+            task_ids.append(task_id)
+            self.init_task(task_id, status="pending")
+            asyncio.create_task(
+                self.background_upload_from_url_task(
+                    task_id=task_id,
+                    kb_helper=kb_helper,
+                    url=url,
+                    chunk_size=payload.get("chunk_size", 512),
+                    chunk_overlap=payload.get("chunk_overlap", 50),
+                    batch_size=payload.get("batch_size", 32),
+                    tasks_limit=payload.get("tasks_limit", 3),
+                    max_retries=payload.get("max_retries", 3),
+                    enable_cleaning=payload.get("enable_cleaning", False),
+                    cleaning_provider_id=payload.get("cleaning_provider_id"),
+                ),
+            )
         return {
-            "task_id": task_id,
-            "url": url,
+            "task_id": task_ids[0],
+            "task_ids": task_ids,
+            "url": urls[0],
+            "urls": urls,
             "message": "URL upload task created, processing in background",
         }
 

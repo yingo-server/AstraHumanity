@@ -209,7 +209,7 @@ class OpenApiService:
             if existing and existing.creator == username:
                 return None
             logger.error("Failed to create chat session %s: %s", session_id, exc)
-            return f"Failed to create session: {exc}"
+            return "Failed to create session"
 
         return None
 
@@ -336,7 +336,7 @@ class OpenApiService:
                 exc,
                 exc_info=True,
             )
-            return f"Failed to update chat config route: {exc}"
+            return "Failed to update chat config route"
         return None
 
     async def insert_webchat_user_message(
@@ -578,7 +578,7 @@ class OpenApiService:
                 webchat_queue_mgr.remove_back_queue(message_id)
         if stream_error is not None:
             await send_error(
-                f"Failed to process message: {stream_error}", "PROCESSING_ERROR"
+                "Failed to process message", "PROCESSING_ERROR"
             )
 
     async def get_chat_sessions(

@@ -1214,7 +1214,14 @@ export function useMessages(options: UseMessagesOptions) {
         connection,
       );
       options.onStreamUpdate?.(sessionId);
-      if (payload.type === "end" || payload.t === "end") {
+      if (
+        payload.type === "end" ||
+        payload.t === "end" ||
+        ((payload.type === "error" || payload.t === "error") &&
+          ["PROCESSING_ERROR", "INTERRUPTED", "INVALID_MESSAGE_FORMAT"].includes(
+            String(payload.code || ""),
+          ))
+      ) {
         void finishWebSocketStream(sessionId, connection.messageId);
       }
     } catch (error) {

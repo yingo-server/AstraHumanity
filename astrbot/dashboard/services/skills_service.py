@@ -655,7 +655,26 @@ class SkillsService:
         if not self.is_editable_skill_file(target_file):
             raise SkillsServiceError("Unsupported file type")
 
-        target_file.write_text(content, encoding="utf-8")
+        import os
+        import tempfile
+
+        parent = target_file.parent
+        parent.mkdir(parents=True, exist_ok=True)
+        tmp_path = None
+        try:
+            with tempfile.NamedTemporaryFile(
+                mode="wb", dir=parent, prefix=".skill-edit-", delete=False
+            ) as tmp:
+                tmp.write(encoded)
+                tmp.flush()
+                os.fsync(tmp.fileno())
+                tmp_path = tmp.name
+            os.replace(tmp_path, target_file)
+            tmp_path = None
+        finally:
+            if tmp_path:
+                with contextlib.suppress(OSError):
+                    os.unlink(tmp_path)
 
         try:
             await sync_skills_to_active_sandboxes()

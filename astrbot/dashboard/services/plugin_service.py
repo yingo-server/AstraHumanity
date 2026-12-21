@@ -2129,7 +2129,7 @@ class PluginService:
             not isinstance(name, str) or not name.strip() for name in plugin_names
         ):
             raise PluginServiceError("插件名称必须是字符串")
-        plugin_names = [name.strip() for name in plugin_names]
+        plugin_names = list(dict.fromkeys(name.strip() for name in plugin_names))
         if proxy:
             proxy = self.validate_proxy_url(proxy)
 

@@ -261,6 +261,8 @@ class RetrievalManager:
         top_k_fusion: int = 20,
         top_m_final: int = 5,
         dense_weight: float | None = None,
+        enable_rerank: bool = True,
+        score_threshold: float | None = None,
     ) -> list[RetrievalResult]:
         """混合检索
 
@@ -385,7 +387,7 @@ class RetrievalManager:
                     "rerank_provider_id"
                 )
                 break
-        if first_rerank and retrieval_results:
+        if enable_rerank and first_rerank and retrieval_results:
             provider_id = _resolve_rerank_provider_id(
                 first_rerank, first_rerank_provider_id
             )
@@ -423,6 +425,12 @@ class RetrievalManager:
                             f"({type(e).__name__}{status}), using fused results."
                         )
 
+        if score_threshold is not None:
+            retrieval_results = [
+                item
+                for item in retrieval_results
+                if float(getattr(item, "score", 0.0) or 0.0) >= score_threshold
+            ]
         return retrieval_results[:top_m_final]
 
     async def _dense_retrieve(

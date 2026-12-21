@@ -326,9 +326,13 @@ class KnowledgeBaseUrlImportRequest(OpenModel):
 
 class KnowledgeBaseRetrieveRequest(OpenModel):
     query: str | None = None
+    kb_id: str | None = None
+    kb_ids: list[str] | None = None
+    kb_names: list[str] | None = None
     top_k: int | None = None
     threshold: float | None = None
     rerank: bool | None = None
+    debug: bool | None = None
 
 
 class ToolEnabledRequest(BaseModel):

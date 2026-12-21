@@ -1553,6 +1553,23 @@ class ChatService:
 
         return stream
 
+    async def stop_runs_for_session(self, username: str, session_id: str) -> dict:
+        """Cancel active runs for a session owned by username (including live chat)."""
+        tasks = []
+        for run_id in list(self.chat_runs_by_session.get(session_id, set())):
+            run = self.chat_runs.get(run_id)
+            if not run or getattr(run, "username", None) != username:
+                continue
+            if run.task and not run.task.done():
+                run.status = "cancelled"
+                run.task.cancel()
+                tasks.append(run.task)
+        umo = f"webchat:FriendMessage:webchat!{username}!{session_id}"
+        stopped_count = active_event_registry.request_agent_stop_all(umo)
+        if tasks:
+            await asyncio.gather(*tasks, return_exceptions=True)
+        return {"stopped_count": max(len(tasks), int(stopped_count or 0))}
+
     async def stop_session(self, username: str, session_id: str) -> dict:
         session = await self.db.get_platform_session_by_id(session_id)
         if not session:

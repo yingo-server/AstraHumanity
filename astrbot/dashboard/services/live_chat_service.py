@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import base64
 import json
 import os
@@ -503,11 +504,20 @@ class LiveChatService:
             return
 
         if msg_type == "interrupt":
-            if message.get("message_id"):
-                session.interrupted_chat_requests.add(message_id)
-            else:
-                session.interrupted_chat_requests.update(
-                    session.chat_request_tasks.keys()
+            target_ids = (
+                [message_id]
+                if message.get("message_id")
+                else list(session.chat_request_tasks.keys())
+            )
+            session.interrupted_chat_requests.update(target_ids)
+            for target_id in target_ids:
+                task = session.chat_request_tasks.get(target_id)
+                if task is not None and not task.done():
+                    task.cancel()
+            chat_session_id = message.get("session_id") or session.session_id
+            with contextlib.suppress(Exception):
+                await self.chat_service.stop_runs_for_session(
+                    session.username, chat_session_id
                 )
             await self.send_chat_payload(
                 session,
@@ -518,6 +528,11 @@ class LiveChatService:
                     "code": "INTERRUPTED",
                     **request_metadata,
                 },
+                send_json,
+            )
+            await self.send_chat_payload(
+                session,
+                {"ct": "chat", "t": "end", **request_metadata},
                 send_json,
             )
             return
@@ -674,10 +689,9 @@ class LiveChatService:
             wav_assembly_finish_time = time.time()
 
             session.is_processing = True
-            session.should_interrupt = False
 
             ctx = self.plugin_manager.context
-            stt_provider = ctx.provider_manager.stt_provider_insts[0]
+            stt_provider = next(iter(ctx.provider_manager.stt_provider_insts), None)
 
             if not stt_provider:
                 logger.error("[Live Chat] STT Provider 未配置")

@@ -288,6 +288,8 @@ class KnowledgeBaseManager:
         top_m_final: int = 5,
         locale: str | None = None,
         dense_weight: float | None = None,
+        enable_rerank: bool = True,
+        score_threshold: float | None = None,
     ) -> dict | None:
         """从指定知识库中检索相关内容"""
         kb_ids = []
@@ -317,6 +319,8 @@ class KnowledgeBaseManager:
             top_k_fusion=top_k_fusion,
             top_m_final=top_m_final,
             dense_weight=dense_weight,
+            enable_rerank=enable_rerank,
+            score_threshold=score_threshold,
         )
         if not results:
             return None

@@ -336,7 +336,7 @@ class PlatformManager:
             if self._inst_map.get(platform_id) is not info:
                 return
             if self.event_bus is not None:
-                self.event_bus.stop_platform(platform_id)
+                await self.event_bus.stop_platform(platform_id)
             del self._inst_map[platform_id]
             logger.info(f"Attempting to terminate platform adapter {platform_id} ...")
             await self._terminate_inst_and_tasks(info["inst"])

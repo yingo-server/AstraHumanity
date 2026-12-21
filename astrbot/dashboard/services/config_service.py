@@ -726,6 +726,7 @@ class ConfigProfileService:
         self.acm = core_lifecycle.astrbot_config_mgr
         self.db = db
         self.runtime = runtime
+        self._profile_update_lock = asyncio.Lock()
 
     def get_profile_schema(self) -> dict:
         return {
@@ -881,6 +882,22 @@ class ConfigProfileService:
         )
 
     async def update_profile(
+        self,
+        config_id: str,
+        config: dict,
+        *,
+        two_factor_code: str | None = None,
+        allow_admin_id_change: bool = True,
+    ) -> str | None:
+        async with self._profile_update_lock:
+            return await self._update_profile_unlocked(
+                config_id,
+                config,
+                two_factor_code=two_factor_code,
+                allow_admin_id_change=allow_admin_id_change,
+            )
+
+    async def _update_profile_unlocked(
         self,
         config_id: str,
         config: dict,
@@ -1683,10 +1700,17 @@ class BotConfigService:
             raise ValueError(f"Bot {bot_id} already exists")
         ensure_platform_webhook_config(config)
         self.config["platform"].append(config)
-        save_config(self.config, self.config, is_core=True)
-        if event_bus := getattr(self.core_lifecycle, "event_bus", None):
-            event_bus.stopped_platforms.discard(bot_id)
-        await self.core_lifecycle.platform_manager.load_platform(config)
+        try:
+            save_config(self.config, self.config, is_core=True)
+            if event_bus := getattr(self.core_lifecycle, "event_bus", None):
+                event_bus.stopped_platforms.discard(bot_id)
+            await self.core_lifecycle.platform_manager.load_platform(config)
+        except BaseException:
+            try:
+                self.config["platform"].remove(config)
+            except ValueError:
+                pass
+            raise
 
     async def update_bot(self, bot_id: str, config: dict) -> None:
         config.pop("logo_token", None)
@@ -1695,9 +1719,14 @@ class BotConfigService:
         ensure_platform_webhook_config(config)
         for idx, bot in enumerate(self.config.get("platform", [])):
             if bot.get("id") == bot_id:
+                old_bot = self.config["platform"][idx]
                 self.config["platform"][idx] = config
-                save_config(self.config, self.config, is_core=True)
-                await self.core_lifecycle.platform_manager.reload(config)
+                try:
+                    save_config(self.config, self.config, is_core=True)
+                    await self.core_lifecycle.platform_manager.reload(config)
+                except BaseException:
+                    self.config["platform"][idx] = old_bot
+                    raise
                 return
         raise ValueError(f"Bot {bot_id} not found")
 

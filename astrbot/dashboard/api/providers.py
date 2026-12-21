@@ -333,7 +333,10 @@ async def set_provider_enabled_by_id(
     service: ProviderConfigService = Depends(get_service),
 ):
     provider_id = _required_text(payload.provider_id, "provider_id")
-    await service.set_provider_enabled(provider_id, bool(payload.enabled))
+    enabled = payload.enabled if payload.enabled is not None else payload.enable
+    if enabled is None:
+        raise ValueError("Missing key: enabled")
+    await service.set_provider_enabled(provider_id, bool(enabled))
     return ok(message="更新成功，已经实时生效~")
 
 
