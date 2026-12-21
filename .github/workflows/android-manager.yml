@@ -117,14 +117,20 @@ jobs:
 
           manifest = Path("src-tauri/gen/android/app/src/main/AndroidManifest.xml")
           text = manifest.read_text(encoding="utf-8")
-          if "usesCleartextTraffic" not in text:
+          if "usesCleartextTraffic" in text:
+              text = re.sub(
+                  r'android:usesCleartextTraffic="[^"]*"',
+                  'android:usesCleartextTraffic="true"',
+                  text,
+              )
+          else:
               text = re.sub(
                   r"<application\b",
                   '<application\n        android:usesCleartextTraffic="true"',
                   text,
                   count=1,
               )
-              manifest.write_text(text, encoding="utf-8")
+          manifest.write_text(text, encoding="utf-8")
           if 'android:usesCleartextTraffic="true"' not in manifest.read_text(encoding="utf-8"):
               raise SystemExit("failed to enable usesCleartextTraffic in AndroidManifest.xml")
           xml_dir = Path("src-tauri/gen/android/app/src/main/res/xml")
