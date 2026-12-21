@@ -1,6 +1,6 @@
 {
   "metadata": {
-    "display_name": "AstrBot",
-    "desc": "AstrBot's internal plugin, providing some basic capabilities."
+    "display_name": "AstraHumanity Built-in Plugin",
+    "desc": "AstraHumanity built-in plugin providing core basic capabilities."
   }
 }
