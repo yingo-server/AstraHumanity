@@ -34,9 +34,9 @@ mkdir -p build/gen build/classes build/dex dist
   --manifest AndroidManifest.xml \
   --java build/gen \
   --min-sdk-version 24 \
-  --target-sdk-version 34 \
-  --version-code 1 \
-  --version-name 0.1.0 \
+  --target-sdk-version "${TARGET_SDK_VERSION:-35}" \
+  --version-code "${VERSION_CODE:-1}" \
+  --version-name "${VERSION_NAME:-0.1.0}" \
   build/res.zip
 
 find src build/gen -name '*.java' > build/sources.txt
@@ -54,7 +54,20 @@ javac -encoding UTF-8 -source 11 -target 11 \
 (cd build/dex && zip -q -u ../unsigned.apk classes.dex)
 "$BT/zipalign" -f -p 4 build/unsigned.apk build/aligned.apk
 
-if [ ! -f build/debug.keystore ]; then
+if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ]; then
+  printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > build/release.keystore
+  KEYSTORE=build/release.keystore
+  KEY_ALIAS="${ANDROID_KEY_ALIAS:?ANDROID_KEY_ALIAS is required with ANDROID_KEYSTORE_BASE64}"
+  KEYSTORE_PASS="${ANDROID_KEYSTORE_PASSWORD:?ANDROID_KEYSTORE_PASSWORD is required}"
+  KEY_PASS="${ANDROID_KEY_PASSWORD:-$KEYSTORE_PASS}"
+  SIGN_ARGS=(
+    --ks "$KEYSTORE"
+    --ks-key-alias "$KEY_ALIAS"
+    --ks-pass "pass:$KEYSTORE_PASS"
+    --key-pass "pass:$KEY_PASS"
+  )
+else
+  echo "WARNING: ANDROID_KEYSTORE_BASE64 is not set; falling back to an ephemeral debug keystore (not suitable for release)." >&2
   keytool -genkeypair \
     -keystore build/debug.keystore \
     -alias androiddebugkey \
@@ -64,13 +77,16 @@ if [ ! -f build/debug.keystore ]; then
     -keysize 2048 \
     -validity 10000 \
     -dname "CN=Android Debug,O=Android,C=US" >/dev/null 2>&1
+  SIGN_ARGS=(
+    --ks build/debug.keystore
+    --ks-key-alias androiddebugkey
+    --ks-pass pass:android
+    --key-pass pass:android
+  )
 fi
 
 "$BT/apksigner" sign \
-  --ks build/debug.keystore \
-  --ks-key-alias androiddebugkey \
-  --ks-pass pass:android \
-  --key-pass pass:android \
+  "${SIGN_ARGS[@]}" \
   --out dist/astra-humanity-manager-lite.apk \
   build/aligned.apk
 

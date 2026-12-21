@@ -6,7 +6,8 @@ use axum::body::Body;
 use axum::extract::ws::{Message as WsMessage, WebSocket, WebSocketUpgrade};
 use axum::extract::{Request, State};
 use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE};
-use axum::http::{HeaderMap, HeaderValue, StatusCode};
+use axum::http::{HeaderMap, HeaderValue, Method, StatusCode};
+use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{any, get, post};
 use axum::{Json, Router};
@@ -107,7 +108,25 @@ fn save_upstream(config_path: &Path, url: &str) -> std::io::Result<()> {
         server_url: url.to_string(),
     };
     let body = serde_json::to_string_pretty(&cfg).unwrap_or_else(|_| "{}".to_string());
-    std::fs::write(config_path, body)
+    let tmp_path = config_path.with_extension("json.tmp");
+    #[cfg(unix)]
+    {
+        use std::io::Write;
+        use std::os::unix::fs::OpenOptionsExt;
+        let mut file = std::fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .mode(0o600)
+            .open(&tmp_path)?;
+        file.write_all(body.as_bytes())?;
+        file.sync_all().ok();
+    }
+    #[cfg(not(unix))]
+    {
+        std::fs::write(&tmp_path, body)?;
+    }
+    std::fs::rename(tmp_path, config_path)
 }
 
 fn normalize_server_url(raw: &str) -> Result<String, String> {
@@ -141,7 +160,8 @@ async fn start_manager_server(state: Arc<AppState>) -> anyhow::Result<u16> {
         .route("/api", any(http_proxy))
         .route("/api/*rest", any(http_proxy))
         .fallback(serve_static)
-        .with_state(state);
+        .with_state(state)
+        .layer(middleware::from_fn(validate_local_request));
 
     for port in 18845u16..=18945u16 {
         match TcpListener::bind(("127.0.0.1", port)).await {
@@ -155,6 +175,68 @@ async fn start_manager_server(state: Arc<AppState>) -> anyhow::Result<u16> {
         }
     }
     anyhow::bail!("no free localhost port available")
+}
+
+fn header_is_local_host(value: &str) -> bool {
+    let host = value
+        .split(':')
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase();
+    matches!(host.as_str(), "127.0.0.1" | "localhost" | "[::1]" | "::1")
+}
+
+fn origin_is_local(value: &str) -> bool {
+    let lowered = value.trim().to_ascii_lowercase();
+    lowered.starts_with("http://127.0.0.1:")
+        || lowered == "http://127.0.0.1"
+        || lowered.starts_with("http://localhost:")
+        || lowered == "http://localhost"
+        || lowered.starts_with("http://[::1]:")
+}
+
+async fn validate_local_request(req: Request, next: Next) -> Response {
+    let host_ok = req
+        .headers()
+        .get("host")
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(header_is_local_host)
+        || req
+            .uri()
+            .authority()
+            .is_some_and(|authority| header_is_local_host(authority.as_str()));
+    if !host_ok {
+        return (
+            StatusCode::FORBIDDEN,
+            Json(json!({"status": "error", "message": "Forbidden host"})),
+        )
+            .into_response();
+    }
+    let origin = req
+        .headers()
+        .get("origin")
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_string);
+    let is_mutation = !matches!(*req.method(), Method::GET | Method::HEAD | Method::OPTIONS);
+    if is_mutation {
+        if !origin.as_deref().is_some_and(origin_is_local) {
+            return (
+                StatusCode::FORBIDDEN,
+                Json(json!({"status": "error", "message": "Forbidden origin"})),
+            )
+                .into_response();
+        }
+    } else if let Some(origin) = origin.as_deref() {
+        if !origin_is_local(origin) {
+            return (
+                StatusCode::FORBIDDEN,
+                Json(json!({"status": "error", "message": "Forbidden origin"})),
+            )
+                .into_response();
+        }
+    }
+    next.run(req).await
 }
 
 fn html_response(html: String) -> Response {

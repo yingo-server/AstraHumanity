@@ -100,7 +100,7 @@ jobs:
       - name: Install Tauri CLI and generate icons
         working-directory: manager
         run: |
-          pnpm install --no-frozen-lockfile
+          pnpm install --frozen-lockfile
           pnpm tauri icon app-icon.png
 
       - name: Initialize Android project
@@ -215,6 +215,12 @@ jobs:
         env:
           BUILD_TOOLS_VERSION: ${{ env.ANDROID_BUILD_TOOLS_VERSION }}
           PLATFORM_VERSION: ${{ env.ANDROID_PLATFORM_VERSION }}
+          VERSION_CODE: ${{ github.run_number }}
+          VERSION_NAME: 0.1.${{ github.run_number }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: bash manager/lite-android/build-lite-apk.sh
 
       - name: Upload Lite APK
