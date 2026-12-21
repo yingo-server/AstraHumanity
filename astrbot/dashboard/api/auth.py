@@ -121,13 +121,10 @@ def _extract_dashboard_jwt(request: Request) -> str | None:
 def _check_dashboard_jwt_revoked(request: Request, payload: dict) -> None:
     """Reject a JWT whose jti was revoked by logout (and expired entries)."""
     jti = payload.get("jti")
-    if not isinstance(jti, str) or not jti:
-        # Legacy/manual tokens without jti are not individually revocable.
-        return
     services = getattr(request.app.state, "services", None)
     auth_service = getattr(services, "auth", None) if services is not None else None
     checker = getattr(auth_service, "is_jwt_revoked", None)
-    if callable(checker):
+    if isinstance(jti, str) and jti and callable(checker):
         try:
             if checker(jti):
                 raise ApiError("Token 无效", status_code=401)

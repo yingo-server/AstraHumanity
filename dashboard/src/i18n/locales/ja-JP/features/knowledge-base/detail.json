@@ -123,5 +123,8 @@
     "saveSuccess": "設定を保存しました",
     "saveFailed": "設定の保存に失敗しました",
     "tips": "ヒント：検索設定を変更すると、以降のナレッジベース検索結果に影響します。"
+  },
+  "chunks": {
+    "charCountValue": "{count} 文字"
   }
 }

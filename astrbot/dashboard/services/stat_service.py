@@ -57,8 +57,9 @@ class StatServiceError(Exception):
 
 
 def _validate_public_http_url(url: str | None, label: str) -> str:
-    """Validate http(s) URL and reject literal local/private hosts (SSRF guard)."""
+    """Validate http(s) URL and reject local/private hosts including DNS results."""
     import ipaddress
+    import socket
     from urllib.parse import urlsplit
 
     text = str(url or "").strip().rstrip("/")
@@ -67,14 +68,26 @@ def _validate_public_http_url(url: str | None, label: str) -> str:
     parsed = urlsplit(text)
     if parsed.scheme.lower() not in {"http", "https"} or not parsed.hostname:
         raise StatServiceError(f"{label} must be a valid http(s) URL")
-    host = parsed.hostname.lower().strip("[]")
+    host = parsed.hostname.lower().strip("[]").rstrip(".")
     if host in {"localhost", "metadata.google.internal"} or host.endswith(".localhost"):
         raise StatServiceError(f"{label} must point to a public host")
     try:
-        ip = ipaddress.ip_address(host)
+        literal_ips = [ipaddress.ip_address(host)]
     except ValueError:
-        ip = None
-    if ip is not None and not ip.is_global:
+        try:
+            infos = socket.getaddrinfo(host, None)
+        except OSError as exc:
+            raise StatServiceError(f"{label} host cannot be resolved") from exc
+        literal_ips = []
+        for info in infos:
+            addr = info[4][0]
+            try:
+                literal_ips.append(ipaddress.ip_address(addr))
+            except ValueError:
+                continue
+        if not literal_ips:
+            raise StatServiceError(f"{label} host cannot be resolved")
+    if any(not ip.is_global for ip in literal_ips):
         raise StatServiceError(f"{label} must point to a public host")
     return text
 
@@ -748,6 +761,7 @@ class StatService:
                 session.get(
                     test_url,
                     timeout=aiohttp.ClientTimeout(total=10),
+                    allow_redirects=False,
                 ) as response,
             ):
                 if response.status == 200:
@@ -796,6 +810,7 @@ class StatService:
                     # Some mirrors reject non-pip user agents, so mimic pip itself.
                     headers={"User-Agent": _PIP_USER_AGENT},
                     timeout=aiohttp.ClientTimeout(total=10),
+                    allow_redirects=False,
                 ) as response,
             ):
                 if response.status == 200:
@@ -848,6 +863,7 @@ class StatService:
                     package_page_url,
                     headers={"User-Agent": _PIP_USER_AGENT},
                     timeout=aiohttp.ClientTimeout(total=15),
+                    allow_redirects=False,
                 ) as response:
                     if response.status != 200:
                         raise StatServiceError(
@@ -916,10 +932,12 @@ class StatService:
 
                 start_time = time.time()
                 received = 0
+                _validate_public_http_url(wheel_url, "wheel URL")
                 async with session.get(
                     wheel_url,
                     headers={"User-Agent": _PIP_USER_AGENT},
                     timeout=aiohttp.ClientTimeout(total=_SPEED_SAMPLE_SECONDS + 5),
+                    allow_redirects=False,
                 ) as response:
                     if response.status != 200:
                         raise StatServiceError(
@@ -980,6 +998,7 @@ class StatService:
                 session.get(
                     test_url,
                     timeout=aiohttp.ClientTimeout(total=_SPEED_SAMPLE_SECONDS + 5),
+                    allow_redirects=False,
                 ) as response,
             ):
                 if response.status != 200:

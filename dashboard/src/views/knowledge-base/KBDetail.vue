@@ -8,7 +8,7 @@
     <div v-else-if="loadError" class="loading-container">
       <v-icon size="72" color="error">mdi-alert-circle-outline</v-icon>
       <p class="mt-4 text-medium-emphasis">{{ t('states.loadError') }}</p>
-      <v-btn class="mt-4" prepend-icon="mdi-refresh" color="primary" variant="tonal" @click="loadKB">
+      <v-btn class="mt-4" prepend-icon="mdi-refresh" color="primary" variant="tonal" @click="loadKB()">
         {{ t('states.retry') }}
       </v-btn>
     </div>
@@ -141,7 +141,7 @@
 
         <!-- 文档管理 -->
         <v-window-item value="documents">
-          <DocumentsTab :kb-id="kbId" :kb="kb" @refresh="loadKB" />
+          <DocumentsTab :kb-id="kbId" :kb="kb" @refresh="loadKB(true)" />
         </v-window-item>
 
         <!-- 知识库检索 -->
@@ -151,7 +151,7 @@
 
         <!-- 设置 -->
         <v-window-item value="settings">
-          <SettingsTab :kb="kb" @updated="loadKB" />
+          <SettingsTab :kb="kb" @updated="loadKB(true)" />
         </v-window-item>
       </v-window>
     </div>
@@ -181,6 +181,17 @@ const emit = defineEmits<{
 }>()
 
 const kbId = ref(route.params.kbId as string)
+watch(
+  () => route.params.kbId,
+  (newId) => {
+    if (typeof newId === 'string' && newId && newId !== kbId.value) {
+      kbId.value = newId
+      activeTab.value = 'overview'
+      kb.value = {}
+      loadKB()
+    }
+  },
+)
 const loading = ref(true)
 const loadError = ref(false)
 const activeTab = ref('overview')
@@ -199,8 +210,9 @@ const showSnackbar = (text: string, color: string = 'success') => {
 }
 
 // 加载知识库详情
-const loadKB = async () => {
-  loading.value = true
+const loadKB = async (silent: boolean | Event = false) => {
+  const hideLoading = Boolean(silent) && Boolean(kb.value?.kb_id)
+  if (!hideLoading) loading.value = true
   loadError.value = false
   try {
     const response = await knowledgeApi.get(kbId.value)
@@ -217,7 +229,7 @@ const loadKB = async () => {
     loadError.value = true
     showSnackbar(t('states.loadError'), 'error')
   } finally {
-    loading.value = false
+    if (!hideLoading) loading.value = false
   }
 }
 

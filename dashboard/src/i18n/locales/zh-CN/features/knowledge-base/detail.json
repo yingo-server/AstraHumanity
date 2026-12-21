@@ -123,5 +123,8 @@
     "saveSuccess": "设置保存成功",
     "saveFailed": "设置保存失败",
     "tips": "提示: 修改检索设置后,将影响后续的知识库查询效果。"
+  },
+  "chunks": {
+    "charCountValue": "{count} 字符"
   }
 }

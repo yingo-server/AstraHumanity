@@ -30,8 +30,7 @@ async def get_service(request: Request) -> ToolsService:
     return request.app.state.services.tools
 
 
-async def require_tool_scope(request: Request) -> AuthContext:
-    return await require_scope(request, "tool")
+require_tool_scope = ScopeDependency("tool")
 
 
 

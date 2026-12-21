@@ -286,6 +286,13 @@ class AstrBotImporter:
             with zipfile.ZipFile(zip_path, "r") as zf:
                 # 读取 manifest
                 try:
+                    _minfo = zf.getinfo("manifest.json")
+                    if _minfo.file_size > 8 * 1024 * 1024:
+                        if hasattr(result, "add_error"):
+                            result.add_error("manifest.json too large")
+                        else:
+                            result.error = "manifest.json too large"
+                        return result
                     manifest_data = zf.read("manifest.json")
                     manifest = json.loads(manifest_data)
                 except KeyError:
@@ -480,6 +487,13 @@ class AstrBotImporter:
                     await progress_callback("validate", 0, 100, "正在验证备份文件...")
 
                 try:
+                    _minfo = zf.getinfo("manifest.json")
+                    if _minfo.file_size > 8 * 1024 * 1024:
+                        if hasattr(result, "add_error"):
+                            result.add_error("manifest.json too large")
+                        else:
+                            result.error = "manifest.json too large"
+                        return result
                     manifest_data = zf.read("manifest.json")
                     manifest = json.loads(manifest_data)
                 except KeyError:
@@ -538,6 +552,13 @@ class AstrBotImporter:
                     await progress_callback("main_db", 0, 100, "正在导入主数据库...")
 
                 try:
+                    _mainfo = zf.getinfo("databases/main_db.json")
+                    if _mainfo.file_size > 512 * 1024 * 1024:
+                        if hasattr(result, "add_error"):
+                            result.add_error("main_db.json too large")
+                        else:
+                            result.error = "main_db.json too large"
+                        return result
                     main_data_content = zf.read("databases/main_db.json")
                     main_data = json.loads(main_data_content)
                     declared_tables = (

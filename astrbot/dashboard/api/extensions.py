@@ -14,7 +14,7 @@ from astrbot.dashboard.services.command_service import (
     CommandServiceError,
 )
 
-from .auth import AuthContext, require_dashboard_user, require_scope
+from .auth import AuthContext, ScopeDependency, require_dashboard_user, require_scope
 
 router = APIRouter(tags=["Extension Components"])
 legacy_router = APIRouter(
@@ -28,8 +28,7 @@ async def get_command_service(request: Request) -> CommandService:
     return request.app.state.services.commands
 
 
-async def require_tool_scope(request: Request) -> AuthContext:
-    return await require_scope(request, "tool")
+require_tool_scope = ScopeDependency("tool")
 
 
 def _raise_command_error(exc: CommandServiceError) -> None:

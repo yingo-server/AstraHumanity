@@ -123,5 +123,8 @@
     "saveSuccess": "Settings saved successfully",
     "saveFailed": "Failed to save settings",
     "tips": "Tip: Modifying retrieval settings will affect subsequent knowledge base queries."
+  },
+  "chunks": {
+    "charCountValue": "{count} characters"
   }
 }

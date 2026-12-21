@@ -1208,7 +1208,7 @@ const updateDialogPluginLogo = computed(() => {
     <v-card>
       <v-card-title class="text-h3 pa-4 pb-0 pl-6 d-flex align-center">
         <v-icon color="warning" class="mr-2">mdi-alert-circle</v-icon>
-        {{ tm("dialogs.uninstall.title") }}
+        {{ tm("market.removeSource") }}
       </v-card-title>
       <v-card-text>
         <div>{{ tm("market.confirmRemoveSource") }}</div>

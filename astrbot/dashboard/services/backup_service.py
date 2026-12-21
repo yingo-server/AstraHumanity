@@ -78,6 +78,7 @@ class BackupService:
         self.chunks_dir = os.path.join(self.backup_dir, ".chunks")
         self.backup_tasks: dict[str, dict] = {}
         self.backup_progress: dict[str, dict] = {}
+        self._import_in_progress = False
         self.chunked_uploads = ChunkedUploadService(self.chunks_dir)
 
     @staticmethod
@@ -173,6 +174,9 @@ class BackupService:
         try:
             with zipfile.ZipFile(zip_path, "r") as zf:
                 if "manifest.json" in zf.namelist():
+                    info = zf.getinfo("manifest.json")
+                    if info.file_size > 8 * 1024 * 1024:
+                        raise BackupServiceError("manifest.json 过大")
                     manifest_data = zf.read("manifest.json")
                     return json.loads(manifest_data.decode("utf-8"))
                 return None
@@ -486,9 +490,16 @@ class BackupService:
         if not os.path.exists(zip_path):
             raise BackupServiceError(f"备份文件不存在: {filename}")
 
+        if self._import_in_progress:
+            raise BackupServiceError("已有导入任务正在运行")
+        self._import_in_progress = True
         task_id = str(uuid.uuid4())
         self._init_task(task_id, "import", "pending")
-        asyncio.create_task(self.background_import_task(task_id, zip_path))
+        try:
+            asyncio.create_task(self.background_import_task(task_id, zip_path))
+        except BaseException:
+            self._import_in_progress = False
+            raise
 
         return {
             "task_id": task_id,
@@ -527,6 +538,8 @@ class BackupService:
             logger.error(f"后台导入任务 {task_id} 失败: {exc}")
             logger.error(traceback.format_exc())
             self._set_task_result(task_id, "failed", error=str(exc))
+        finally:
+            self._import_in_progress = False
 
     def get_progress(self, task_id: str | None) -> dict:
         if not task_id:
@@ -586,6 +599,26 @@ class BackupService:
         username = payload.get("username")
         if not isinstance(username, str) or not username.strip():
             raise BackupServiceError("Token 无效")
+        from astrbot.dashboard.services.auth_service import AuthService
+
+        jti = payload.get("jti")
+        if isinstance(jti, str) and jti and AuthService.is_jti_revoked(
+            self.config, jti
+        ):
+            raise BackupServiceError("Token 无效")
+        version = payload.get("token_version")
+        if version is not None:
+            try:
+                current = int(
+                    (self.config.get("dashboard", {}) or {}).get(
+                        "jwt_token_version", 0
+                    )
+                    or 0
+                )
+            except (TypeError, ValueError):
+                current = 0
+            if version != current:
+                raise BackupServiceError("Token 无效")
 
         filename = self._validate_backup_filename(filename, missing="缺少参数 filename")
         file_path = os.path.join(self.backup_dir, filename)

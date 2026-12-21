@@ -135,7 +135,7 @@
 
             <template #item.char_count="{ item }">
               <v-chip size="small" variant="outlined">
-                {{ item.char_count }} 字符
+                {{ t('chunks.charCountValue', { count: item.char_count }) }}
               </v-chip>
             </template>
 
@@ -216,7 +216,7 @@
                 <v-icon>mdi-text</v-icon>
               </template>
               <v-list-item-title>{{ t('view.charCount') }}</v-list-item-title>
-              <v-list-item-subtitle>{{ selectedChunk?.char_count || 0 }} 字符</v-list-item-subtitle>
+              <v-list-item-subtitle>{{ t('chunks.charCountValue', { count: selectedChunk?.char_count || 0 }) }}</v-list-item-subtitle>
             </v-list-item>
 
             <v-list-item>
