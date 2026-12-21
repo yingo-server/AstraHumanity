@@ -414,6 +414,7 @@ export default {
       save_message: "",
       save_message_success: "",
       configContentKey: 0,
+      configRequestSeq: 0,
       lastSavedConfigSnapshot: '',
       configSave2faDialogVisible: false,
       configSave2faError: '',
@@ -558,11 +559,13 @@ export default {
     },
     getConfig(abconf_id) {
       this.fetched = false
+      const requestSeq = ++this.configRequestSeq
       const request = this.isSystemConfig
         ? systemConfigApi.get()
         : configProfileApi.get(abconf_id || this.selectedConfigID);
 
       request.then((res) => {
+        if (requestSeq !== this.configRequestSeq) return;
         this.config_data = res.data.data.config;
         this.lastSavedConfigSnapshot = this.getConfigSnapshot(this.config_data);
         this.fetched = true
@@ -577,7 +580,8 @@ export default {
             }
           });
       }).catch((err) => {
-        this.save_message = this.messages.loadError;
+        if (requestSeq !== this.configRequestSeq) return;
+        this.save_message = resolveErrorMessage(err, this.messages.loadError);
         this.save_message_snack = true;
         this.save_message_success = "error";
       });
@@ -861,7 +865,7 @@ export default {
       configProfileApi.get(this.copySourceConfigId).then((res) => {
         const sourceConfig = res.data?.data?.config;
         if (!sourceConfig) {
-          this.save_message = resolveErrorMessage(err, this.tm('configManagement.copyFailed'));
+          this.save_message = this.tm('configManagement.copyFailed');
           this.save_message_snack = true;
           this.save_message_success = "error";
           return;

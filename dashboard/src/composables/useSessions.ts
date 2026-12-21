@@ -107,8 +107,10 @@ export function useSessions() {
         try {
             await chatApi.deleteSession(sessionId);
             await getSessions();
-            currSessionId.value = '';
-            selectedSessions.value = [];
+            if (sessionId === currSessionId.value) {
+                currSessionId.value = '';
+                selectedSessions.value = [];
+            }
         } catch (err) {
             console.error(err);
         }
