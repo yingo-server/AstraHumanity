@@ -1,0 +1,192 @@
+name: Android Manager APKs
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "manager/**"
+      - "dashboard/**"
+      - "brand/**"
+      - ".github/workflows/android-manager.yml"
+  tags:
+    - "v*"
+  workflow_dispatch:
+
+concurrency:
+  group: android-manager-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  ANDROID_PLATFORM_VERSION: "34"
+  ANDROID_BUILD_TOOLS_VERSION: "34.0.0"
+  ANDROID_NDK_VERSION: "27.0.12077973"
+
+jobs:
+  build-webview-apk:
+    name: Tauri WebView Manager APK (embedded dashboard)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6.1.1
+        with:
+          version: 10.28.2
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24.13.0"
+          cache: pnpm
+          cache-dependency-path: dashboard/pnpm-lock.yaml
+
+      - name: Build dashboard assets
+        working-directory: dashboard
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm run build
+          mkdir -p dist/assets
+          echo "${GITHUB_SHA::7}" > dist/assets/version
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
+
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: manager/src-tauri -> target
+          key: android-tauri-manager
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Android SDK and NDK
+        uses: android-actions/setup-android@v3
+
+      - name: Configure Android environment
+        run: |
+          set -euo pipefail
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager "platform-tools" \
+            "platforms;android-${ANDROID_PLATFORM_VERSION}" \
+            "platforms;android-35" \
+            "build-tools;${ANDROID_BUILD_TOOLS_VERSION}" \
+            "build-tools;35.0.0" \
+            "ndk;${ANDROID_NDK_VERSION}"
+          echo "ANDROID_SDK_ROOT=${ANDROID_SDK_ROOT:-$ANDROID_HOME}" >> "$GITHUB_ENV"
+          echo "NDK_HOME=$ANDROID_SDK_ROOT/ndk/$ANDROID_NDK_VERSION" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$ANDROID_SDK_ROOT/ndk/$ANDROID_NDK_VERSION" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$ANDROID_SDK_ROOT/ndk/$ANDROID_NDK_VERSION" >> "$GITHUB_ENV"
+
+      - name: Install Tauri CLI and generate icons
+        working-directory: manager
+        run: |
+          pnpm install --no-frozen-lockfile
+          pnpm tauri icon app-icon.png
+
+      - name: Initialize Android project
+        working-directory: manager
+        run: |
+          pnpm tauri android init --ci --skip-targets-install
+
+      - name: Allow cleartext localhost proxy in Android manifest
+        working-directory: manager
+        run: |
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+
+          manifest = Path("src-tauri/gen/android/app/src/main/AndroidManifest.xml")
+          text = manifest.read_text(encoding="utf-8")
+          if "usesCleartextTraffic" not in text:
+              text = re.sub(
+                  r"<application\\b",
+                  '<application\\n        android:usesCleartextTraffic="true"',
+                  text,
+                  count=1,
+              )
+              manifest.write_text(text, encoding="utf-8")
+          xml_dir = Path("src-tauri/gen/android/app/src/main/res/xml")
+          if xml_dir.is_dir():
+              for item in xml_dir.glob("*.xml"):
+                  content = item.read_text(encoding="utf-8")
+                  content = content.replace(
+                      'cleartextTrafficPermitted="false"',
+                      'cleartextTrafficPermitted="true"',
+                  )
+                  item.write_text(content, encoding="utf-8")
+          PY
+
+      - name: Build Tauri Android APK
+        working-directory: manager
+        env:
+          CI: "true"
+        run: |
+          pnpm tauri android build --apk --ci
+
+      - name: Collect APK and verify embedded assets
+        working-directory: manager
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          APK=$(find src-tauri/gen/android/app/build/outputs/apk -name '*.apk' | sort | head -n 1)
+          if [ -z "$APK" ]; then
+            echo "No APK produced" >&2
+            exit 1
+          fi
+          cp "$APK" dist/astra-humanity-manager-webview.apk
+          unzip -l dist/astra-humanity-manager-webview.apk | grep -E 'index.html|libastra_humanity_manager' >/dev/null
+          ls -lh dist/astra-humanity-manager-webview.apk
+
+      - name: Upload WebView APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: astra-humanity-manager-webview-apk
+          path: manager/dist/astra-humanity-manager-webview.apk
+          if-no-files-found: error
+
+  build-lite-apk:
+    name: Lite APK (no WebView)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android build-tools and platform
+        run: |
+          set -euo pipefail
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager "platform-tools" \
+            "platforms;android-${ANDROID_PLATFORM_VERSION}" \
+            "build-tools;${ANDROID_BUILD_TOOLS_VERSION}"
+
+      - name: Build Lite APK without WebView
+        env:
+          BUILD_TOOLS_VERSION: ${{ env.ANDROID_BUILD_TOOLS_VERSION }}
+          PLATFORM_VERSION: ${{ env.ANDROID_PLATFORM_VERSION }}
+        run: bash manager/lite-android/build-lite-apk.sh
+
+      - name: Upload Lite APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: astra-humanity-manager-lite-apk
+          path: manager/lite-android/dist/astra-humanity-manager-lite.apk
+          if-no-files-found: error

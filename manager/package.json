@@ -1,0 +1,14 @@
+{
+  "name": "astra-humanity-manager",
+  "version": "0.1.0",
+  "private": true,
+  "description": "AstraHumanity Android manager (Tauri, embedded dashboard)",
+  "scripts": {
+    "tauri": "tauri",
+    "android:init": "tauri android init",
+    "android:build": "tauri android build --apk"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.0"
+  }
+}

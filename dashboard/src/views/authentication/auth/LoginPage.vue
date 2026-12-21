@@ -94,6 +94,20 @@ const versionItems = computed(() => {
   const normalized = normalizedVersionValues.value;
   const items: VersionItem[] = [];
 
+  if (
+    webui &&
+    runtime &&
+    normalized.webui === normalized.runtime &&
+    (!code || normalized.runtime === normalized.code)
+  ) {
+    items.push({
+      key: 'product',
+      label: t('versions.product'),
+      value: webui,
+    });
+    return items;
+  }
+
   if (webui) {
     items.push({
       key: 'webui',
@@ -103,14 +117,14 @@ const versionItems = computed(() => {
   }
   if (runtime) {
     items.push({
-      key: 'astrbot',
+      key: 'core',
       label: t('versions.astrbotRuntime'),
       value: runtime,
     });
   }
   if (runtime && code && normalized.runtime !== normalized.code) {
     items.push({
-      key: 'astrbot-code',
+      key: 'core-code',
       label: t('versions.astrbotCode'),
       value: code,
     });
@@ -167,7 +181,7 @@ onMounted(async () => {
     <v-card class="login-card" elevation="1">
       <v-card-title>
         <div class="d-flex justify-space-between align-center w-100">
-          <img width="80" src="/favicon.svg" alt="AstraHumanity Logo">
+          <img width="80" src="/logo.svg" alt="AstraHumanity Logo">
           <div class="d-flex align-center gap-1">
             <LanguageSwitcher />
             <v-divider vertical class="mx-1"
@@ -268,7 +282,7 @@ onMounted(async () => {
         </v-card-text>
         <v-card-actions class="version-dialog-actions">
           <v-btn
-            href="https://docs.astrbot.app/faq.html"
+            href="https://github.com/yingo-server/AstraHumanity"
             target="_blank"
             rel="noopener noreferrer"
             variant="text"
