@@ -275,7 +275,7 @@ export type ConversationRef = {
 
 export type CreateApiKeyRequest = {
     name: string;
-    scopes?: Array<('bot' | 'provider' | 'persona' | 'im' | 'config' | 'config:edit_admin' | 'chat' | 'chat:admin' | 'data' | 'file' | 'plugin' | 'plugin:install' | 'mcp' | 'skill')>;
+    scopes?: Array<('bot' | 'provider' | 'persona' | 'im' | 'config' | 'config:edit_admin' | 'chat' | 'chat:admin' | 'data' | 'file' | 'plugin' | 'plugin:install' | 'mcp' | 'mcp:exec' | 'tool' | 'skill')>;
     expires_at?: string;
     expires_in_days?: number;
 };
@@ -2097,7 +2097,7 @@ export type GetPluginReadmeByIdData = {
     };
 };
 
-export type GetPluginReadmeByIdResponse = (string);
+export type GetPluginReadmeByIdResponse = (SuccessEnvelope);
 
 export type GetPluginReadmeByIdError = unknown;
 
@@ -2107,7 +2107,7 @@ export type GetPluginChangelogByIdData = {
     };
 };
 
-export type GetPluginChangelogByIdResponse = (string);
+export type GetPluginChangelogByIdResponse = (SuccessEnvelope);
 
 export type GetPluginChangelogByIdError = unknown;
 
@@ -2258,7 +2258,7 @@ export type GetPluginReadmeData = {
     };
 };
 
-export type GetPluginReadmeResponse = (string);
+export type GetPluginReadmeResponse = (SuccessEnvelope);
 
 export type GetPluginReadmeError = unknown;
 
@@ -2268,7 +2268,7 @@ export type GetPluginChangelogData = {
     };
 };
 
-export type GetPluginChangelogResponse = (string);
+export type GetPluginChangelogResponse = (SuccessEnvelope);
 
 export type GetPluginChangelogError = unknown;
 
@@ -2911,7 +2911,7 @@ export type GetSkillFileByNameData = {
     };
 };
 
-export type GetSkillFileByNameResponse = (string);
+export type GetSkillFileByNameResponse = (SuccessEnvelope);
 
 export type GetSkillFileByNameError = unknown;
 
@@ -2985,7 +2985,7 @@ export type GetSkillFileData = {
     };
 };
 
-export type GetSkillFileResponse = (string);
+export type GetSkillFileResponse = (SuccessEnvelope);
 
 export type GetSkillFileError = unknown;
 

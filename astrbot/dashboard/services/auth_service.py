@@ -57,6 +57,8 @@ from astrbot.dashboard.password_state import (
 CHAT_ADMIN_SCOPE = "chat:admin"
 CONFIG_EDIT_ADMIN_SCOPE = "config:edit_admin"
 PLUGIN_INSTALL_SCOPE = "plugin:install"
+MCP_EXEC_SCOPE = "mcp:exec"
+TOOL_SCOPE = "tool"
 
 DEFAULT_OPEN_API_SCOPES = (
     "bot",
@@ -76,9 +78,11 @@ DEFAULT_API_KEY_SCOPES = ("chat", "im", "file")
 
 ALL_OPEN_API_SCOPES = (
     *DEFAULT_OPEN_API_SCOPES,
+    TOOL_SCOPE,
     "plugin",
     "mcp",
     PLUGIN_INSTALL_SCOPE,
+    MCP_EXEC_SCOPE,
     CHAT_ADMIN_SCOPE,
     CONFIG_EDIT_ADMIN_SCOPE,
 )

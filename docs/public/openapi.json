@@ -3248,7 +3248,7 @@
         ],
         "responses": {
           "200": {
-            "$ref": "#/components/responses/Text"
+            "$ref": "#/components/responses/Ok"
           }
         },
         "description": "**Required scope:** `plugin`"
@@ -3274,7 +3274,7 @@
         ],
         "responses": {
           "200": {
-            "$ref": "#/components/responses/Text"
+            "$ref": "#/components/responses/Ok"
           }
         },
         "description": "**Required scope:** `plugin`"
@@ -3665,7 +3665,7 @@
         ],
         "responses": {
           "200": {
-            "$ref": "#/components/responses/Text"
+            "$ref": "#/components/responses/Ok"
           }
         },
         "description": "**Required scope:** `plugin`"
@@ -3686,7 +3686,7 @@
         ],
         "responses": {
           "200": {
-            "$ref": "#/components/responses/Text"
+            "$ref": "#/components/responses/Ok"
           }
         },
         "description": "**Required scope:** `plugin`"
@@ -5278,7 +5278,7 @@
         ],
         "responses": {
           "200": {
-            "$ref": "#/components/responses/Text"
+            "$ref": "#/components/responses/Ok"
           }
         },
         "description": "**Required scope:** `skill`"
@@ -5454,7 +5454,7 @@
         ],
         "responses": {
           "200": {
-            "$ref": "#/components/responses/Text"
+            "$ref": "#/components/responses/Ok"
           }
         },
         "description": "**Required scope:** `skill`"

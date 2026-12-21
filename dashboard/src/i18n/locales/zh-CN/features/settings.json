@@ -308,7 +308,9 @@
       "plugin": "读取和管理插件。",
       "mcp": "读取和管理 MCP 服务。",
       "skill": "读取和管理技能。",
-      "pluginInstall": "允许安装、更新、卸载插件或修改插件配置"
+      "pluginInstall": "允许安装、更新、卸载插件或修改插件配置",
+      "tool": "工具与指令管理",
+      "mcpExec": "允许修改、测试或执行 MCP 服务器（会运行本地命令）"
     },
     "create": "创建 API Key",
     "revoke": "吊销",

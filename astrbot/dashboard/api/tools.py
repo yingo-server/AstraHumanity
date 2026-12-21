@@ -13,6 +13,7 @@ from astrbot.dashboard.schemas import (
     ToolEnabledRequest,
     ToolPermissionRequest,
 )
+from astrbot.dashboard.services.auth_service import MCP_EXEC_SCOPE
 from astrbot.dashboard.services.tools_service import ToolsService, ToolsServiceError
 
 from .auth import AuthContext, ScopeDependency, require_dashboard_user, require_scope
@@ -34,6 +35,7 @@ async def require_tool_scope(request: Request) -> AuthContext:
 
 
 require_mcp_scope = ScopeDependency("mcp")
+require_mcp_exec_scope = ScopeDependency("mcp", effective_scope=MCP_EXEC_SCOPE)
 
 
 async def _json_or_empty(request: Request) -> dict[str, Any]:
@@ -241,7 +243,7 @@ async def list_mcp_servers(
 @router.post("/mcp/servers")
 async def create_mcp_server(
     payload: McpServerRequest,
-    _auth: AuthContext = Depends(require_mcp_scope),
+    _auth: AuthContext = Depends(require_mcp_exec_scope),
     service: ToolsService = Depends(get_service),
 ):
     return await _create_mcp_server(_model_dict(payload), service)
@@ -250,7 +252,7 @@ async def create_mcp_server(
 @router.put("/mcp/servers/by-name")
 async def update_mcp_server_by_name(
     payload: McpServerByNameRequest,
-    _auth: AuthContext = Depends(require_mcp_scope),
+    _auth: AuthContext = Depends(require_mcp_exec_scope),
     service: ToolsService = Depends(get_service),
 ):
     body = _model_dict(payload)
@@ -260,7 +262,7 @@ async def update_mcp_server_by_name(
 @router.delete("/mcp/servers/by-name")
 async def delete_mcp_server_by_name(
     server_name: str = Query(...),
-    _auth: AuthContext = Depends(require_mcp_scope),
+    _auth: AuthContext = Depends(require_mcp_exec_scope),
     service: ToolsService = Depends(get_service),
 ):
     return await _delete_mcp_server(server_name, service)
@@ -269,7 +271,7 @@ async def delete_mcp_server_by_name(
 @router.patch("/mcp/servers/enabled")
 async def set_mcp_server_enabled_by_name(
     payload: McpServerByNameRequest,
-    _auth: AuthContext = Depends(require_mcp_scope),
+    _auth: AuthContext = Depends(require_mcp_exec_scope),
     service: ToolsService = Depends(get_service),
 ):
     body = _model_dict(payload)
@@ -279,7 +281,7 @@ async def set_mcp_server_enabled_by_name(
 @router.post("/mcp/servers/test")
 async def test_mcp_server_by_name(
     payload: McpServerByNameRequest,
-    _auth: AuthContext = Depends(require_mcp_scope),
+    _auth: AuthContext = Depends(require_mcp_exec_scope),
     service: ToolsService = Depends(get_service),
 ):
     body = _model_dict(payload)
@@ -290,7 +292,7 @@ async def test_mcp_server_by_name(
 async def set_mcp_server_enabled(
     server_name: str,
     payload: ToolEnabledRequest,
-    _auth: AuthContext = Depends(require_mcp_scope),
+    _auth: AuthContext = Depends(require_mcp_exec_scope),
     service: ToolsService = Depends(get_service),
 ):
     return await _update_mcp_server(
@@ -304,7 +306,7 @@ async def set_mcp_server_enabled(
 async def test_mcp_server(
     server_name: str,
     payload: McpServerRequest | None = None,
-    _auth: AuthContext = Depends(require_mcp_scope),
+    _auth: AuthContext = Depends(require_mcp_exec_scope),
     service: ToolsService = Depends(get_service),
 ):
     body = _model_dict(payload) if payload is not None else {}
@@ -315,7 +317,7 @@ async def test_mcp_server(
 async def update_mcp_server(
     server_name: str,
     payload: McpServerRequest,
-    _auth: AuthContext = Depends(require_mcp_scope),
+    _auth: AuthContext = Depends(require_mcp_exec_scope),
     service: ToolsService = Depends(get_service),
 ):
     body = _model_dict(payload)
@@ -325,7 +327,7 @@ async def update_mcp_server(
 @router.delete("/mcp/servers/{server_name:path}")
 async def delete_mcp_server(
     server_name: str,
-    _auth: AuthContext = Depends(require_mcp_scope),
+    _auth: AuthContext = Depends(require_mcp_exec_scope),
     service: ToolsService = Depends(get_service),
 ):
     return await _delete_mcp_server(server_name, service)
@@ -334,7 +336,7 @@ async def delete_mcp_server(
 @router.post("/mcp/providers/modelscope/sync")
 async def sync_modelscope_mcp_servers(
     payload: ModelScopeSyncRequest | None = None,
-    _auth: AuthContext = Depends(require_mcp_scope),
+    _auth: AuthContext = Depends(require_mcp_exec_scope),
     service: ToolsService = Depends(get_service),
 ):
     access_token = payload.access_token if payload is not None else ""

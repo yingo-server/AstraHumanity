@@ -527,6 +527,51 @@ class PluginService:
         return failed, plugin_id if failed else None
 
     @staticmethod
+    def validate_remote_url(value: object, *, label: str = "URL") -> str:
+        """Validate an http(s) URL and reject obvious local/private targets."""
+        import ipaddress
+        from urllib.parse import urlsplit
+
+        text = str(value or "").strip()
+        if not text:
+            raise PluginServiceError(f"缺少{label}")
+        parsed = urlsplit(text)
+        if parsed.scheme.lower() not in {"http", "https"} or not parsed.hostname:
+            raise PluginServiceError(f"无效的{label}")
+        host = parsed.hostname.lower().strip("[]")
+        if host in {"localhost", "metadata.google.internal"} or host.endswith(".localhost"):
+            raise PluginServiceError(f"{label} 不允许指向本地地址")
+        try:
+            ip = ipaddress.ip_address(host)
+        except ValueError:
+            ip = None
+        if ip is not None and not ip.is_global:
+            raise PluginServiceError(f"{label} 不允许指向内网或回环地址")
+        return text
+
+    @staticmethod
+    def validate_proxy_url(value: object) -> str:
+        import ipaddress
+        from urllib.parse import urlsplit
+
+        text = str(value or "").strip().removesuffix("/")
+        if not text:
+            return ""
+        parsed = urlsplit(text)
+        if parsed.scheme.lower() not in {"http", "https", "socks5", "socks5h"} or not parsed.hostname:
+            raise PluginServiceError("无效的代理地址")
+        host = parsed.hostname.lower().strip("[]")
+        if host in {"localhost", "metadata.google.internal"} or host.endswith(".localhost"):
+            raise PluginServiceError("代理地址不允许指向本地")
+        try:
+            ip = ipaddress.ip_address(host)
+        except ValueError:
+            ip = None
+        if ip is not None and not ip.is_global:
+            raise PluginServiceError("代理地址不允许指向内网或回环地址")
+        return text
+
+    @staticmethod
     def normalize_registry_url(value: object) -> str | None:
         """Normalize a plugin registry URL for persistence.
 
@@ -1092,6 +1137,10 @@ class PluginService:
         custom_registry: str | None,
         force_refresh: bool,
     ) -> tuple[Any, str | None]:
+        if custom_registry:
+            custom_registry = self.validate_remote_url(
+                custom_registry, label="插件市场地址"
+            )
         source = self.build_registry_source(custom_registry)
 
         if not force_refresh:
@@ -1803,9 +1852,13 @@ class PluginService:
                 public_message="该地址应通过 GitHub 仓库安装入口处理。",
             )
 
+        if download_url:
+            download_url = self.validate_remote_url(
+                download_url, label="插件下载地址"
+            )
         proxy: str | None = payload.get("proxy", None)
         if proxy:
-            proxy = proxy.removesuffix("/")
+            proxy = self.validate_proxy_url(proxy)
 
         try:
             if repository.transport == "archive" and not download_url:
@@ -1918,7 +1971,8 @@ class PluginService:
         upload_file,
     ) -> tuple[dict, str]:
         self._ensure_not_demo()
-        logger.info(f"Installing uploaded plugin {upload_file.filename}")
+        safe_log_name = str(upload_file.filename or "plugin.zip").replace("\n", " ").replace("\r", " ")[:200]
+        logger.info("Installing uploaded plugin %s", safe_log_name)
         temp_root = Path(get_astrbot_temp_path())
         temp_root.mkdir(parents=True, exist_ok=True)
         try:
@@ -1926,7 +1980,24 @@ class PluginService:
                 dir=temp_root, prefix="plugin-upload-"
             ) as temp_dir:
                 file_path = str(Path(temp_dir) / "plugin.zip")
-                await upload_file.save(file_path)
+                from astrbot.core.utils.upload import UploadTooLargeError
+
+                try:
+                    await upload_file.save(
+                        file_path, max_bytes=50 * 1024 * 1024
+                    )
+                except UploadTooLargeError as exc:
+                    raise PluginServiceError(
+                        "插件安装包超过大小限制",
+                        public_message="插件安装包过大，请上传较小的压缩包。",
+                    ) from exc
+                import zipfile
+
+                if not zipfile.is_zipfile(file_path):
+                    raise PluginServiceError(
+                        "Invalid plugin archive",
+                        public_message="上传的文件不是有效的插件压缩包。",
+                    )
                 plugin_info = await self.plugin_manager.install_plugin_from_file(
                     file_path
                 )
@@ -2219,9 +2290,17 @@ class PluginService:
     @staticmethod
     def _custom_sources_from_payload(payload: dict[str, Any]) -> list:
         sources = payload.get("sources", [])
-        if not isinstance(sources, list):
-            raise PluginServiceError("sources fields must be a list")
-        return sources
+        if not isinstance(sources, list) or len(sources) > 50:
+            raise PluginServiceError("sources fields must be a list of at most 50 items")
+        cleaned: list = []
+        for item in sources:
+            if not isinstance(item, dict):
+                raise PluginServiceError("Invalid plugin source entry")
+            url = PluginService.validate_remote_url(
+                item.get("url"), label="插件源地址"
+            )
+            cleaned.append({**item, "url": url})
+        return cleaned
 
     async def create_custom_source(self, data: object) -> list:
         """Append a plugin source once, including when the request is retried.

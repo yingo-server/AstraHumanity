@@ -308,7 +308,9 @@
       "plugin": "Read and manage plugins.",
       "mcp": "Read and manage MCP servers.",
       "skill": "Read and manage skills.",
-      "pluginInstall": "Allow installing, updating, uninstalling plugins or editing plugin config"
+      "pluginInstall": "Allow installing, updating, uninstalling plugins or editing plugin config",
+      "tool": "Manage tools and commands",
+      "mcpExec": "Allow changing, testing or running MCP servers (executes local commands)"
     },
     "create": "Create API Key",
     "revoke": "Revoke",

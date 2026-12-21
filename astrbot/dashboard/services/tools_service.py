@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 import traceback
 from typing import Any
 
@@ -20,6 +21,61 @@ from astrbot.core.star import star_map
 
 class ToolsServiceError(Exception):
     pass
+
+
+_MCP_SECRET_KEY_HINTS = (
+    "token",
+    "secret",
+    "password",
+    "passwd",
+    "api_key",
+    "apikey",
+    "authorization",
+    "credential",
+)
+_MCP_CONTAINER_SECRET_KEYS = {"env", "headers"}
+
+
+def _mask_mcp_text(value: object) -> object:
+    if not isinstance(value, str):
+        return value
+    masked = re.sub(
+        r"(?i)((?:token|api[_-]?key|authorization|password|secret)[=:]\s*)(\S+)",
+        r"\1******",
+        value,
+    )
+    return masked
+
+
+def redact_mcp_server_value(value: Any) -> Any:
+    """Mask credentials inside MCP server config, env/headers and error logs."""
+    if isinstance(value, dict):
+        masked: dict[str, Any] = {}
+        for key, item in value.items():
+            lowered = str(key).lower()
+            if lowered in _MCP_CONTAINER_SECRET_KEYS and isinstance(item, dict):
+                masked[key] = {
+                    env_key: ("******" if env_value not in (None, "") else env_value)
+                    for env_key, env_value in item.items()
+                }
+            elif any(hint in lowered for hint in _MCP_SECRET_KEY_HINTS):
+                masked[key] = "******" if item not in (None, "") else item
+            elif lowered == "errlogs":
+                masked[key] = _redact_mcp_logs(item)
+            else:
+                masked[key] = redact_mcp_server_value(item)
+        return masked
+    if isinstance(value, list):
+        return [redact_mcp_server_value(item) for item in value]
+    return _mask_mcp_text(value)
+
+
+def _redact_mcp_logs(value: Any) -> Any:
+    if isinstance(value, list):
+        return [_mask_mcp_text(item) for item in value]
+    if isinstance(value, str):
+        return _mask_mcp_text(value)
+    return value
 
 
 class EmptyMcpServersError(ValueError):
@@ -93,7 +149,9 @@ class ToolsService:
                     server_info["tools"] = [tool.name for tool in mcp_client.tools]
                     server_info["errlogs"] = mcp_client.server_errlogs
 
-                servers.append(server_info)
+                if "errlogs" in server_info:
+                    server_info["errlogs"] = _redact_mcp_logs(server_info["errlogs"])
+                servers.append(redact_mcp_server_value(server_info))
 
             return servers
         except Exception as exc:

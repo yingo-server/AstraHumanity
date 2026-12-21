@@ -668,6 +668,7 @@ const availableScopes = [
     },
     { value: 'data', label: 'data', descriptionKey: 'apiKey.scopeDescriptions.data' },
     { value: 'file', label: 'file', descriptionKey: 'apiKey.scopeDescriptions.file' },
+    { value: 'tool', label: 'tool', descriptionKey: 'apiKey.scopeDescriptions.tool' },
     {
         value: 'plugin',
         label: 'plugin',
@@ -680,7 +681,18 @@ const availableScopes = [
             }
         ]
     },
-    { value: 'mcp', label: 'mcp', descriptionKey: 'apiKey.scopeDescriptions.mcp' },
+    {
+        value: 'mcp',
+        label: 'mcp',
+        descriptionKey: 'apiKey.scopeDescriptions.mcp',
+        children: [
+            {
+                value: 'mcp:exec',
+                label: 'exec',
+                descriptionKey: 'apiKey.scopeDescriptions.mcpExec'
+            }
+        ]
+    },
     { value: 'skill', label: 'skill', descriptionKey: 'apiKey.scopeDescriptions.skill' }
 ];
 const apiKeyScopeOrder = availableScopes.flatMap((scope) => [

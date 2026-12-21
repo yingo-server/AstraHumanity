@@ -638,7 +638,7 @@ async def list_plugin_sources(
 @router.post("/plugin-sources")
 async def create_plugin_source(
     payload: PluginSourceRequest,
-    _auth: AuthContext = Depends(require_plugin_scope),
+    _auth: AuthContext = Depends(require_plugin_install_scope),
     service: PluginService = Depends(get_service),
 ):
     return ok(
@@ -650,7 +650,7 @@ async def create_plugin_source(
 @router.put("/plugin-sources")
 async def replace_plugin_sources(
     payload: PluginSourceRequest,
-    _auth: AuthContext = Depends(require_plugin_scope),
+    _auth: AuthContext = Depends(require_plugin_install_scope),
     service: PluginService = Depends(get_service),
 ):
     return ok(
@@ -662,7 +662,7 @@ async def replace_plugin_sources(
 @router.delete("/plugin-sources/by-id")
 async def delete_plugin_source_by_id(
     source_id: str = Query(...),
-    _auth: AuthContext = Depends(require_plugin_scope),
+    _auth: AuthContext = Depends(require_plugin_install_scope),
     service: PluginService = Depends(get_service),
 ):
     return ok(
@@ -674,7 +674,7 @@ async def delete_plugin_source_by_id(
 @router.delete("/plugin-sources/{source_id}")
 async def delete_plugin_source(
     source_id: str,
-    _auth: AuthContext = Depends(require_plugin_scope),
+    _auth: AuthContext = Depends(require_plugin_install_scope),
     service: PluginService = Depends(get_service),
 ):
     return ok(
