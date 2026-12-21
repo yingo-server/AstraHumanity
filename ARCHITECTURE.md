@@ -227,7 +227,7 @@ Pipeline → ProcessStage → AgentRuntime（system prompt = 渲染(A, chat_pref
 
 ## 4. Dashboard 后端架构
 
-- 入口与应用：`astrbot/dashboard/server.py`（`AstrBotDashboard`，嵌入 uvicorn）+ `astrbot/dashboard/api/app.py`（`create_dashboard_asgi_app`）。
+- 入口与应用：`astrbot/dashboard/server.py`（`AstrBotDashboard`，基于 Hypercorn 的 ASGI 服务）+ `astrbot/dashboard/api/app.py`（`create_dashboard_asgi_app`）。
 - 路由分层：
   - **/api/v1/***：新式 REST API（`astrbot/dashboard/api/*.py` 中的 `router`），通过 `router.py` 聚合；OpenAPI 契约源为 `openspec/openapi-v1.yaml`。
   - **legacy /api/***：兼容旧版 WebUI/插件的路由（`legacy_router`），不进入公开 OpenAPI；逐步只保留兼容用途。
@@ -257,7 +257,7 @@ Pipeline → ProcessStage → AgentRuntime（system prompt = 渲染(A, chat_pref
 
 ## 6. Android 管理器
 
-- **Tauri 版（`manager/src-tauri`）**：使用系统 WebView（不打包 Chromium），`rust-embed` 将构建后的 `dashboard/dist` 嵌入 Rust 库；启动后在 `127.0.0.1` 随机端口（18845 起）启动本地 axum 服务，提供静态资源、设置页与反向代理：`/api`、SSE、WebSocket 转发到用户在 APP 内手动填写的 AstrBot 服务端地址（保存在应用配置目录 `manager.json`）。首页右下角 ⚙ 可随时修改地址。
+- **Tauri 版（`manager/src-tauri`）**：使用系统 WebView（不打包 Chromium），`rust-embed` 将构建后的 `dashboard/dist` 嵌入 Rust 库；启动后在 `127.0.0.1` 上取首个空闲端口（18845–18945）启动本地 axum 服务，提供静态资源、设置页与反向代理：`/api`、SSE、WebSocket 转发到用户在 APP 内手动填写的 AstrBot 服务端地址（保存在应用配置目录 `manager.json`）。首页右下角 ⚙ 可随时修改地址。
 - **Lite 版（`manager/lite-android`）**：纯 Java 原生 Activity，无 WebView；仅保存/复制用户输入的服务器地址，并调用系统浏览器打开管理界面；APK 极小、内存占用低。
 - CI：`.github/workflows/android-manager.yml` 构建两个 APK 并校验 WebView APK 内嵌 `index.html` 与 native 库；产物作为 workflow artifacts 提供。
 

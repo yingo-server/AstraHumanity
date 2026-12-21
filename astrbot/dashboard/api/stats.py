@@ -192,9 +192,9 @@ async def get_dashboard_stats(
     _username: str = Depends(require_dashboard_user),
     service: StatService = Depends(get_service),
 ):
-    return await _run(
-        service.get_stat(_parse_int(offset_sec, 86400, "offset_sec"), sections=sections)
-    )
+    offset_value = _parse_int(offset_sec, 86400, "offset_sec")
+    offset_value = max(0, min(offset_value, 86400 * 365))
+    return await _run(service.get_stat(offset_value, sections=sections))
 
 
 @legacy_router.get("/provider-tokens")

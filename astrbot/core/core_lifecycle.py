@@ -303,6 +303,14 @@ class AstrBotCoreLifecycle:
             self.pipeline_scheduler_mapping,
             self.astrbot_config_mgr,
         )
+        if getattr(self, "platform_manager", None) is not None:
+            self.platform_manager.event_bus = self.event_bus
+            for platform_inst in getattr(self.platform_manager, "platform_insts", []):
+                try:
+                    meta = platform_inst.meta()
+                    self.event_bus.resume_platform(meta.id or "")
+                except Exception:
+                    pass
 
         # 记录启动时间
         self.start_time = int(time.time())

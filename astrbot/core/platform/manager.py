@@ -41,6 +41,7 @@ class PlatformManager:
         unique_session in the project must use the default configuration.
         """
         self.event_queue = event_queue
+        self.event_bus = None
 
     def _is_valid_platform_id(self, platform_id: str | None) -> bool:
         if not platform_id:
@@ -252,6 +253,8 @@ class PlatformManager:
             "client_id": inst.client_self_id,
         }
         self.platform_insts.append(inst)
+        if self.event_bus is not None:
+            self.event_bus.resume_platform(platform_config["id"])
         self._start_platform_task(
             f"platform_{platform_config['type']}_{platform_config['id']}",
             inst,

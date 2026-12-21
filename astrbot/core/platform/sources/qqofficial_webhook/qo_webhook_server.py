@@ -1,6 +1,7 @@
 import asyncio
 import json
 import logging
+import re
 import time
 from binascii import Error as BinasciiError
 from typing import cast
@@ -14,9 +15,10 @@ from astrbot.core.platform.webhook_server import FastAPIWebhookServer
 
 from ..qqofficial.qqofficial_platform_adapter import _ensure_group_message_create_parser
 
-# remove logger handler
-for handler in logging.root.handlers[:]:
-    logging.root.removeHandler(handler)
+# Keep botpy logging quiet without touching the host's root logger handlers.
+_botpy_logger = logging.getLogger("botpy")
+_botpy_logger.setLevel(logging.WARNING)
+_botpy_logger.propagate = False
 
 _SIGNATURE_HEADER = "X-Signature-Ed25519"
 _SIGNATURE_TIMESTAMP_HEADER = "X-Signature-Timestamp"
@@ -104,7 +106,7 @@ class QQOfficialWebhook:
         self._connection: ConnectionSession | None = None
 
         # Cache for extra fields extracted from raw webhook payloads, keyed by message id
-        self._extra_data_cache: dict[str, dict] = {}
+        self._extra_data_cache: dict[str, tuple[dict, float]] = {}
 
         # Deduplication cache for webhook retry callbacks.
         self._seen_event_ids: dict[str, float] = {}
@@ -144,6 +146,19 @@ class QQOfficialWebhook:
         return seed[:target_size].encode("utf-8")
 
     async def webhook_validation(self, validation_payload: dict):
+        if not isinstance(validation_payload, dict):
+            raise ValueError("Invalid validation payload")
+        event_ts = validation_payload.get("event_ts")
+        plain_token = validation_payload.get("plain_token")
+        if (
+            not isinstance(event_ts, str)
+            or not event_ts.isdigit()
+            or not (1 <= len(event_ts) <= 20)
+            or not isinstance(plain_token, str)
+            or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", plain_token)
+            or set(validation_payload.keys()) - {"event_ts", "plain_token"}
+        ):
+            raise ValueError("Invalid validation payload")
         seed = await self.repeat_seed(self.secret)
         private_key = ed25519.Ed25519PrivateKey.from_private_bytes(seed)
         msg = validation_payload.get("event_ts", "") + validation_payload.get(
@@ -160,7 +175,15 @@ class QQOfficialWebhook:
 
     def pop_extra_data(self, message_id: str) -> dict:
         """Pop and return extra fields cached from the raw webhook payload for a given message ID."""
-        return self._extra_data_cache.pop(message_id, {})
+        entry = self._extra_data_cache.pop(message_id, None)
+        if not entry:
+            return {}
+        return entry[0] if isinstance(entry, tuple) else entry
+
+    def _prune_extra_data_cache(self, now: float, ttl: float = 300.0) -> None:
+        expired = [key for key, (_, ts) in self._extra_data_cache.items() if now - ts > ttl]
+        for key in expired:
+            self._extra_data_cache.pop(key, None)
 
     async def callback(self, request):
         """内部服务器的回调入口"""
@@ -184,16 +207,21 @@ class QQOfficialWebhook:
         if not isinstance(msg, dict):
             return {"error": "Invalid JSON"}, 400
 
-        logger.debug(f"收到 qq_official_webhook 回调: {msg}")
+        logger.debug(
+            "收到 qq_official_webhook 回调: event=%r opcode=%r", msg.get("t"), msg.get("op")
+        )
 
         event = msg.get("t")
         opcode = msg.get("op")
         data = msg.get("d")
 
         if opcode == 13:
-            # validation
-            signed = await self.webhook_validation(cast(dict, data))
-            logger.debug(f"webhook validation response: {signed}")
+            # validation (op 13 is unauthenticated; only answer strict challenge payloads)
+            try:
+                signed = await self.webhook_validation(cast(dict, data))
+            except ValueError:
+                return {"error": "Invalid validation payload"}, 400
+            logger.debug("webhook validation response ready")
             return signed
 
         if not _verify_qq_webhook_signature(
@@ -242,7 +270,9 @@ class QQOfficialWebhook:
                     if message_scene := data.get("message_scene"):
                         extra["message_scene"] = message_scene
                     if extra:
-                        self._extra_data_cache[msg_id] = extra
+                        now = time.monotonic()
+                        self._prune_extra_data_cache(now)
+                        self._extra_data_cache[msg_id] = (extra, now)
             try:
                 func = connection.parser[event]
             except KeyError:

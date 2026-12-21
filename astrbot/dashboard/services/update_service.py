@@ -27,6 +27,28 @@ async def call_pip_install(*args, **kwargs):
     return await pip_installer.install(*args, **kwargs)
 
 
+def _validate_update_proxy(value: object) -> str | None:
+    import ipaddress
+    from urllib.parse import urlsplit
+
+    text = str(value or "").strip().rstrip("/")
+    if not text:
+        return None
+    parsed = urlsplit(text)
+    if parsed.scheme.lower() not in {"http", "https"} or not parsed.hostname:
+        raise UpdateServiceError("无效的代理地址")
+    host = parsed.hostname.lower().strip("[]")
+    if host in {"localhost", "metadata.google.internal"} or host.endswith(".localhost"):
+        raise UpdateServiceError("代理地址不允许指向本地")
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        ip = None
+    if ip is not None and not ip.is_global:
+        raise UpdateServiceError("代理地址不允许指向内网或回环地址")
+    return text
+
+
 @dataclass
 class UpdateServiceResult:
     data: Any = None
@@ -136,10 +158,14 @@ class UpdateService:
         if version == "" or version == "latest":
             version = None
 
-        proxy: str | None = payload.get("proxy", None)
-        if proxy:
-            proxy = proxy.removesuffix("/")
+        proxy = _validate_update_proxy(payload.get("proxy", None))
 
+        if any(not task.done() for task in self._update_tasks.values()):
+            return UpdateServiceResult(
+                data={"id": progress_id, "status": "running"},
+                message="更新任务正在进行中。",
+                headers=self.clear_site_data_headers,
+            )
         existing_task = self._update_tasks.get(progress_id)
         if existing_task and not existing_task.done():
             return UpdateServiceResult(
@@ -237,7 +263,21 @@ class UpdateService:
                     bypass_core_constraints=True,
                 )
             except Exception as exc:
-                logger.error(f"Failed to update dependencies: {exc}")
+                logger.error("Failed to update dependencies", exc_info=True)
+                self._set_update_stage(
+                    progress_id,
+                    "dependencies",
+                    "error",
+                    "依赖更新失败，已中止更新。",
+                    96,
+                )
+                self.update_progress[progress_id].update(
+                    {
+                        "status": "error",
+                        "message": "依赖更新失败，请检查日志后重试。",
+                    }
+                )
+                return
             self._set_update_stage(
                 progress_id,
                 "dependencies",

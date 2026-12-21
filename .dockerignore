@@ -25,3 +25,10 @@ tests/
 .astrbot
 .astrbot-tmp
 astrbot.lock
+
+.env.*
+manager/src-tauri/target/
+manager/src-tauri/gen/
+manager/node_modules/
+manager/dist/
+manager/lite-android/build/

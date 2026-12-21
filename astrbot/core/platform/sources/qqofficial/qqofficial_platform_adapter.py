@@ -52,9 +52,10 @@ from .qqofficial_message_event import QQOfficialMessageEvent
 
 LOGIN_RETRY_DELAY = 5
 
-# remove logger handler
-for handler in logging.root.handlers[:]:
-    logging.root.removeHandler(handler)
+# Keep botpy logging quiet without touching the host's root logger handlers.
+_botpy_logger = logging.getLogger("botpy")
+_botpy_logger.setLevel(logging.WARNING)
+_botpy_logger.propagate = False
 
 
 def _set_raw_message_fields(message: Any, data: dict[str, Any]) -> None:

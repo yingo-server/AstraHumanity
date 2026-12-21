@@ -104,6 +104,10 @@ class EventBus:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
 
+    def resume_platform(self, platform_id: str) -> None:
+        """Allow events from a newly (re)loaded platform instance again."""
+        self.stopped_platforms.discard(platform_id)
+
     async def stop_platform(self, platform_id: str) -> None:
         """Block queued messages and drain an adapter's active executions.
 

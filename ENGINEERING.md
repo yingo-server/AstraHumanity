@@ -121,7 +121,7 @@ CI 工作流 `.github/workflows/android-manager.yml`（路径触发：`manager/*
 
 流程要点：
 
-- WebView 版：构建 dashboard 产物 → `pnpm install`（manager）→ `pnpm tauri icon app-icon.png` 生成图标 → `pnpm tauri android init --ci` → 在生成的 `AndroidManifest.xml` 中开启 `usesCleartextTraffic` 以允许本地 `127.0.0.1` 反代 → `pnpm tauri android build --apk --ci`（对临时 Maven 429 有 3 次重试）→ 复制 APK 并校验包内含 `index.html` 与 `libastra_humanity_manager`。
+- WebView 版：构建 dashboard 产物 → `pnpm install`（manager）→ `pnpm tauri icon app-icon.png` 生成图标 → `pnpm tauri android init --ci` → 在生成的 `AndroidManifest.xml` 中启用 cleartext 流量（以允许 WebView 访问本地 `127.0.0.1` 反代；注意：该设置对用户手填的 http 上游也生效） → `pnpm tauri android build --apk --ci`（对临时 Maven 429 有 3 次重试）→ 复制 APK 并校验包内含 `index.html` 与 `libastra_humanity_manager`。
 - Lite 版：`manager/lite-android/build-lite-apk.sh` 调用 Android build-tools（`aapt2`、`d8`、`zipalign`、`apksigner`）纯命令行构建。
 - 管理器不包含任何生产服务器地址；不得在仓库或模板中写入私有地址（CI 与本地模板均使用占位符 `your-server`）。
 
