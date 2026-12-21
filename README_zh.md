@@ -24,7 +24,7 @@ docker run -d --name astra-humanity --restart unless-stopped \
   ghcr.io/yingo-server/astra-humanity:latest
 ```
 
-首次启动后访问 `http://<host>:3005`，使用启动日志中的管理员账号登录；忘记密码可执行 `docker exec astra-humanity astrbot password` 重置。
+首次启动后访问 `http://<host>:3005`，使用启动日志中的管理员账号登录；忘记密码可执行 `docker exec -it astra-humanity astrbot password` 重置。
 
 ## 主要特性
 

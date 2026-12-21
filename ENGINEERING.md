@@ -46,7 +46,7 @@ pnpm run i18n:check   # 检查多语言 key 对齐
 
 - `data/cmd_config.json`：主配置（`newhuman` 场景模型与提示词也在此）；WebUI「AI 与人格」「设置」写入该文件。
 - 新人格创建流程：新建人格（允许空系统提示词）→「与人格对话」发送要求 → 后端写入 `nh_persona_messages` / `nh_persona_objectives`。
-- 可通过 `pytest tests/newhuman -q` 快速验证动态人格层；API 端到端可启动服务后用 `admin` 登录调用 `/api/v1/personas*`。
+- 可通过 `pytest tests/newhuman -q` 快速验证动态人格层；API 端到端可启动服务后用默认用户名 `astrbot` 登录（可在账户页或 `astrbot password --username` 修改）调用 `/api/v1/personas*`。
 
 ## 3. 测试
 
@@ -155,7 +155,7 @@ CI 工作流 `.github/workflows/android-manager.yml`（路径触发：`manager/*
 
 ## 10. 常见问题排查
 
-- **WebUI 无法登录**：确认 `admin` 用户名与密码；忘记密码用 CLI 重置（见 2.1）。
+- **WebUI 无法登录**：确认默认用户名 `astrbot`（或你修改后的用户名）与密码；忘记密码用 CLI 重置（见 2.1）。
 - **模型/embedding 不可用**：WebUI「提供商」选择对应 tab 创建来源与模型；自定义 OpenAI 兼容端点可选「自定义 Embedding / Rerank / TTS / STT」模板。删除仍被场景引用的模型会提示场景 usage。
 - **人格对话无响应/报 502/503**：检查 `newhuman.creation/summary/postprocess.provider_id`（设置 → AI 与人格 → 人格场景模型）是否可用，`postprocess.enable` 是否误关；查看 `data/logs`。
 - **插件安装失败**：确认 API Key 具备 `plugin:install`（或通过 WebUI 登录）；检查网络/代理；确认镜像 `ASTRBOT_PERSIST_PLUGIN_DEPS=1`。

@@ -67,7 +67,7 @@
       "autoReloadIn": "{seconds} 秒後にページを自動的に再読み込みします",
       "reloadNow": "今すぐ再読み込み",
       "failed": "更新に失敗しました",
-      "cliUpdateRequired": "CLI から起動した AstraHumanity は WebUI では更新できません。uv tool でインストールした場合は uv tool upgrade astrbot を、pip の場合はインストール時の Python 環境で python -m pip install --upgrade astrbot を実行してください。更新後に AstraHumanity を再起動してください。",
+      "cliUpdateRequired": "CLI から起動した AstraHumanity は WebUI では更新できません。uv tool でインストールした場合は uv tool upgrade AstraHumanity を、pip の場合はインストール時の Python 環境で python -m pip install --upgrade astrbot を実行してください。更新後に AstraHumanity を再起動してください。",
       "cliUpdateGuide": "AstraHumanity のアップグレードガイドを読む"
     },
     "redirectConfirm": {

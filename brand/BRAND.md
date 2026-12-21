@@ -76,7 +76,7 @@ does not ship a light-theme variant of the mark.
 
 | Surface | Location |
 |---|---|
-| Dashboard document title & meta | `dashboard/index.html` (`brand.LOCALE_TITLES`) |
+| Dashboard document title & meta | `dashboard/index.html` 静态标题 `AstraHumanity Dashboard`（需多语言动态标题时在 `main.ts` 按 locale 覆盖 `document.title` 与 `lang`） |
 | Dashboard sidebar / logo | `dashboard/src/layouts/full/vertical-sidebar/VerticalSidebar.vue`, `dashboard/src/components/shared/Logo.vue` |
 | Dashboard favicon | `dashboard/public/favicon.svg` |
 | Locale header titles | `dashboard/src/i18n/locales/*/core/header.json` (`logoTitle`) |

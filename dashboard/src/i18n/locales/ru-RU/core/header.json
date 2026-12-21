@@ -67,7 +67,7 @@
       "autoReloadIn": "Автоматическое обновление через {seconds} с",
       "reloadNow": "Обновить сейчас",
       "failed": "Ошибка обновления",
-      "cliUpdateRequired": "AstraHumanity запущен через CLI, поэтому обновление из WebUI недоступно. Если вы установили AstraHumanity через uv tool, выполните uv tool upgrade astrbot. При установке через pip выполните python -m pip install --upgrade astrbot в исходном окружении Python. Затем перезапустите AstraHumanity.",
+      "cliUpdateRequired": "AstraHumanity запущен через CLI, поэтому обновление из WebUI недоступно. Если вы установили AstraHumanity через uv tool, выполните uv tool upgrade AstraHumanity. При установке через pip выполните python -m pip install --upgrade astrbot в исходном окружении Python. Затем перезапустите AstraHumanity.",
       "cliUpdateGuide": "Руководство по обновлению AstraHumanity"
     },
     "redirectConfirm": {

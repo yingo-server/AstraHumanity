@@ -53,13 +53,8 @@ from astrbot.core.utils.runtime_env import is_packaged_desktop_runtime  # noqa: 
 sys.path.append(Path(__file__).parent.as_posix())
 
 logo_tmpl = r"""
-     ___           _______.___________..______      .______     ______   .___________.
-    /   \         /       |           ||   _  \     |   _  \   /  __  \  |           |
-   /  ^  \       |   (----`---|  |----`|  |_)  |    |  |_)  | |  |  |  | `---|  |----`
-  /  /_\  \       \   \       |  |     |      /     |   _  <  |  |  |  |     |  |
- /  _____  \  .----)   |      |  |     |  |\  \----.|  |_)  | |  `--'  |     |  |
-/__/     \__\ |_______/       |__|     | _| `._____||______/   \______/      |__|
-
+  AstraHumanity
+  Dynamic persona layer for AstrBot-compatible platforms.
 """
 
 
@@ -149,7 +144,7 @@ async def main_async(webui_dir_arg: str | None) -> None:
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="AstrBot")
+    parser = argparse.ArgumentParser(description="AstraHumanity")
     parser.add_argument(
         "--webui-dir",
         type=str,

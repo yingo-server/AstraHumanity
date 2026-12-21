@@ -67,7 +67,7 @@
       "autoReloadIn": "Refreshing automatically in {seconds}s",
       "reloadNow": "Refresh now",
       "failed": "Update failed",
-      "cliUpdateRequired": "AstraHumanity was started via the CLI and cannot be updated from the WebUI. For a uv tool install, run uv tool upgrade astrbot. For a pip install, run python -m pip install --upgrade astrbot in the original Python environment. Then restart AstraHumanity.",
+      "cliUpdateRequired": "AstraHumanity was started via the CLI and cannot be updated from the WebUI. For a uv tool install, run uv tool upgrade AstraHumanity. For a pip install, run python -m pip install --upgrade astrbot in the original Python environment. Then restart AstraHumanity.",
       "cliUpdateGuide": "Read the AstraHumanity upgrade guide"
     },
     "redirectConfirm": {
