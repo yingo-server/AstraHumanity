@@ -2,7 +2,7 @@
   <div class="logo-container">
     <div class="logo-content">
       <div class="logo-image">
-        <img width="80" src="/logo.svg" alt="AstraHumanity Logo">
+        <img width="88" src="/logo.svg" alt="AstraHumanity Logo">
       </div>
       <div class="logo-text">
         <h2 
