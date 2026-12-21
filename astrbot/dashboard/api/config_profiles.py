@@ -18,6 +18,7 @@ from astrbot.dashboard.services.config_service import (
     ConfigFileService,
     ConfigProfileService,
     ConfigRoutingService,
+    redact_provider_secrets,
 )
 
 from .auth import AuthContext, ScopeDependency
@@ -64,6 +65,16 @@ def _alias_error(message: str):
 
 def _model_dict(payload) -> dict[str, Any]:
     return payload.model_dump(exclude_none=True)
+
+
+def _redact_config_response(data: Any, auth: AuthContext) -> Any:
+    """Mask credentials for API-key callers while dashboard sessions keep raw data."""
+    if auth.via != "api_key" or not isinstance(data, dict):
+        return data
+    redacted = dict(data)
+    if isinstance(redacted.get("config"), dict):
+        redacted["config"] = redact_provider_secrets(redacted["config"])
+    return redacted
 
 
 def _can_edit_admin_ids(auth: AuthContext) -> bool:
@@ -120,10 +131,10 @@ async def create_config_profile(
 @router.get("/config-profiles/{config_id}")
 async def get_config_profile(
     config_id: str,
-    _auth: AuthContext = Depends(require_config_scope),
+    auth: AuthContext = Depends(require_config_scope),
     service: ConfigProfileService = Depends(get_service),
 ):
-    return ok(service.get_profile(config_id))
+    return ok(_redact_config_response(service.get_profile(config_id), auth))
 
 
 @router.put(
@@ -169,26 +180,26 @@ async def delete_config_profile(
 
 @router.get("/system-config/schema")
 async def get_system_config_schema(
-    _auth: AuthContext = Depends(require_config_scope),
+    auth: AuthContext = Depends(require_config_scope),
     service: ConfigProfileService = Depends(get_service),
 ):
-    return ok(service.get_system_schema())
+    return ok(_redact_config_response(service.get_system_schema(), auth))
 
 
 @router.get("/system-config")
 async def get_system_config(
-    _auth: AuthContext = Depends(require_config_scope),
+    auth: AuthContext = Depends(require_config_scope),
     service: ConfigProfileService = Depends(get_service),
 ):
-    return ok(service.get_system_config())
+    return ok(_redact_config_response(service.get_system_config(), auth))
 
 
 @router.get("/system-config/runtime")
 async def get_system_config_runtime(
-    _auth: AuthContext = Depends(require_config_scope),
+    auth: AuthContext = Depends(require_config_scope),
     service: ConfigDisplayService = Depends(get_display_service),
 ):
-    return ok(await service.get_configs())
+    return ok(_redact_config_response(await service.get_configs(), auth))
 
 
 @router.put(
@@ -289,15 +300,15 @@ async def create_dashboard_alias_config_profile(
 async def get_dashboard_alias_config_profile(
     id: str | None = Query(default=None),
     system_config: str = Query(default="0"),
-    _auth: AuthContext = Depends(require_config_scope),
+    auth: AuthContext = Depends(require_config_scope),
     service: ConfigProfileService = Depends(get_service),
 ):
     if system_config.lower() == "1":
-        return ok(service.get_system_schema())
+        return ok(_redact_config_response(service.get_system_schema(), auth))
     if not id:
         return _alias_error("缺少配置文件 ID")
     try:
-        return ok(service.get_profile(id))
+        return ok(_redact_config_response(service.get_profile(id), auth))
     except ValueError as exc:
         return _alias_error(str(exc))
 

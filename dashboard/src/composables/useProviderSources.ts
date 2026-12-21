@@ -1,4 +1,5 @@
 import { ref, computed, onMounted, nextTick, watch } from 'vue'
+import { resolveErrorMessage } from '@/utils/errorUtils'
 import { providerApi, configProfileApi, systemConfigApi } from '@/api/v1'
 import { getProviderIcon, isMonochromeProviderIcon } from '@/utils/providerUtils'
 import { askForConfirmation as askForConfirmationDialog, useConfirmDialog } from '@/utils/confirmDialog'
@@ -558,7 +559,7 @@ export function useProviderSources(options: UseProviderSourcesOptions) {
       removeProviderSourceFromLocalState(sourceId)
       showMessage(tm('providerSources.deleteSuccess'))
     } catch (error: any) {
-      showMessage(error.message || tm('providerSources.deleteError'), 'error')
+      showMessage(resolveErrorMessage(error, tm('providerSources.deleteError')), 'error')
     } finally {
       await loadConfig()
     }

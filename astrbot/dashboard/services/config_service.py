@@ -50,6 +50,107 @@ PROTECTED_2FA_CONFIG_PATHS = (
 )
 MAX_FILE_BYTES = 500 * 1024 * 1024
 
+PROVIDER_REDACTED_SECRET = "******"
+_PROVIDER_SECRET_FIELDS = {
+    "key",
+    "keys",
+    "api_key",
+    "api_keys",
+    "token",
+    "tokens",
+    "access_token",
+    "refresh_token",
+    "secret",
+    "secret_key",
+    "client_secret",
+    "app_secret",
+    "auth_token",
+    "password",
+    "passwd",
+    "webhook_secret",
+    "pbkdf2_password",
+    "recovery_code_hash",
+    "jwt_secret",
+}
+
+
+def _is_provider_secret_field(key: object) -> bool:
+    if not isinstance(key, str):
+        return False
+    lowered = key.lower()
+    return lowered in _PROVIDER_SECRET_FIELDS
+
+
+def _redact_secret_value(value: Any) -> Any:
+    if isinstance(value, list):
+        return [
+            PROVIDER_REDACTED_SECRET if isinstance(item, str) and item else item
+            for item in value
+        ]
+    if isinstance(value, dict):
+        return redact_provider_secrets(value)
+    if isinstance(value, str) and value:
+        return PROVIDER_REDACTED_SECRET
+    return value
+
+
+def redact_provider_secrets(value: Any) -> Any:
+    """Return a client-safe copy with provider credentials masked."""
+    if isinstance(value, dict):
+        return {
+            key: (
+                _redact_secret_value(item)
+                if _is_provider_secret_field(key)
+                else redact_provider_secrets(item)
+            )
+            for key, item in value.items()
+        }
+    if isinstance(value, list):
+        return [redact_provider_secrets(item) for item in value]
+    return copy.deepcopy(value)
+
+
+def restore_provider_secrets(new_value: Any, old_value: Any) -> Any:
+    """Restore masked provider credentials from the stored configuration."""
+    if isinstance(new_value, dict):
+        old_dict = old_value if isinstance(old_value, dict) else {}
+        restored = {}
+        for key, item in new_value.items():
+            if _is_provider_secret_field(key):
+                restored[key] = _restore_secret_field(item, old_dict.get(key))
+            else:
+                restored[key] = restore_provider_secrets(item, old_dict.get(key))
+        return restored
+    if isinstance(new_value, list):
+        old_list = old_value if isinstance(old_value, list) else []
+        return [
+            restore_provider_secrets(
+                item, old_list[index] if index < len(old_list) else None
+            )
+            for index, item in enumerate(new_value)
+        ]
+    if new_value == PROVIDER_REDACTED_SECRET and old_value is not None:
+        return copy.deepcopy(old_value)
+    return new_value
+
+
+def _restore_secret_field(new_value: Any, old_value: Any) -> Any:
+    if isinstance(new_value, list):
+        old_list = old_value if isinstance(old_value, list) else []
+        return [
+            (
+                copy.deepcopy(old_list[index])
+                if item == PROVIDER_REDACTED_SECRET and index < len(old_list)
+                else item
+            )
+            for index, item in enumerate(new_value)
+        ]
+    if isinstance(new_value, dict):
+        return restore_provider_secrets(new_value, old_value)
+    if new_value == PROVIDER_REDACTED_SECRET and old_value is not None:
+        return copy.deepcopy(old_value)
+    return new_value
+
 
 def try_cast(value: Any, type_: str):
     if type_ == "int":
@@ -475,6 +576,28 @@ def _protected_2fa_config_changed(old_config: dict, new_config: dict) -> bool:
     )
 
 
+DASHBOARD_SECURITY_PATHS = (
+    ("dashboard", "username"),
+    ("dashboard", "password"),
+    ("dashboard", "pbkdf2_password"),
+    ("dashboard", "password_storage_upgraded"),
+    ("dashboard", "jwt_secret"),
+    ("dashboard", "totp", "enable"),
+    ("dashboard", "totp", "secret"),
+    ("dashboard", "totp", "recovery_code_hash"),
+)
+
+
+def _dashboard_security_changed(current: dict, incoming: dict) -> bool:
+    """Whether a config write touches dashboard credentials/2FA settings."""
+    if not isinstance(incoming, dict) or not isinstance(incoming.get("dashboard"), dict):
+        return False
+    return any(
+        _get_nested_value(current, path) != _get_nested_value(incoming, path)
+        for path in DASHBOARD_SECURITY_PATHS
+    )
+
+
 async def _validate_neo_connectivity(post_config: dict) -> str | None:
     ps = post_config.get("provider_settings", {})
     runtime = ps.get("computer_use_runtime", "none")
@@ -654,6 +777,15 @@ class ConfigProfileService:
                 "config:edit_admin scope is required to change admins_id",
                 status_code=403,
             )
+        if (
+            not allow_admin_id_change
+            and isinstance(config, dict)
+            and _dashboard_security_changed(DEFAULT_CONFIG, config)
+        ):
+            raise ApiError(
+                "config:edit_admin scope is required to change dashboard security settings",
+                status_code=403,
+            )
         profile_config = copy.deepcopy(config or DEFAULT_CONFIG)
         if "agent" in profile_config:
             profile_config["agent"] = normalize_agent(profile_config["agent"])
@@ -666,7 +798,11 @@ class ConfigProfileService:
 
         host = self.core_lifecycle
         async with host.agent_configs.lock:
-            if profile_config.get("agent", {}).get("runtime") in host.agent_runtimes:
+            agent_runner = profile_config.get("agent")
+            if (
+                isinstance(agent_runner, dict)
+                and agent_runner.get("runtime") in host.agent_runtimes
+            ):
                 profile_config["agent"] = await AgentConfigService(
                     host.agent_configs, host.agent_runtimes, self.acm
                 ).validate(profile_config["agent"])
@@ -689,7 +825,7 @@ class ConfigProfileService:
 
     def get_profile(self, config_id: str) -> dict:
         if config_id not in self.acm.confs:
-            raise ValueError(f"Config file {config_id} does not exist")
+            raise ApiError(f"Config file {config_id} does not exist", status_code=404)
         return {
             "config": self.acm.confs[config_id],
             "metadata": ConfigMetadataI18n.convert_to_i18n_keys(CONFIG_METADATA_3),
@@ -740,14 +876,16 @@ class ConfigProfileService:
             ValueError: If the profile does not exist or validation fails.
         """
         if config_id not in self.acm.confs:
-            raise ValueError(f"Config file {config_id} does not exist")
+            raise ApiError(f"Config file {config_id} does not exist", status_code=404)
         config = copy.deepcopy(config)
+        current_config = self.acm.confs[config_id]
+        # Accept masked credential placeholders returned to API-key callers.
+        config = restore_provider_secrets(config, current_config)
         if config_id == "default":
             default_conf = getattr(self.acm, "default_conf", self.acm.confs["default"])
             for key in ("provider_sources", "provider", "platform"):
                 config[key] = default_conf.get(key, [])
 
-        current_config = self.acm.confs[config_id]
         if (
             not allow_admin_id_change
             and "admins_id" in config
@@ -755,6 +893,13 @@ class ConfigProfileService:
         ):
             raise ApiError(
                 "config:edit_admin scope is required to change admins_id",
+                status_code=403,
+            )
+        if not allow_admin_id_change and _dashboard_security_changed(
+            current_config, config
+        ):
+            raise ApiError(
+                "config:edit_admin scope is required to change dashboard security settings",
                 status_code=403,
             )
         protected_2fa_changed = _protected_2fa_config_changed(current_config, config)
@@ -769,22 +914,28 @@ class ConfigProfileService:
                 data={"totp_required": True},
             )
 
-        if not _get_nested_value(config, ("dashboard", "totp", "enable")):
-            _set_nested_value(config, ("dashboard", "totp", "secret"), "")
-            _set_nested_value(config, ("dashboard", "totp", "recovery_code_hash"), "")
-
-        set_pending_totp_secret(None)
+        dashboard_cfg = config.get("dashboard")
+        if isinstance(dashboard_cfg, dict):
+            totp_cfg = dashboard_cfg.get("totp")
+            if isinstance(totp_cfg, dict) and not totp_cfg.get("enable"):
+                totp_cfg["secret"] = ""
+                totp_cfg["recovery_code_hash"] = ""
         from astrbot.dashboard.services.agent_config_service import AgentConfigService
 
         host = self.core_lifecycle
         async with host.agent_configs.lock:
-            if config.get("agent", {}).get("runtime") in host.agent_runtimes:
+            agent_runner = config.get("agent")
+            if (
+                isinstance(agent_runner, dict)
+                and agent_runner.get("runtime") in host.agent_runtimes
+            ):
                 config["agent"] = await AgentConfigService(
                     host.agent_configs, host.agent_runtimes, self.acm
-                ).validate(config["agent"])
+                ).validate(agent_runner)
             save_config(
                 config, self.acm.confs[config_id], is_core=True, runtime=self.runtime
             )
+        set_pending_totp_secret(None)
         booter = computer_client.local_booter
         if booter is not None and isinstance(booter.shell, LocalShellComponent):
             await booter.shell.shutdown_sessions(invalid_only=True)
@@ -837,8 +988,29 @@ class ConfigProfileService:
         )
 
     async def rename_profile(self, config_id: str, name: str | None) -> None:
-        if not await self.acm.update_conf_info(config_id, name=name):
-            raise ValueError("Failed to update config profile")
+        if config_id not in self.acm.confs:
+            raise ApiError(f"Config file {config_id} does not exist", status_code=404)
+        if config_id == "default":
+            raise ApiError("The default config profile cannot be renamed", status_code=409)
+        cleaned_name = str(name or "").strip()
+        if not cleaned_name:
+            raise ApiError("Config profile name cannot be empty", status_code=400)
+        for info in self.acm.get_conf_list():
+            if (
+                isinstance(info, dict)
+                and info.get("id") != config_id
+                and info.get("name") == cleaned_name
+            ):
+                raise ApiError(
+                    f"Config profile name '{cleaned_name}' already exists",
+                    status_code=409,
+                )
+        try:
+            updated = await self.acm.update_conf_info(config_id, name=cleaned_name)
+        except ValueError as exc:
+            raise ApiError(str(exc), status_code=409) from exc
+        if not updated:
+            raise ApiError(f"Config file {config_id} does not exist", status_code=404)
 
     async def rename_profile_from_dashboard_payload(self, payload: object) -> str:
         data = payload if isinstance(payload, dict) else {}
@@ -851,15 +1023,28 @@ class ConfigProfileService:
         return "更新成功"
 
     async def delete_profile(self, config_id: str) -> None:
-        if not await self.acm.delete_conf(config_id):
-            raise ValueError("Failed to delete config profile")
+        if config_id not in self.acm.confs:
+            raise ApiError(f"Config file {config_id} does not exist", status_code=404)
+        if config_id == "default":
+            raise ApiError("The default config profile cannot be deleted", status_code=409)
+        try:
+            deleted = await self.acm.delete_conf(config_id)
+        except ValueError as exc:
+            raise ApiError(str(exc), status_code=409) from exc
+        if not deleted:
+            raise ApiError(f"Config file {config_id} does not exist", status_code=404)
         self.core_lifecycle.pipeline_scheduler_mapping.pop(config_id, None)
         ucr = getattr(self.core_lifecycle, "umop_config_router", None)
         if ucr is not None:
             mapping = getattr(ucr, "umop_to_conf_id", None)
             if isinstance(mapping, dict):
-                for key in [k for k, v in mapping.items() if v == config_id]:
-                    mapping.pop(key, None)
+                for key in [
+                    k for k, v in list(mapping.items()) if v == config_id
+                ]:
+                    try:
+                        await ucr.delete_route(key)
+                    except Exception:
+                        mapping.pop(key, None)
         mgr = getattr(self.core_lifecycle, "persona_mgr", None)
         reload = getattr(mgr, "reload", None)
         if callable(reload):
@@ -1661,6 +1846,9 @@ class ProviderConfigService:
 
     async def upsert_provider_source(self, source_id: str, config: dict) -> None:
         config = copy.deepcopy(config)
+        existing_source = self._find_provider_source(source_id)
+        if existing_source is not None:
+            config = restore_provider_secrets(config, existing_source)
         next_source_id = str(config.get("id") or source_id).strip()
         if not next_source_id:
             raise ValueError("Provider source config must have an 'id' field")
@@ -1691,6 +1879,18 @@ class ProviderConfigService:
         self.provider_manager.provider_sources_config = sources
 
     async def delete_provider_source(self, source_id: str) -> None:
+        referencing = [
+            str(provider.get("id"))
+            for provider in self.config.get("provider", [])
+            if provider.get("provider_source_id") == source_id
+        ]
+        if referencing:
+            raise ApiError(
+                f"Provider source {source_id} is still used by providers: "
+                f"{', '.join(referencing)}",
+                status_code=409,
+                data={"providers": referencing},
+            )
         sources = self.config.get("provider_sources", [])
         next_sources = [source for source in sources if source.get("id") != source_id]
         if len(next_sources) == len(sources):
@@ -1759,10 +1959,10 @@ class ProviderConfigService:
 
         inst = cls_type(source, {})
         init_fn = getattr(inst, "initialize", None)
-        if callable(init_fn):
-            await run_maybe_async(init_fn)
         try:
-            models = await inst.get_models()
+            if callable(init_fn):
+                await asyncio.wait_for(run_maybe_async(init_fn), timeout=15)
+            models = await asyncio.wait_for(inst.get_models(), timeout=15)
             models = models or []
             return {
                 "models": models,
@@ -1773,10 +1973,18 @@ class ProviderConfigService:
                     if model_id in LLM_METADATAS
                 },
             }
+        except asyncio.TimeoutError as exc:
+            raise ValueError("获取模型列表超时") from exc
+        except Exception as exc:
+            logger.warning("list_provider_source_models failed", exc_info=True)
+            raise ValueError("获取模型列表失败，请检查提供商配置") from exc
         finally:
             terminate_fn = getattr(inst, "terminate", None)
             if callable(terminate_fn):
-                await run_maybe_async(terminate_fn)
+                try:
+                    await run_maybe_async(terminate_fn)
+                except Exception:
+                    pass
 
     async def list_provider_source_models_for_dashboard(
         self,
@@ -1858,21 +2066,26 @@ class ProviderConfigService:
         try:
             init_fn = getattr(inst, "initialize", None)
             if callable(init_fn):
-                await run_maybe_async(init_fn)
+                await asyncio.wait_for(run_maybe_async(init_fn), timeout=15)
 
             if not isinstance(inst, EmbeddingProvider):
                 raise ValueError("提供商不是 EmbeddingProvider 类型")
 
-            vec = await inst.get_embedding("echo")
+            vec = await asyncio.wait_for(inst.get_embedding("echo"), timeout=15)
             dim = len(vec)
             logger.info(
                 f"检测到 {provider_config.get('id', 'unknown')} 的嵌入向量维度为 {dim}",
             )
             return {"embedding_dimensions": dim}
+        except asyncio.TimeoutError as exc:
+            raise ValueError("检测嵌入向量维度超时") from exc
         finally:
             terminate_fn = getattr(inst, "terminate", None)
             if callable(terminate_fn):
-                await run_maybe_async(terminate_fn)
+                try:
+                    await run_maybe_async(terminate_fn)
+                except Exception:
+                    pass
 
     async def get_embedding_dimension_from_dashboard_payload(
         self,
@@ -1966,6 +2179,9 @@ class ProviderConfigService:
         config = copy.deepcopy(config)
         if source_id:
             config["provider_source_id"] = source_id
+        source_id_value = config.get("provider_source_id")
+        if source_id_value and self._find_provider_source(str(source_id_value)) is None:
+            raise ValueError(f"Provider source {source_id_value} not found")
         self._strip_legacy_reasoning_metadata(config)
         await self.provider_manager.create_provider(config)
 
@@ -1973,6 +2189,14 @@ class ProviderConfigService:
         config = copy.deepcopy(config)
         if not config.get("id"):
             config["id"] = provider_id
+        existing = self.provider_manager.get_provider_config_by_id(
+            provider_id, merged=True
+        )
+        if existing is not None:
+            config = restore_provider_secrets(config, existing)
+        source_id_value = config.get("provider_source_id")
+        if source_id_value and self._find_provider_source(str(source_id_value)) is None:
+            raise ValueError(f"Provider source {source_id_value} not found")
         self._strip_legacy_reasoning_metadata(config)
         await self.provider_manager.update_provider(provider_id, config)
 
@@ -1983,7 +2207,47 @@ class ProviderConfigService:
         provider["enable"] = enabled
         await self.provider_manager.update_provider(provider_id, provider)
 
+    def _provider_references(self, provider_id: str) -> list[str]:
+        references: set[str] = set()
+        configs: list[tuple[str, dict]] = [("default", self.config)]
+        acm = getattr(self.core_lifecycle, "astrbot_config_mgr", None)
+        confs = getattr(acm, "confs", None) if acm is not None else None
+        if isinstance(confs, dict):
+            for conf_id, conf in confs.items():
+                if isinstance(conf, dict) and conf is not self.config:
+                    configs.append((str(conf_id), conf))
+        for conf_id, cfg in configs:
+            prefix = "" if conf_id == "default" else f"{conf_id}:"
+            newhuman = cfg.get("newhuman") if isinstance(cfg.get("newhuman"), dict) else {}
+            for scene in ("creation", "summary", "postprocess"):
+                scene_cfg = newhuman.get(scene) if isinstance(newhuman.get(scene), dict) else {}
+                if scene_cfg.get("provider_id") == provider_id:
+                    references.add(f"{prefix}newhuman.{scene}.provider_id")
+            agent = cfg.get("agent") if isinstance(cfg.get("agent"), dict) else {}
+            runner_cfg = agent.get("config") if isinstance(agent.get("config"), dict) else {}
+            model_cfg = runner_cfg.get("model") if isinstance(runner_cfg.get("model"), dict) else {}
+            if model_cfg.get("provider_id") == provider_id:
+                references.add(f"{prefix}agent.config.model.provider_id")
+            provider_settings = cfg.get("provider_settings")
+            if isinstance(provider_settings, dict) and provider_settings.get("default_image_caption_provider_id") == provider_id:
+                references.add(f"{prefix}provider_settings.default_image_caption_provider_id")
+            for key in ("provider_stt_settings", "provider_tts_settings"):
+                settings = cfg.get(key)
+                if isinstance(settings, dict) and settings.get("provider_id") == provider_id:
+                    references.add(f"{prefix}{key}.provider_id")
+        return sorted(references)
+
     async def delete_provider(self, provider_id: str) -> None:
+        if self.provider_manager.get_provider_config_by_id(provider_id) is None:
+            raise ApiError(f"Provider {provider_id} not found", status_code=404)
+        references = self._provider_references(provider_id)
+        if references:
+            raise ApiError(
+                f"Provider {provider_id} is still referenced by: "
+                f"{', '.join(references)}",
+                status_code=409,
+                data={"references": references},
+            )
         await self.provider_manager.delete_provider(provider_id=provider_id)
 
     async def create_provider_from_dashboard_payload(self, payload: object) -> str:
@@ -2029,7 +2293,9 @@ class ProviderConfigService:
             await target.test()
             result["status"] = "available"
         except Exception as exc:
-            result["error"] = str(exc) or type(exc).__name__
+            from astrbot.core.utils.error_redaction import safe_error
+
+            result["error"] = safe_error(exc)
         return result
 
     async def test_provider_from_dashboard_args(self, args) -> dict:

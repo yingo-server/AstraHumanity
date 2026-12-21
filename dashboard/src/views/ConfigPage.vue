@@ -247,6 +247,7 @@
 
 <script>
 import { configProfileApi, systemConfigApi } from '@/api/v1';
+import { resolveErrorMessage } from "@/utils/errorUtils";
 import AstrBotCoreConfigWrapper from '@/components/config/AstrBotCoreConfigWrapper.vue';
 import SessionMappingsDialog from '@/components/config/SessionMappingsDialog.vue';
 import ConfigProfileMenu from '@/components/config/ConfigProfileMenu.vue';
@@ -532,7 +533,12 @@ export default {
     getConfigInfoList(abconf_id) {
       // 获取配置列表
       configProfileApi.list().then((res) => {
-        this.configInfoList = res.data.data.info_list;
+        const data = res.data?.data || {};
+        this.configInfoList = Array.isArray(data.info_list)
+          ? data.info_list
+          : Array.isArray(data.configs)
+            ? data.configs
+            : [];
 
         if (abconf_id) {
           let matched = false;
@@ -645,7 +651,7 @@ export default {
         this.save_message_success = "error";
         return { success: false };
       } catch (err) {
-        this.save_message = this.messages.saveError;
+        this.save_message = resolveErrorMessage(err, this.messages.saveError);
         this.save_message_snack = true;
         this.save_message_success = "error";
         return { success: false };

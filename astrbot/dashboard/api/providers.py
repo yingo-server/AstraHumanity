@@ -8,7 +8,10 @@ from astrbot.dashboard.schemas import (
     ProviderConfigRequest,
     ProviderSourceRequest,
 )
-from astrbot.dashboard.services.config_service import ProviderConfigService
+from astrbot.dashboard.services.config_service import (
+    ProviderConfigService,
+    redact_provider_secrets,
+)
 
 from .auth import AuthContext, ScopeDependency
 
@@ -92,7 +95,7 @@ async def get_provider_schema(
     _auth: AuthContext = Depends(require_provider_scope),
     service: ProviderConfigService = Depends(get_service),
 ):
-    return ok(service.get_provider_schema())
+    return ok(redact_provider_secrets(service.get_provider_schema()))
 
 
 @router.get("/provider-sources")
@@ -100,7 +103,7 @@ async def list_provider_sources(
     _auth: AuthContext = Depends(require_provider_scope),
     service: ProviderConfigService = Depends(get_service),
 ):
-    return ok(service.list_provider_sources())
+    return ok(redact_provider_secrets(service.list_provider_sources()))
 
 
 @router.post("/provider-sources")
@@ -123,7 +126,7 @@ async def get_provider_source_by_id(
     _auth: AuthContext = Depends(require_provider_scope),
     service: ProviderConfigService = Depends(get_service),
 ):
-    return ok(service.get_provider_source(source_id))
+    return ok(redact_provider_secrets(service.get_provider_source(source_id)))
 
 
 @router.put("/provider-sources/by-id")
@@ -166,7 +169,11 @@ async def list_providers_by_source_id(
     _auth: AuthContext = Depends(require_provider_scope),
     service: ProviderConfigService = Depends(get_service),
 ):
-    return ok(service.list_providers(capability=capability, source_id=source_id))
+    return ok(
+        redact_provider_secrets(
+            service.list_providers(capability=capability, source_id=source_id)
+        )
+    )
 
 
 @router.post("/provider-sources/providers")
@@ -199,7 +206,11 @@ async def list_providers_by_source(
     _auth: AuthContext = Depends(require_provider_scope),
     service: ProviderConfigService = Depends(get_service),
 ):
-    return ok(service.list_providers(capability=capability, source_id=source_id))
+    return ok(
+        redact_provider_secrets(
+            service.list_providers(capability=capability, source_id=source_id)
+        )
+    )
 
 
 @router.post("/provider-sources/{source_id:path}/providers")
@@ -221,7 +232,7 @@ async def get_provider_source(
     _auth: AuthContext = Depends(require_provider_scope),
     service: ProviderConfigService = Depends(get_service),
 ):
-    return ok(service.get_provider_source(source_id))
+    return ok(redact_provider_secrets(service.get_provider_source(source_id)))
 
 
 @router.put("/provider-sources/{source_id:path}")
@@ -257,10 +268,12 @@ async def list_providers(
     service: ProviderConfigService = Depends(get_service),
 ):
     return ok(
-        service.list_providers(
-            capability=capability,
-            source_id=source_id,
-            enabled=enabled,
+        redact_provider_secrets(
+            service.list_providers(
+                capability=capability,
+                source_id=source_id,
+                enabled=enabled,
+            )
         )
     )
 
@@ -282,7 +295,11 @@ async def get_provider_by_id(
     _auth: AuthContext = Depends(require_provider_scope),
     service: ProviderConfigService = Depends(get_service),
 ):
-    return ok(service.get_provider(provider_id, merged=merged))
+    return ok(
+        redact_provider_secrets(
+            service.get_provider(provider_id, merged=merged)
+        )
+    )
 
 
 @router.put("/providers/by-id")
@@ -387,7 +404,11 @@ async def get_provider(
     _auth: AuthContext = Depends(require_provider_scope),
     service: ProviderConfigService = Depends(get_service),
 ):
-    return ok(service.get_provider(provider_id, merged=merged))
+    return ok(
+        redact_provider_secrets(
+            service.get_provider(provider_id, merged=merged)
+        )
+    )
 
 
 @router.put("/providers/{provider_id:path}")
@@ -419,7 +440,7 @@ async def get_dashboard_alias_provider_template(
     _auth: AuthContext = Depends(require_provider_scope),
     service: ProviderConfigService = Depends(get_service),
 ):
-    return ok(service.get_provider_schema())
+    return ok(redact_provider_secrets(service.get_provider_schema()))
 
 
 @legacy_router.get("/provider/list")
@@ -439,7 +460,7 @@ async def list_dashboard_alias_providers(
                 continue
             seen_ids.add(provider_id)
             providers.append(provider)
-    return ok(providers)
+    return ok(redact_provider_secrets(providers))
 
 
 @legacy_router.post("/provider/new")

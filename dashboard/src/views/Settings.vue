@@ -528,6 +528,7 @@
 </template>
 
 <script setup>
+import { resolveErrorMessage } from "@/utils/errorUtils";
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { apiKeyApi, systemConfigApi } from '@/api/v1';
 import AstrBotConfigV4 from '@/components/shared/AstrBotConfigV4.vue';
@@ -990,7 +991,7 @@ const saveSystemConfig = async (configOverride = null, headers = {}, allow2faPro
         showToast(res.data.message || tm('systemConfig.messages.saveSuccess'), 'success');
         return { success: true };
     } catch (error) {
-        showToast(error?.response?.data?.message || tm('systemConfig.messages.saveFailed'), 'error');
+        showToast(resolveErrorMessage(error, tm('systemConfig.messages.saveFailed')), 'error');
         return { success: false };
     } finally {
         systemConfigSaving.value = false;
