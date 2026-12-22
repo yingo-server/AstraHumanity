@@ -50,18 +50,24 @@ def _agent_parts(agent_context: Any) -> tuple[Any, Any]:
     return getattr(agent_context, "context", None), getattr(agent_context, "event", None)
 
 
+def _guard_is_active(guard: Any, star_context: Any, event: Any) -> bool:
+    """Return whether ``guard`` opts into this run (defaults to active)."""
+    checker = getattr(guard, "is_active", None)
+    if not callable(checker):
+        return True
+    try:
+        return bool(checker(star_context, event))
+    except Exception:
+        # Broken guards stay fail-closed, matching the response pipeline.
+        return True
+
+
 def requires_buffered_output_for(star_context: Any, event: Any) -> bool:
     """Whether any active guard requires complete responses (no streaming deltas)."""
     for guard in list(_RESPONSE_GUARDS):
-        checker = getattr(guard, "is_active", None)
-        if not callable(checker):
+        if not _guard_is_active(guard, star_context, event):
             continue
-        try:
-            if checker(star_context, event):
-                return True
-        except Exception:
-            # A broken guard must not crash the streaming decision path; treat
-            # it conservatively as requiring buffered output.
+        if callable(getattr(guard, "is_active", None)):
             return True
     return False
 
@@ -77,6 +83,8 @@ async def process_response_guards(agent_context: Any, llm_response: Any) -> Resp
     star_context, event = _agent_parts(agent_context)
     outcome = ResponseGuardOutcome()
     for guard in list(_RESPONSE_GUARDS):
+        if not _guard_is_active(guard, star_context, event):
+            continue
         processor = getattr(guard, "process_response", None)
         if not callable(processor):
             continue
@@ -95,6 +103,8 @@ async def process_tool_call_guards(agent_context: Any, llm_response: Any) -> boo
     """Run tool-call text guards; return ``False`` when any guard cancels the call."""
     star_context, event = _agent_parts(agent_context)
     for guard in list(_RESPONSE_GUARDS):
+        if not _guard_is_active(guard, star_context, event):
+            continue
         processor = getattr(guard, "process_tool_call", None)
         if not callable(processor):
             continue
