@@ -593,6 +593,9 @@ def _ensure_preferred_modules(
             continue
         if _is_module_loaded_from_site_packages(module_name, site_packages_path):
             continue
+        existing = sys.modules.get(module_name)
+        if existing is not None and getattr(existing, "__file__", None):
+            continue
 
         failure_reason = unresolved_prefer_reasons.get(module_name)
         if failure_reason:
@@ -672,6 +675,29 @@ def _prefer_module_from_site_packages(
                 module_name,
             )
             return False
+        loaded = sys.modules.get(module_name)
+        if loaded is not None:
+            loaded_file = getattr(loaded, "__file__", None)
+            if loaded_file:
+                try:
+                    is_plugin_copy = (
+                        os.path.commonpath(
+                            [
+                                os.path.realpath(loaded_file),
+                                os.path.realpath(site_packages_path),
+                            ]
+                        )
+                        == os.path.realpath(site_packages_path)
+                    )
+                except ValueError:
+                    is_plugin_copy = False
+                if not is_plugin_copy:
+                    logger.debug(
+                        "Keeping already loaded host module %s (%s) instead of hot-swapping plugin copy",
+                        module_name,
+                        loaded_file,
+                    )
+                    return False
         base_path = os.path.join(site_packages_path, *module_name.split("."))
         package_init = os.path.join(base_path, "__init__.py")
         module_file = f"{base_path}.py"
