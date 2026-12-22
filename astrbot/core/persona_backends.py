@@ -17,6 +17,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
+_BUILTIN_PERSONA_BACKENDS = ("legacy", "newhuman")
 _PERSONA_BACKENDS: dict[str, Callable[..., Any]] = {}
 
 
@@ -35,9 +36,8 @@ def register_persona_backend(name: str, factory: Callable[..., Any]) -> None:
 
 
 def available_persona_backends() -> tuple[str, ...]:
-    """Return the registered persona backend names."""
-    _ensure_builtin_backends()
-    return tuple(sorted(_PERSONA_BACKENDS))
+    """Return built-in and plugin-registered persona backend names."""
+    return tuple(sorted(set(_BUILTIN_PERSONA_BACKENDS) | set(_PERSONA_BACKENDS)))
 
 
 def create_persona_manager(
@@ -52,24 +52,21 @@ def create_persona_manager(
     selects the upstream static-table manager; unknown names raise ValueError
     instead of silently falling back so configuration mistakes are visible.
     """
-    _ensure_builtin_backends()
     key = (backend or "newhuman").strip().lower()
     factory = _PERSONA_BACKENDS.get(key)
     if factory is None:
-        raise ValueError(
-            f"Unknown persona_backend {key!r}; available: "
-            f"{', '.join(sorted(_PERSONA_BACKENDS))}"
-        )
+        if key == "newhuman":
+            from astrbot.core.newhuman.backend import build_newhuman_persona_manager
+
+            factory = build_newhuman_persona_manager
+        elif key == "legacy":
+            factory = _build_legacy_persona_manager
+        else:
+            raise ValueError(
+                f"Unknown persona_backend {key!r}; available: "
+                f"{', '.join(available_persona_backends())}"
+            )
     return factory(db_helper=db_helper, acm=acm)
-
-
-def _ensure_builtin_backends() -> None:
-    if "newhuman" not in _PERSONA_BACKENDS:
-        from astrbot.core.newhuman.backend import build_newhuman_persona_manager
-
-        _PERSONA_BACKENDS["newhuman"] = build_newhuman_persona_manager
-    if "legacy" not in _PERSONA_BACKENDS:
-        _PERSONA_BACKENDS["legacy"] = _build_legacy_persona_manager
 
 
 def _build_legacy_persona_manager(*, db_helper: Any, acm: Any) -> Any:

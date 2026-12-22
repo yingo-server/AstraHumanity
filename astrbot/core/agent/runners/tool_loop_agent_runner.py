@@ -202,7 +202,8 @@ class ToolLoopAgentRunner(BaseAgentRunner[TContext]):
         try:
             return requires_buffered_output(self.run_context.context)
         except Exception:
-            return False
+            logger.warning("response guard buffering check failed", exc_info=True)
+            return True
 
     @staticmethod
     def _drop_tool_calls(llm_resp: LLMResponse) -> None:
@@ -220,7 +221,13 @@ class ToolLoopAgentRunner(BaseAgentRunner[TContext]):
 
     async def _review_tool_message_arguments(self, llm_resp: LLMResponse) -> bool:
         """Let registered response guards review direct tool-call messages."""
-        return await process_tool_call_guards(self.run_context.context, llm_resp)
+        try:
+            return await process_tool_call_guards(self.run_context.context, llm_resp)
+        except Exception:
+            # Fail closed: reviewer failure cancels the pending tool call rather
+            # than turning the whole agent turn into a runtime error.
+            logger.error("response guard tool review failed", exc_info=True)
+            return False
 
     async def _complete_with_assistant_response(self, llm_resp: LLMResponse) -> None:
         """Record a plain reply and continue if accepted steering is still pending.
@@ -1624,6 +1631,11 @@ class ToolLoopAgentRunner(BaseAgentRunner[TContext]):
                     llm_resp.tools_call_extra_content = (
                         requery_resp.tools_call_extra_content
                     )
+                    if not await self._review_tool_message_arguments(llm_resp):
+                        self._drop_tool_calls(llm_resp)
+                        self._message_content = ()
+                        await self._complete_with_assistant_response(llm_resp)
+                        return
 
             # Persist the assistant decision before any tool side effects.
             parts = []

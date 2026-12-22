@@ -266,8 +266,12 @@ class AstrBotCoreLifecycle:
             self.cron_manager,
             agent_runtimes=self.agent_runtimes,
         )
-        self.persona_mgr.set_provider_getter(self.star_context.get_using_provider_async)
-        self.persona_mgr.set_provider_lookup(self.star_context.get_provider_by_id)
+        if callable(getattr(self.persona_mgr, "set_provider_getter", None)):
+            self.persona_mgr.set_provider_getter(
+                self.star_context.get_using_provider_async
+            )
+        if callable(getattr(self.persona_mgr, "set_provider_lookup", None)):
+            self.persona_mgr.set_provider_lookup(self.star_context.get_provider_by_id)
         runtime = AstrAgentRuntime(
             self.star_context,
             agent_configs=self.agent_configs,

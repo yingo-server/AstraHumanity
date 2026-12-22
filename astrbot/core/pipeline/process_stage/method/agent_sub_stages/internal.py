@@ -153,7 +153,11 @@ class InternalAgentSubStage(Stage):
                 ):
                     streaming = False
             except Exception:
-                logger.debug("response guard streaming check skipped", exc_info=True)
+                logger.warning(
+                    "response guard streaming check failed; buffering output",
+                    exc_info=True,
+                )
+                streaming = False
             input = await prepare_agent_input(
                 self.ctx.plugin_manager.context,
                 event,

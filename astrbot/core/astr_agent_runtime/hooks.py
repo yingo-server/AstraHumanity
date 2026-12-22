@@ -68,11 +68,6 @@ class MainAgentHooks(BaseAgentRunHooks[AstrAgentContext]):
 
     async def on_llm_response(self, run_context, llm_response) -> None:
         if not self._is_subagent(run_context):
-            # Always set/clear so a previous turn's reasoning never leaks in.
-            run_context.context.event.set_extra(
-                "_llm_reasoning_content",
-                llm_response.reasoning_content or None,
-            )
             await call_event_hook(
                 run_context.context.event,
                 EventType.OnLLMResponseEvent,
@@ -84,6 +79,12 @@ class MainAgentHooks(BaseAgentRunHooks[AstrAgentContext]):
         # run after plugin hooks, including for delegated sub-agent responses.
         try:
             await process_response_guards(run_context.context, llm_response)
+            if not self._is_subagent(run_context):
+                # Publish only the post-guard reasoning (clear stale values too).
+                run_context.context.event.set_extra(
+                    "_llm_reasoning_content",
+                    llm_response.reasoning_content or None,
+                )
         except Exception as exc:
             logger.error("response guard hook error: %s", exc, exc_info=True)
             clear_llm_response(llm_response)

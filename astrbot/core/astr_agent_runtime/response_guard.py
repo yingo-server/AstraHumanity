@@ -67,7 +67,7 @@ def requires_buffered_output_for(star_context: Any, event: Any) -> bool:
     for guard in list(_RESPONSE_GUARDS):
         if not _guard_is_active(guard, star_context, event):
             continue
-        if callable(getattr(guard, "is_active", None)):
+        if callable(getattr(guard, "process_response", None)):
             return True
     return False
 
@@ -79,7 +79,10 @@ def requires_buffered_output(agent_context: Any) -> bool:
 
 
 async def process_response_guards(agent_context: Any, llm_response: Any) -> ResponseGuardOutcome:
-    """Run every registered guard on ``llm_response`` in registration order."""
+    """Run every registered guard on ``llm_response`` once, in registration order."""
+    existing = getattr(llm_response, "_response_guard_outcome", None)
+    if isinstance(existing, ResponseGuardOutcome):
+        return existing
     star_context, event = _agent_parts(agent_context)
     outcome = ResponseGuardOutcome()
     for guard in list(_RESPONSE_GUARDS):
@@ -96,6 +99,10 @@ async def process_response_guards(agent_context: Any, llm_response: Any) -> Resp
                 outcome = result
         elif bool(result):
             outcome = ResponseGuardOutcome(blocked=True)
+    try:
+        llm_response._response_guard_outcome = outcome
+    except Exception:
+        pass
     return outcome
 
 
