@@ -490,6 +490,16 @@ def migrate_config_on_load(config: dict[str, Any], config_path: Path) -> bool:
                     )
         config["config_version"] = 6
         changed = True
+    if not isinstance(config_version, int) or config_version < 7:
+        newhuman = config.get("newhuman")
+        if isinstance(newhuman, dict):
+            pp = newhuman.get("postprocess")
+            if isinstance(pp, dict) and pp.get("enable") is not False:
+                pp["enable"] = False
+                changed = True
+        if config.get("config_version") != 7:
+            config["config_version"] = 7
+            changed = True
     platforms = config.get("platform")
     if isinstance(platforms, list):
         for platform_config in platforms:

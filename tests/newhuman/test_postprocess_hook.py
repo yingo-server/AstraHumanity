@@ -105,6 +105,7 @@ def _agent_ctx(service, provider, persona_id="p1"):
     star_ctx = SimpleNamespace(
         persona_manager=_PersonaMgr(),
         get_using_provider_async=lambda umo: _return(provider),
+        get_config=lambda umo=None: {"newhuman": {"postprocess": {"enable": True}}},
     )
     event = SimpleNamespace(
         unified_msg_origin="qq:group:1",
@@ -201,7 +202,9 @@ async def test_rewrite_replaces_chained_text_and_clears_reasoning():
 
 def _ctx_with(mgr, provider_getter):
     star = SimpleNamespace(
-        persona_manager=mgr, get_using_provider_async=provider_getter
+        persona_manager=mgr,
+        get_using_provider_async=provider_getter,
+        get_config=lambda umo=None: {"newhuman": {"postprocess": {"enable": True}}},
     )
     event = SimpleNamespace(
         unified_msg_origin="q:g:1", get_platform_name=lambda: "qq"
@@ -243,7 +246,9 @@ async def test_fail_closed_paths(tmp_path):
 
     # 1) event missing
     star = SimpleNamespace(
-        persona_manager=_Mgr(service), get_using_provider_async=getter
+        persona_manager=_Mgr(service),
+        get_using_provider_async=getter,
+        get_config=lambda umo=None: {"newhuman": {"postprocess": {"enable": True}}},
     )
     resp = SimpleNamespace(completion_text="原文", result_chain=None)
     res = await postprocess_agent_response(
@@ -375,3 +380,38 @@ def test_mixed_example_and_real_decision_refuses():
     )
     res2 = parse_postprocess_result(two_same, "原文")
     assert res2.decision is Decision.REFUSE and res2.parsed is False
+
+
+async def test_postprocess_disabled_by_default(tmp_path):
+    service = await _service_with_persona(tmp_path)
+    await service.ensure_default()
+    provider = _FakeProvider('{"decision": "refuse"}')
+
+    class _Mgr:
+        def __init__(self, svc):
+            self.service = svc
+
+        async def resolve_selected_persona(self, *, umo, platform_name):
+            return "p1", {"name": "p1", "prompt": ""}, False
+
+    star = SimpleNamespace(
+        persona_manager=_Mgr(service),
+        get_using_provider_async=_return_provider(provider),
+    )
+    event = SimpleNamespace(
+        unified_msg_origin="qq:group:1",
+        get_platform_name=lambda: "qq_official",
+    )
+    response = SimpleNamespace(completion_text="在的", result_chain=None)
+    result = await postprocess_agent_response(
+        SimpleNamespace(context=star, event=event), response
+    )
+    assert result is None
+    assert response.completion_text == "在的"
+    assert provider.calls == 0
+
+
+def _return_provider(provider):
+    async def getter(umo):
+        return provider
+    return getter

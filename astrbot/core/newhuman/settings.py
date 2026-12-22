@@ -15,7 +15,7 @@ DEFAULT_NEWHUMAN_SETTINGS: dict[str, Any] = {
         "timeout_seconds": 0,
     },
     "postprocess": {
-        "enable": True,
+        "enable": False,
         "provider_id": "",
         "timeout_seconds": 20,
         "max_attempts": 2,

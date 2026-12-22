@@ -283,7 +283,7 @@
         "postprocess": {
           "enable": {
             "description": "启用聊天后处理审查",
-            "hint": "使用人格要求摘要审查并清洗机器人的回复；关闭后回复将直接发送。"
+            "hint": "启用后使用人格要求摘要审查并清洗机器人的回复；默认关闭，关闭后回复将直接发送。"
           },
           "timeout_seconds": {
             "description": "审查超时（秒）",

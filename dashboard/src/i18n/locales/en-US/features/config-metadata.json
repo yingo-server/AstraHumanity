@@ -283,7 +283,7 @@
         "postprocess": {
           "enable": {
             "description": "Enable Chat Post-processing Review",
-            "hint": "Review and clean replies against persona objective notes; when disabled replies are sent directly."
+            "hint": "When enabled, reviews and cleans replies against persona objectives; disabled by default—replies are sent directly when off."
           },
           "timeout_seconds": {
             "description": "Review Timeout (seconds)",

@@ -99,7 +99,7 @@ WEBHOOK_SUPPORTED_PLATFORMS = [
 
 # 默认配置
 DEFAULT_CONFIG = {
-    "config_version": 6,
+    "config_version": 7,
     "platform_settings": {
         "locale": "zh-CN",
         "unique_session": False,
@@ -151,7 +151,7 @@ DEFAULT_CONFIG = {
         "creation": {"provider_id": "", "timeout_seconds": 60},
         "summary": {"provider_id": "", "timeout_seconds": 0},
         "postprocess": {
-            "enable": True,
+            "enable": False,
             "provider_id": "",
             "timeout_seconds": 20,
             "max_attempts": 2,
@@ -3916,7 +3916,7 @@ CONFIG_METADATA_3 = {
                     "newhuman.postprocess.enable": {
                         "description": "启用聊天后处理审查",
                         "type": "bool",
-                        "hint": "使用人格要求摘要审查并清洗机器人的回复；关闭后回复将直接发送。",
+                        "hint": "启用后使用人格要求摘要审查并清洗机器人的回复；默认关闭，关闭后回复将直接发送。",
                     },
                     "newhuman.postprocess.timeout_seconds": {
                         "description": "审查超时（秒）",

@@ -241,7 +241,7 @@ async def postprocess_agent_response(
     except Exception:
         config = None
     pp_settings = newhuman_settings(config).get("postprocess", {})
-    if not bool_setting(pp_settings.get("enable"), True):
+    if not bool_setting(pp_settings.get("enable"), False):
         return None
     pp_timeout = float(
         int_setting(pp_settings.get("timeout_seconds"), 20, minimum=1, maximum=120)

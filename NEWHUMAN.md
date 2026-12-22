@@ -29,10 +29,14 @@ first use (`CREATE TABLE IF NOT EXISTS`).
 * **Role-play (group/private chat)**: `resolve_selected_persona` → persona dict
   whose `prompt` is `chat_system_prompt` (①+②+A), injected by `apply_persona`
   as usual; the per-turn chat context is discarded after the round.
-* **Post-processing**: after plugin `OnLLMResponseEvent` hooks,
-  `MainAgentHooks.on_llm_response` calls `postprocess_agent_response` →
-  LLM ③ + O + candidate → `pass` (send as-is) / `rewrite` (send cleaned text) /
-  `refuse` (send nothing) → written back onto `llm_response.completion_text`.
+* **Post-processing** (opt-in, **disabled by default**): when
+  `newhuman.postprocess.enable` is turned on, after plugin
+  `OnLLMResponseEvent` hooks `MainAgentHooks.on_llm_response` calls
+  `postprocess_agent_response` → LLM ③ + O + candidate → `pass` (send as-is) /
+  `rewrite` (send cleaned text) / `refuse` (send nothing) → written back onto
+  `llm_response.completion_text`. Disabled by default so persona objectives never
+  block normal platform/group replies; config migration v7 switches older
+  installs off once.
 
 ## Configuration (WebUI)
 
@@ -83,6 +87,8 @@ module; `core_lifecycle` now constructs `NewPersonaManager`.
   default-persona badge, provider scene usage.
 * **P7** — native integration hardening: session-override inheritance, prompt
   hot reload, race guards, template isolation across config profiles.
+* **P8** — post-processor is opt-in (default off, migration v7); QQ group @
+  resolves the real bot mention id for wake checks.
 
 Run the layer's tests: `python -m pytest tests/newhuman -q` (CI:
 `.github/workflows/astra-humanity.yml`).

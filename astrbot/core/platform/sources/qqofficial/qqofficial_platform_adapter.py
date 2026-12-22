@@ -1102,6 +1102,16 @@ class QQOfficialPlatformAdapter(Platform):
                     and getattr(mention, "id", None) is not None
                 ]
                 bot_mention_ids = [str(mention.id) for mention in bot_mentions]
+                if not bot_mention_ids:
+                    if force_group_mention and mentions and getattr(mentions[0], "id", None) is not None:
+                        bot_mention_ids = [str(mentions[0].id)]
+                    elif bot is not None:
+                        try:
+                            robot = bot.client._connection.state.robot
+                            if getattr(robot, "id", None):
+                                bot_mention_ids = [str(robot.id)]
+                        except Exception:
+                            pass
                 plain_content_raw = message.content or ""
                 for mention_id in bot_mention_ids:
                     plain_content_raw = (
