@@ -2,7 +2,7 @@
   "name": "astrahumanity-dashboard",
   "version": "1.0.0",
   "private": true,
-  "author": "CodedThemes",
+  "author": "AstraHumanity Contributors",
   "scripts": {
     "dev": "node scripts/subset-mdi-font.mjs && vite --host",
     "build:t2i-shiki-runtime": "node scripts/build-t2i-shiki-runtime.mjs",
