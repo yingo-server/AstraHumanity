@@ -69,6 +69,9 @@ x-astrbot-scope-definitions:
   skill:
     description: Manage Skills, archives, files, and Shipyard Neo Skill workflows.
     description_zh: 管理 Skills、Skill 压缩包、Skill 文件和 Shipyard Neo Skill 流程。
+  kb:
+    description: Read and manage knowledge bases, documents and retrieval.
+    description_zh: 读取和管理知识库、文档与检索。
 servers:
   - url: http://localhost:6185
     description: Local AstraHumanity server

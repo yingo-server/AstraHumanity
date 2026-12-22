@@ -310,7 +310,8 @@
       "skill": "Read and manage skills.",
       "pluginInstall": "Allow installing, updating, uninstalling plugins or editing plugin config",
       "tool": "Manage tools and commands",
-      "mcpExec": "Allow changing, testing or running MCP servers (executes local commands)"
+      "mcpExec": "Allow changing, testing or running MCP servers (executes local commands)",
+      "kb": "Read and manage knowledge bases, documents and retrieval."
     },
     "create": "Create API Key",
     "revoke": "Revoke",

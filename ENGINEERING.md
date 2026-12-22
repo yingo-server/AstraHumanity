@@ -19,6 +19,7 @@
 
 ```bash
 uv sync                       # 创建虚拟环境并安装依赖
+uv run astrahumanity init -y  # 初始化仓库根目录的 .astrbot 标记（CLI 命令需要）
 uv run main.py                # 启动核心 + WebUI（默认 6185，可用 DASHBOARD_PORT / dashboard.port 覆盖）
 # 或者使用 CLI
 uv run astrahumanity run      # 项目入口：astrbot.cli.__main__:cli

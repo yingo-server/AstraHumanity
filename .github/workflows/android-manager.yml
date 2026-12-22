@@ -50,7 +50,9 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm run build
           mkdir -p dist/assets
-          echo "${GITHUB_SHA::7}" > dist/assets/version
+          VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' ../pyproject.toml | head -n 1)"
+          test -n "$VERSION"
+          printf '%s\n' "$VERSION" > dist/assets/version
 
       - name: Setup Rust toolchain
         uses: dtolnay/rust-toolchain@stable

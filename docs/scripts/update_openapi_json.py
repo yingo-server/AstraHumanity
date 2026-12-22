@@ -27,6 +27,7 @@ PUBLIC_OPEN_API_SCOPES = (
     "mcp",
     "skill",
     "tool",
+    "kb",
 )
 PUBLIC_OPEN_API_EXCLUDED_PATHS = {
     "/api/v1/live-chat/ws",

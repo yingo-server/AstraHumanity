@@ -4,7 +4,11 @@ from fastapi import APIRouter, Depends, Query, Request
 
 from astrbot.dashboard.responses import ApiError, error, ok
 from astrbot.dashboard.schemas import BotCleanupTarget, BotConfigRequest, EnabledPatch
-from astrbot.dashboard.services.config_service import BotConfigService
+from astrbot.dashboard.services.config_service import (
+    BotConfigService,
+    redact_provider_secrets,
+    restore_provider_secrets,
+)
 
 from .auth import AuthContext, ScopeDependency
 
@@ -82,7 +86,10 @@ async def list_bots(
     _auth: AuthContext = Depends(require_bot_scope),
     service: BotConfigService = Depends(get_service),
 ):
-    return ok(service.list_bots(enabled=enabled, type_=type_))
+    data = service.list_bots(enabled=enabled, type_=type_)
+    if _auth.via == "api_key":
+        data = redact_provider_secrets(data)
+    return ok(data)
 
 
 @router.post("/bots")
@@ -113,7 +120,10 @@ async def get_bot_by_id(
     service: BotConfigService = Depends(get_service),
 ):
     try:
-        return ok(service.get_bot(bot_id))
+        data = service.get_bot(bot_id)
+        if _auth.via == "api_key":
+            data = redact_provider_secrets(data)
+        return ok(data)
     except ValueError as exc:
         raise _bot_api_error(exc) from exc
 
@@ -126,12 +136,14 @@ async def update_bot_by_id(
 ):
     try:
         bot_id = _required_text(payload.bot_id, "bot_id")
-        await service.update_bot(
-            bot_id,
-            payload.to_dashboard_config(
-                fallback_id=bot_id, inject_default_enabled=False
-            ),
+        config = payload.to_dashboard_config(
+            fallback_id=bot_id, inject_default_enabled=False
         )
+        if _auth.via == "api_key":
+            config = restore_provider_secrets(
+                config, service.get_bot(bot_id)["bot"]
+            )
+        await service.update_bot(bot_id, config)
     except ValueError as exc:
         raise _bot_api_error(exc) from exc
     return ok(message="更新平台配置成功~")
@@ -208,7 +220,10 @@ async def get_bot(
     service: BotConfigService = Depends(get_service),
 ):
     try:
-        return ok(service.get_bot(bot_id))
+        data = service.get_bot(bot_id)
+        if _auth.via == "api_key":
+            data = redact_provider_secrets(data)
+        return ok(data)
     except ValueError as exc:
         raise _bot_api_error(exc) from exc
 
@@ -221,12 +236,14 @@ async def update_bot(
     service: BotConfigService = Depends(get_service),
 ):
     try:
-        await service.update_bot(
-            bot_id,
-            payload.to_dashboard_config(
-                fallback_id=bot_id, inject_default_enabled=False
-            ),
+        config = payload.to_dashboard_config(
+            fallback_id=bot_id, inject_default_enabled=False
         )
+        if _auth.via == "api_key":
+            config = restore_provider_secrets(
+                config, service.get_bot(bot_id)["bot"]
+            )
+        await service.update_bot(bot_id, config)
     except ValueError as exc:
         raise _bot_api_error(exc) from exc
     return ok(message="更新平台配置成功~")

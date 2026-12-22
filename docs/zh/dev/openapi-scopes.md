@@ -356,3 +356,26 @@ outline: deep
 | `DELETE` | `/api/v1/tools/saved` | — |
 | `PATCH` | `/api/v1/tools/{tool_id}/enabled` | — |
 | `PATCH` | `/api/v1/tools/{tool_id}/permission` | — |
+
+## `kb`
+
+读取和管理知识库、文档与检索。
+
+| 方法 | 接口 | 条件性敏感子权限 |
+| --- | --- | --- |
+| `GET` | `/api/v1/knowledge-bases` | — |
+| `POST` | `/api/v1/knowledge-bases` | — |
+| `GET` | `/api/v1/knowledge-bases/tasks/{task_id}` | — |
+| `GET` | `/api/v1/knowledge-bases/{kb_id}` | — |
+| `PUT` | `/api/v1/knowledge-bases/{kb_id}` | — |
+| `DELETE` | `/api/v1/knowledge-bases/{kb_id}` | — |
+| `GET` | `/api/v1/knowledge-bases/{kb_id}/chunks` | — |
+| `DELETE` | `/api/v1/knowledge-bases/{kb_id}/chunks/{chunk_id}` | — |
+| `GET` | `/api/v1/knowledge-bases/{kb_id}/documents` | — |
+| `POST` | `/api/v1/knowledge-bases/{kb_id}/documents` | — |
+| `POST` | `/api/v1/knowledge-bases/{kb_id}/documents/import` | — |
+| `POST` | `/api/v1/knowledge-bases/{kb_id}/documents/import-url` | — |
+| `GET` | `/api/v1/knowledge-bases/{kb_id}/documents/{document_id}` | — |
+| `DELETE` | `/api/v1/knowledge-bases/{kb_id}/documents/{document_id}` | — |
+| `POST` | `/api/v1/knowledge-bases/{kb_id}/retrieve` | — |
+| `GET` | `/api/v1/knowledge-bases/{kb_id}/stats` | — |

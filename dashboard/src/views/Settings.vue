@@ -693,7 +693,8 @@ const availableScopes = [
             }
         ]
     },
-    { value: 'skill', label: 'skill', descriptionKey: 'apiKey.scopeDescriptions.skill' }
+    { value: 'skill', label: 'skill', descriptionKey: 'apiKey.scopeDescriptions.skill' },
+    { value: 'kb', label: 'kb', descriptionKey: 'apiKey.scopeDescriptions.kb' }
 ];
 const apiKeyScopeOrder = availableScopes.flatMap((scope) => [
     scope.value,

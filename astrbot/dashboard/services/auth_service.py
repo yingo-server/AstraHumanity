@@ -79,6 +79,7 @@ DEFAULT_API_KEY_SCOPES = ("chat", "im", "file")
 ALL_OPEN_API_SCOPES = (
     *DEFAULT_OPEN_API_SCOPES,
     TOOL_SCOPE,
+    "kb",
     "plugin",
     "mcp",
     PLUGIN_INSTALL_SCOPE,

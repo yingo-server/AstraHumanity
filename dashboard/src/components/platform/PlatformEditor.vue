@@ -910,7 +910,11 @@ async function save() {
   saving.value = true;
   try {
     const oldPlatformId = originalPlatformId.value;
-    const newPlatformId = draft.value.id || oldPlatformId;
+    // Platform IDs are immutable after creation; keep other edits saveable.
+    if (oldPlatformId && draft.value.id && draft.value.id !== oldPlatformId) {
+      draft.value.id = oldPlatformId;
+    }
+    const newPlatformId = oldPlatformId;
     let nextRoutingTable = null;
     const savedRoutes = JSON.parse(initialRouteSnapshot.value);
     const currentRoutes = JSON.parse(currentRouteSnapshot.value);
