@@ -9,7 +9,7 @@ from astrbot.core.astr_agent_runtime.computer.booters.cua_defaults import (
 from astrbot.core.utils.astrbot_path import get_astrbot_data_path
 
 from .agent import get_runtime_config_default
-from astrbot.core.newhuman.prompts import (
+from astrbot.core.persona_defaults import (
     DEFAULT_BASE_PROMPT,
     DEFAULT_CHAT_PREFIX_PROMPT,
     DEFAULT_OBJECTIVE_SUMMARY_PROMPT,

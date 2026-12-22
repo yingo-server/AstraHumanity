@@ -1,6 +1,6 @@
 import aiohttp
 
-from astrbot.core.newhuman import brand as _brand
+from astrbot.core import brand as _brand
 from astrbot.api import star
 from astrbot.api.event import AstrMessageEvent, MessageEventResult
 from astrbot.core.config.default import VERSION

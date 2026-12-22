@@ -5,12 +5,12 @@ from typing import Any
 import logging
 
 from astrbot.core.core_lifecycle import AstrBotCoreLifecycle
-from astrbot.core.newhuman.manager import PersonaProviderUnavailableError
-from astrbot.core.newhuman.service import (
+from astrbot.core.persona_contract import (
     MAX_OBJECTIVE_CHARS,
     MAX_REPLY_CHARS,
     MAX_REQUIREMENT_CHARS,
     PersonaNotFoundError,
+    PersonaProviderUnavailableError,
 )
 from astrbot.core.resource_settings import without_sandbox_skill_selections
 from astrbot.core.sentinels import NOT_GIVEN

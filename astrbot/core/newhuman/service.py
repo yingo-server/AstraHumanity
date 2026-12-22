@@ -36,14 +36,15 @@ from .render import (
     render_postprocess_user_prompt,
 )
 from .store import PersonaStore
+from astrbot.core.persona_contract import (
+    DEFAULT_PERSONA_ID,
+    MAX_OBJECTIVE_CHARS,
+    MAX_REPLY_CHARS,
+    MAX_REQUIREMENT_CHARS,
+    PersonaNotFoundError,
+)
 
 logger = get_logger(__name__)
-
-DEFAULT_PERSONA_ID = "default"
-MAX_REQUIREMENT_CHARS = 4000
-MAX_REPLY_CHARS = 8000
-MAX_OBJECTIVE_CHARS = 2000
-"""Reserved id of the built-in default persona (mirrors AstrBot's contract)."""
 
 # Summarises one requirement round into an objective third-person note.
 ObjectiveSummarizer = Callable[[PersonaContext, str], Awaitable[str]]
@@ -65,9 +66,6 @@ def fallback_objective(requirement_text: str, limit: int = 200) -> str:
         text = text[:limit].rstrip() + "…"
     return f"（未生成摘要）{text}"
 
-
-class PersonaNotFoundError(LookupError):
-    """Raised when a persona id does not exist."""
 
 
 class PersonaContextService:

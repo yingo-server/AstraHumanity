@@ -43,15 +43,13 @@ from .prompts import (
 )
 from .service import DEFAULT_PERSONA_ID, PersonaContextService, PersonaNotFoundError
 from .settings import int_setting, newhuman_settings
+from astrbot.core.persona_contract import PersonaProviderUnavailableError
 from .sqlite_store import SQLitePersonaStore, default_data_v4_path, open_default_store
 
 logger = get_logger(__name__)
 
 SYSTEM_DEFAULT_PERSONA_ID = DEFAULT_PERSONA_ID
 
-
-class PersonaProviderUnavailableError(RuntimeError):
-    """No LLM provider is configured/available for persona conversations."""
 
 
 def is_dynamic_persona_manager(persona_manager: Any) -> bool:

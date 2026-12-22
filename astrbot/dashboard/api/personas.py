@@ -14,7 +14,7 @@ from astrbot.dashboard.schemas import (
     PersonaRequest,
     PersonaRequirementRequest,
 )
-from astrbot.core.newhuman.service import PersonaNotFoundError
+from astrbot.core.persona_contract import PersonaNotFoundError
 from astrbot.dashboard.services.persona_service import (
     PersonaService,
     PersonaServiceError,

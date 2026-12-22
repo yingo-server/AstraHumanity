@@ -467,7 +467,7 @@ def migrate_config_on_load(config: dict[str, Any], config_path: Path) -> bool:
             prompts = newhuman.get("prompts")
             if isinstance(prompts, dict):
                 try:
-                    from astrbot.core.newhuman.prompts import (
+                    from astrbot.core.persona_defaults import (
                         DEFAULT_BASE_PROMPT,
                         DEFAULT_CHAT_PREFIX_PROMPT,
                         DEFAULT_OBJECTIVE_SUMMARY_PROMPT,
