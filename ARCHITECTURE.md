@@ -115,7 +115,7 @@ AstraHumanity 是 [AstrBot](https://github.com/AstrBotDevs/AstrBot)（AGPL-3.0-o
 
 ### 2.3 人格后端扩展与动态人格层（`astrbot/core/persona_backends.py` + `astrbot/core/newhuman`）
 
-宿主通过 `persona_backends.create_persona_manager(backend, db_helper=..., acm=...)` 构造 `persona_mgr`，实现由顶层配置 `persona_backend` 选择（默认 `newhuman`，`legacy` 使用上游静态人格表）。`astrbot/core/persona_mgr.py` 保持上游原生 `PersonaManager` 不变；动态层实现放在独立后端模块中，`core_lifecycle` 不感知其存储与实现细节。
+宿主级公共契约位于 `persona_contract.py`（`PersonaManagerProtocol`、异常与长度限制）、`persona_defaults.py`（默认提示词）和 `brand.py`（品牌常量）；宿主及 Dashboard 不直接 import `newhuman` 内部模块。宿主通过 `persona_backends.create_persona_manager(backend, db_helper=..., acm=...)` 构造 `persona_mgr`，实现由顶层配置 `persona_backend` 选择（默认 `newhuman`，`legacy` 使用上游静态人格表）。`astrbot/core/persona_mgr.py` 保持上游原生 `PersonaManager` 不变；动态层实现放在独立后端模块中，`core_lifecycle` 不感知其存储与实现细节。
 
 回复后处理同样通过宿主扩展点接入：`astrbot/core/astr_agent_runtime/response_guard.py` 提供通用 `ResponseGuard` 注册表（缓冲策略、响应审查、工具调用文本审查），`MainAgentHooks` / `tool_loop_agent_runner` / `internal` 只调用通用守卫接口，不直接依赖 `newhuman`。动态人格后端构造时注册 `PersonaResponseGuard`，且后处理默认关闭（`newhuman.postprocess.enable=false`）。
 
@@ -137,12 +137,12 @@ AstraHumanity 是 [AstrBot](https://github.com/AstrBotDevs/AstrBot)（AGPL-3.0-o
 | `manager.py` | 运行时适配层：兼容上游 `PersonaManager` 接口、按配置档案/会话（umo）解析默认人格、模板覆盖、`resolve_selected_persona`、`append_requirement_with_llm` 等 |
 | `conversation.py` | 人格创建对话：调用 LLM 生成回复与客观要点摘要 |
 | `render.py` | 将人格上下文渲染为系统提示词（创建/聊天/审查） |
-| `prompts.py` | 三段静态提示词（`base`、`chat_prefix`、`postprocess`）与摘要提示词的默认常量 |
+| `prompts.py` | 引用宿主级默认提示词（`astrbot/core/persona_defaults.py`）并提供模板对象 |
 | `postprocess_hook.py` | 可选回复审查实现：`pass` / `rewrite` / `refuse`（仅在显式启用时生效） |
 | `response_guard.py` | 将审查实现注册到宿主通用 `ResponseGuard` 扩展点 |
 | `backend.py` | 动态人格后端工厂：装配 SQLite 存储与响应守卫，供 `persona_backends` 注册表调用 |
 | `settings.py` | 读取 `newhuman` 配置命名空间（provider、超时、重试、分段、提示词） |
-| `brand.py` / `_log.py` | 品牌常量与日志封装 |
+| `brand.py` / `_log.py` | `brand.py` 仅为宿主 `astrbot/core/brand.py` 的兼容转出；`_log.py` 为日志封装 |
 
 人格生命周期：
 

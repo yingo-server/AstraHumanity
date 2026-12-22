@@ -2278,6 +2278,37 @@ class ProviderConfigService:
         provider["enable"] = enabled
         await self.provider_manager.update_provider(provider_id, provider)
 
+    @classmethod
+    def _collect_provider_references(
+        cls,
+        value: Any,
+        prefix: str,
+        provider_id: str,
+        references: set[str],
+    ) -> None:
+        """Recursively find config keys that reference ``provider_id``.
+
+        Any ``provider_id`` / ``*_provider_id`` scalar field is a provider
+        reference by host convention; walking the tree keeps feature modules
+        (newhuman scenes, compression, LTM, future plugins) from needing
+        hard-coded entries here.
+        """
+        if not isinstance(value, dict):
+            return
+        for key, item in value.items():
+            if not isinstance(key, str):
+                continue
+            path = f"{prefix}.{key}" if prefix else key
+            if (
+                (key == "provider_id" or key.endswith("_provider_id"))
+                and isinstance(item, str)
+                and item == provider_id
+            ):
+                references.add(path)
+                continue
+            if isinstance(item, dict):
+                cls._collect_provider_references(item, path, provider_id, references)
+
     def _provider_references(self, provider_id: str) -> list[str]:
         references: set[str] = set()
         configs: list[tuple[str, dict]] = [("default", self.config)]
@@ -2289,23 +2320,7 @@ class ProviderConfigService:
                     configs.append((str(conf_id), conf))
         for conf_id, cfg in configs:
             prefix = "" if conf_id == "default" else f"{conf_id}:"
-            newhuman = cfg.get("newhuman") if isinstance(cfg.get("newhuman"), dict) else {}
-            for scene in ("creation", "summary", "postprocess"):
-                scene_cfg = newhuman.get(scene) if isinstance(newhuman.get(scene), dict) else {}
-                if scene_cfg.get("provider_id") == provider_id:
-                    references.add(f"{prefix}newhuman.{scene}.provider_id")
-            agent = cfg.get("agent") if isinstance(cfg.get("agent"), dict) else {}
-            runner_cfg = agent.get("config") if isinstance(agent.get("config"), dict) else {}
-            model_cfg = runner_cfg.get("model") if isinstance(runner_cfg.get("model"), dict) else {}
-            if model_cfg.get("provider_id") == provider_id:
-                references.add(f"{prefix}agent.config.model.provider_id")
-            provider_settings = cfg.get("provider_settings")
-            if isinstance(provider_settings, dict) and provider_settings.get("default_image_caption_provider_id") == provider_id:
-                references.add(f"{prefix}provider_settings.default_image_caption_provider_id")
-            for key in ("provider_stt_settings", "provider_tts_settings"):
-                settings = cfg.get(key)
-                if isinstance(settings, dict) and settings.get("provider_id") == provider_id:
-                    references.add(f"{prefix}{key}.provider_id")
+            self._collect_provider_references(cfg, prefix, provider_id, references)
         return sorted(references)
 
     async def delete_provider(self, provider_id: str) -> None:
