@@ -743,8 +743,13 @@ class Context:
             except BaseException as e:
                 raise ValueError("不合法的 session 字符串: " + str(e))
 
+        from astrbot.core.platform.platform import PlatformStatus
+
         for platform in self.platform_manager.platform_insts:
             if platform.meta().id == session.platform_name:
+                status = getattr(platform, "status", PlatformStatus.RUNNING)
+                if status in (PlatformStatus.STOPPED, PlatformStatus.ERROR):
+                    continue
                 await platform.send_by_session(session, message_chain)
                 event = current_message_event.get()
                 if (

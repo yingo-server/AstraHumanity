@@ -317,6 +317,19 @@ class PlatformManager:
                 # 记录错误到平台实例
                 if platform:
                     platform.record_error(error_msg, tb_str)
+            finally:
+                # A finished adapter must not stay routable as if it were alive.
+                if platform and not self._shutting_down:
+                    meta = platform.meta()
+                    finished_id = meta.id or platform.config.get("id")
+                    info = self._inst_map.get(finished_id)
+                    if info is not None and info.get("inst") is platform:
+                        self._inst_map.pop(finished_id, None)
+                    if platform in self.platform_insts:
+                        self.platform_insts.remove(platform)
+                    self._platform_tasks.pop(
+                        getattr(platform, "client_self_id", ""), None
+                    )
 
     async def reload(self, platform_config: dict) -> None:
         if self._shutting_down:
