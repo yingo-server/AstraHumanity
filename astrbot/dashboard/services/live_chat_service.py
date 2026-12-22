@@ -163,8 +163,21 @@ class LiveChatService:
                     raise LiveChatAuthError("Invalid token")
             except LiveChatAuthError:
                 raise
-            except Exception:
-                pass
+            except Exception as exc:
+                raise LiveChatAuthError("Invalid token") from exc
+        version = payload.get("token_version")
+        if version is not None:
+            try:
+                current_version = int(
+                    (self.config.get("dashboard", {}) or {}).get(
+                        "jwt_token_version", 0
+                    )
+                    or 0
+                )
+            except (TypeError, ValueError):
+                raise LiveChatAuthError("Invalid token")
+            if version != current_version:
+                raise LiveChatAuthError("Invalid token")
         username = payload.get("username")
         if not isinstance(username, str) or not username.strip():
             raise LiveChatAuthError("Invalid token")

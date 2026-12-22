@@ -17,6 +17,29 @@ from astrbot.dashboard.schemas import KnowledgeBaseRequest
 from astrbot.dashboard.utils import generate_tsne_visualization
 
 
+def _parse_upload_params(source: Any) -> tuple[int, int, int, int, int]:
+    def parse(name: str, default: int, minimum: int, maximum: int) -> int:
+        raw = source.get(name, default) if hasattr(source, "get") else default
+        if raw in (None, ""):
+            raw = default
+        try:
+            value = int(raw)
+        except (TypeError, ValueError) as exc:
+            raise KnowledgeBaseServiceError(f"{name} must be an integer") from exc
+        if value < minimum or value > maximum:
+            raise KnowledgeBaseServiceError(
+                f"{name} must be between {minimum} and {maximum}"
+            )
+        return value
+
+    chunk_size = parse("chunk_size", 512, 128, 8192)
+    chunk_overlap = parse("chunk_overlap", 50, 0, chunk_size - 1)
+    batch_size = parse("batch_size", 32, 1, 1024)
+    tasks_limit = parse("tasks_limit", 3, 1, 16)
+    max_retries = parse("max_retries", 3, 0, 10)
+    return chunk_size, chunk_overlap, batch_size, tasks_limit, max_retries
+
+
 class KnowledgeBaseServiceError(Exception):
     pass
 
@@ -561,11 +584,13 @@ class KnowledgeBaseService:
             raise KnowledgeBaseServiceError("Content-Type 须为 multipart/form-data")
 
         kb_id = form_data.get("kb_id")
-        chunk_size = int(form_data.get("chunk_size", 512))
-        chunk_overlap = int(form_data.get("chunk_overlap", 50))
-        batch_size = int(form_data.get("batch_size", 32))
-        tasks_limit = int(form_data.get("tasks_limit", 3))
-        max_retries = int(form_data.get("max_retries", 3))
+        (
+            chunk_size,
+            chunk_overlap,
+            batch_size,
+            tasks_limit,
+            max_retries,
+        ) = _parse_upload_params(form_data)
         if not kb_id:
             raise KnowledgeBaseServiceError("缺少参数 kb_id")
 
@@ -948,6 +973,9 @@ class KnowledgeBaseService:
         if not kb_helper:
             raise KnowledgeBaseServiceError("知识库不存在")
 
+        chunk_size, chunk_overlap, batch_size, tasks_limit, max_retries = (
+            _parse_upload_params(payload)
+        )
         task_ids: list[str] = []
         for url in urls:
             task_id = str(uuid.uuid4())
@@ -958,11 +986,11 @@ class KnowledgeBaseService:
                     task_id=task_id,
                     kb_helper=kb_helper,
                     url=url,
-                    chunk_size=payload.get("chunk_size", 512),
-                    chunk_overlap=payload.get("chunk_overlap", 50),
-                    batch_size=payload.get("batch_size", 32),
-                    tasks_limit=payload.get("tasks_limit", 3),
-                    max_retries=payload.get("max_retries", 3),
+                    chunk_size=chunk_size,
+                    chunk_overlap=chunk_overlap,
+                    batch_size=batch_size,
+                    tasks_limit=tasks_limit,
+                    max_retries=max_retries,
                     enable_cleaning=payload.get("enable_cleaning", False),
                     cleaning_provider_id=payload.get("cleaning_provider_id"),
                 ),

@@ -136,6 +136,8 @@ async def _update_mcp_server(
     body: dict[str, Any],
     service: ToolsService,
 ):
+    if "enabled" in body and "active" not in body:
+        body["active"] = body.pop("enabled")
     config = _normalize_server_config(body, "server_name")
     config.setdefault("name", server_name)
     config.setdefault("oldName", server_name)
