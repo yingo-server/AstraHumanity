@@ -1408,6 +1408,11 @@ class ConfigFileService:
         if not metadata.config:
             raise ValueError(f"插件 {plugin_name} 没有注册配置")
 
+        post_configs = restore_provider_secrets(
+            post_configs, getattr(metadata.config, "data", metadata.config)
+        )
+        if _contains_redacted_secret(post_configs):
+            raise ValueError("插件配置包含无法还原的脱敏凭据，请重新填写")
         errors, post_configs = validate_config(
             post_configs,
             getattr(metadata.config, "schema", {}),

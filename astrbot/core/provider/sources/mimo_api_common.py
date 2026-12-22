@@ -54,7 +54,10 @@ def create_http_client(timeout: int | None, proxy: str) -> httpx.AsyncClient:
         "follow_redirects": True,
     }
     if proxy:
-        logger.info("[MiMo API] Using proxy: %s", proxy)
+        from urllib.parse import urlsplit
+
+        _p = urlsplit(proxy)
+        logger.info("[MiMo API] Using proxy: %s://%s", _p.scheme, _p.hostname)
         client_kwargs["proxy"] = proxy
     return httpx.AsyncClient(**client_kwargs)
 

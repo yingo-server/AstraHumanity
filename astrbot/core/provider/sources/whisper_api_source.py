@@ -20,12 +20,21 @@ class ProviderOpenAIWhisperAPI(STTProvider):
     ) -> None:
         super().__init__(provider_config, provider_settings)
         self.chosen_api_key = provider_config.get("api_key", "")
+        self.http_client = None
+        proxy = provider_config.get("proxy")
+        if proxy:
+            from astrbot.core.utils.network_utils import create_proxy_client
+
+            self.http_client = create_proxy_client(
+                "Whisper", proxy, headers=self.request_headers
+            )
 
         self.client = AsyncOpenAI(
             default_headers=self.request_headers,
             api_key=self.chosen_api_key,
-            base_url=provider_config.get("api_base"),
+            base_url=provider_config.get("api_base") or None,
             timeout=provider_config.get("timeout", NOT_GIVEN),
+            http_client=self.http_client,
         )
 
         self.set_model(provider_config["model"])
@@ -47,3 +56,5 @@ class ProviderOpenAIWhisperAPI(STTProvider):
     async def terminate(self):
         if self.client:
             await self.client.close()
+        if self.http_client:
+            await self.http_client.aclose()

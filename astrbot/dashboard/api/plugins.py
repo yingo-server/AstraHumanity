@@ -465,7 +465,7 @@ async def list_failed_plugins(
 @router.post("/plugins/update")
 async def update_plugins(
     payload: PluginUpdateRequest,
-    _auth: AuthContext = Depends(require_plugin_scope),
+    _auth: AuthContext = Depends(require_plugin_install_scope),
     service: PluginService = Depends(get_service),
 ):
     body = _model_dict(payload)
