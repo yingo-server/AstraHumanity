@@ -712,6 +712,17 @@ export function useProviderSources(options: UseProviderSourcesOptions) {
     return existingModelsForSelectedSource.value.has(modelName)
   }
 
+  function sceneForProviderPath(path: string): string {
+    if (path === 'newhuman.creation.provider_id') return 'creation'
+    if (path === 'newhuman.summary.provider_id') return 'summary'
+    if (path === 'newhuman.postprocess.provider_id') return 'postprocess'
+    if (path === 'agent.config.model.provider_id') return 'chat'
+    if (path.endsWith('image_caption_provider_id')) return 'caption'
+    if (path === 'provider_stt_settings.provider_id') return 'stt'
+    if (path === 'provider_tts_settings.provider_id') return 'tts'
+    return 'other'
+  }
+
   function collectSceneUsage(target: Map<string, string[]>, cfg: any) {
     if (!cfg || typeof cfg !== 'object') return
     const add = (scene: string, id: unknown) => {
@@ -721,17 +732,37 @@ export function useProviderSources(options: UseProviderSourcesOptions) {
       if (!existing.includes(scene)) existing.push(scene)
       target.set(key, existing)
     }
-    add('creation', cfg?.newhuman?.creation?.provider_id)
-    add('summary', cfg?.newhuman?.summary?.provider_id)
-    if (cfg?.newhuman?.postprocess?.enable !== false) {
-      add('postprocess', cfg?.newhuman?.postprocess?.provider_id)
+    const walk = (node: any, path: string) => {
+      if (!node || typeof node !== 'object' || Array.isArray(node)) return
+      for (const [key, value] of Object.entries(node)) {
+        const nextPath = path ? `${path}.${key}` : key
+        if (
+          (key === 'provider_id' || key.endsWith('_provider_id'))
+          && typeof value === 'string'
+          && value.trim()
+        ) {
+          if (
+            nextPath === 'newhuman.postprocess.provider_id'
+            && cfg?.newhuman?.postprocess?.enable === false
+          ) {
+            continue
+          }
+          if (
+            nextPath === 'agent.config.model.provider_id'
+            && cfg?.agent?.runtime
+            && cfg.agent.runtime !== 'astrbot'
+          ) {
+            continue
+          }
+          add(sceneForProviderPath(nextPath), value)
+          continue
+        }
+        if (value && typeof value === 'object' && !Array.isArray(value)) {
+          walk(value, nextPath)
+        }
+      }
     }
-    if (!cfg?.agent?.runtime || cfg.agent.runtime === 'astrbot') {
-      add('chat', cfg?.agent?.config?.model?.provider_id)
-    }
-    add('caption', cfg?.provider_settings?.default_image_caption_provider_id)
-    add('stt', cfg?.provider_stt_settings?.provider_id)
-    add('tts', cfg?.provider_tts_settings?.provider_id)
+    walk(cfg, '')
   }
 
   async function loadSceneUsage() {

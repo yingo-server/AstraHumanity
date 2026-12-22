@@ -220,7 +220,8 @@
       "postprocess": "Persona review",
       "caption": "Image caption",
       "stt": "Speech-to-text",
-      "tts": "Text-to-speech"
+      "tts": "Text-to-speech",
+      "other": "Other"
     },
     "cancel": "Cancel",
     "addConfirm": "Add",

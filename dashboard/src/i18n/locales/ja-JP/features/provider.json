@@ -220,7 +220,8 @@
       "postprocess": "ペルソナ審査",
       "caption": "画像説明",
       "stt": "音声認識",
-      "tts": "音声合成"
+      "tts": "音声合成",
+      "other": "その他"
     },
     "cancel": "キャンセル",
     "addConfirm": "追加",

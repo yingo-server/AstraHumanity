@@ -2285,13 +2285,15 @@ class ProviderConfigService:
         prefix: str,
         provider_id: str,
         references: set[str],
+        *,
+        root: dict[str, Any],
     ) -> None:
-        """Recursively find config keys that reference ``provider_id``.
+        """Recursively find active config keys that reference ``provider_id``.
 
         Any ``provider_id`` / ``*_provider_id`` scalar field is a provider
         reference by host convention; walking the tree keeps feature modules
-        (newhuman scenes, compression, LTM, future plugins) from needing
-        hard-coded entries here.
+        from needing hard-coded entries here.  Known gated fields are ignored
+        when their feature is disabled.
         """
         if not isinstance(value, dict):
             return
@@ -2304,10 +2306,20 @@ class ProviderConfigService:
                 and isinstance(item, str)
                 and item == provider_id
             ):
+                if path == "newhuman.postprocess.provider_id":
+                    postprocess = (root.get("newhuman") or {}).get("postprocess") or {}
+                    if postprocess.get("enable") is False:
+                        continue
+                if path == "agent.config.model.provider_id":
+                    runtime = (root.get("agent") or {}).get("runtime")
+                    if runtime and runtime != "astrbot":
+                        continue
                 references.add(path)
                 continue
             if isinstance(item, dict):
-                cls._collect_provider_references(item, path, provider_id, references)
+                cls._collect_provider_references(
+                    item, path, provider_id, references, root=root
+                )
 
     def _provider_references(self, provider_id: str) -> list[str]:
         references: set[str] = set()
@@ -2320,7 +2332,15 @@ class ProviderConfigService:
                     configs.append((str(conf_id), conf))
         for conf_id, cfg in configs:
             prefix = "" if conf_id == "default" else f"{conf_id}:"
-            self._collect_provider_references(cfg, prefix, provider_id, references)
+            local_refs: set[str] = set()
+            self._collect_provider_references(
+                cfg,
+                "",
+                provider_id,
+                local_refs,
+                root=cfg,
+            )
+            references.update(f"{prefix}{ref}" for ref in local_refs)
         return sorted(references)
 
     async def delete_provider(self, provider_id: str) -> None:
