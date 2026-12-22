@@ -26,13 +26,11 @@ from astrbot.core.astr_agent_runtime.subagents.service import SubAgentService
 from astrbot.core.astr_agent_runtime.subagents.store import SubAgentStore
 from astrbot.core.astrbot_config_mgr import AstrBotConfigManager
 from astrbot.core.config.default import VERSION
-from astrbot.core.newhuman.manager import NewPersonaManager
-from astrbot.core.newhuman.sqlite_store import SQLitePersonaStore
 from astrbot.core.conversation_mgr import ConversationManager
 from astrbot.core.cron import CronJobManager
 from astrbot.core.db import BaseDatabase
 from astrbot.core.knowledge_base.kb_mgr import KnowledgeBaseManager
-from astrbot.core.persona_mgr import PersonaManager
+from astrbot.core.persona_backends import create_persona_manager
 from astrbot.core.pipeline.scheduler import PipelineContext, PipelineScheduler
 from astrbot.core.platform.button_interaction import (
     configure_button_callback_registry,
@@ -215,17 +213,16 @@ class AstrBotCoreLifecycle:
         # 初始化事件队列
         self.event_queue = Queue()
 
-        # 初始化人格管理器
-        # Dynamic persona layer (AstraHumanity): persona = context A + objective notes O.
-        _nh_db_path = getattr(self.db, "db_path", None)
-        if not _nh_db_path:
-            from astrbot.core.newhuman.sqlite_store import default_data_v4_path
-
-            _nh_db_path = default_data_v4_path()
-        self.persona_mgr = NewPersonaManager(
-            store=SQLitePersonaStore(_nh_db_path),
-            acm=self.astrbot_config_mgr,
+        # 初始化人格管理器（由 persona_backend 配置选择实现）
+        persona_backend = (
+            self.astrbot_config.get("persona_backend")
+            if isinstance(self.astrbot_config, dict)
+            else None
+        )
+        self.persona_mgr = create_persona_manager(
+            persona_backend,
             db_helper=self.db,
+            acm=self.astrbot_config_mgr,
         )
         await self.persona_mgr.initialize()
 

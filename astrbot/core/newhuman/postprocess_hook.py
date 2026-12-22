@@ -214,6 +214,37 @@ def _refuse(llm_response: Any, reason: str, event: Any = None) -> PostprocessRes
     return result
 
 
+
+
+def postprocess_settings_for(star_ctx: Any, event: Any) -> dict[str, Any] | None:
+    """Return effective postprocess settings when the dynamic layer is active.
+
+    ``None`` means either the dynamic persona manager is not installed or the
+    opt-in postprocess switch is off.
+    """
+    persona_mgr = getattr(star_ctx, "persona_manager", None)
+    if getattr(persona_mgr, "service", None) is None:
+        return None
+    config = None
+    try:
+        get_config = getattr(star_ctx, "get_config", None)
+        if callable(get_config):
+            config = get_config(
+                getattr(event, "unified_msg_origin", None) if event is not None else None
+            )
+    except Exception:
+        config = None
+    pp_settings = newhuman_settings(config).get("postprocess", {})
+    if not bool_setting(pp_settings.get("enable"), False):
+        return None
+    return pp_settings
+
+
+def is_postprocess_enabled(star_ctx: Any, event: Any) -> bool:
+    """Whether the opt-in persona response post-processor is active."""
+    return postprocess_settings_for(star_ctx, event) is not None
+
+
 async def postprocess_agent_response(
     agent_ctx: Any, llm_response: Any
 ) -> PostprocessResult | None:
@@ -231,17 +262,8 @@ async def postprocess_agent_response(
     if service is None:
         return None
 
-    config = None
-    try:
-        get_config = getattr(star_ctx, "get_config", None)
-        if callable(get_config):
-            config = get_config(
-                getattr(event, "unified_msg_origin", None) if event is not None else None
-            )
-    except Exception:
-        config = None
-    pp_settings = newhuman_settings(config).get("postprocess", {})
-    if not bool_setting(pp_settings.get("enable"), False):
+    pp_settings = postprocess_settings_for(star_ctx, event)
+    if pp_settings is None:
         return None
     pp_timeout = float(
         int_setting(pp_settings.get("timeout_seconds"), 20, minimum=1, maximum=120)
@@ -312,7 +334,9 @@ async def postprocess_agent_response(
     if provider is None:
         try:
             if hasattr(event, "get_extra"):
-                provider = event.get_extra("_newhuman_active_provider")
+                provider = event.get_extra("_response_guard_provider") or event.get_extra(
+                    "_newhuman_active_provider"
+                )
         except Exception:
             provider = None
     if provider is None:

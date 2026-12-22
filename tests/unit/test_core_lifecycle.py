@@ -413,7 +413,7 @@ class TestAstrBotCoreLifecycleInitialize:
                 return_value=mock_astrbot_config_mgr,
             ),
             patch(
-                "astrbot.core.core_lifecycle.PersonaManager",
+                "astrbot.core.core_lifecycle.create_persona_manager",
                 return_value=mock_persona_mgr,
             ),
             patch(
@@ -528,7 +528,7 @@ class TestAstrBotCoreLifecycleInitialize:
                 return_value=mock_astrbot_config_mgr,
             ),
             patch(
-                "astrbot.core.core_lifecycle.PersonaManager",
+                "astrbot.core.core_lifecycle.create_persona_manager",
                 return_value=MagicMock(initialize=AsyncMock()),
             ),
             patch(

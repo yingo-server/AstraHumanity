@@ -100,6 +100,7 @@ WEBHOOK_SUPPORTED_PLATFORMS = [
 # 默认配置
 DEFAULT_CONFIG = {
     "config_version": 7,
+    "persona_backend": "newhuman",
     "platform_settings": {
         "locale": "zh-CN",
         "unique_session": False,

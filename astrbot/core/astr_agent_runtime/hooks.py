@@ -11,6 +11,11 @@ from astrbot.core.agent.run_context import ContextWrapper
 from astrbot.core.agent.tool import FunctionTool
 from astrbot.core.astr_agent_runtime.context import AstrAgentContext
 from astrbot.core.astr_agent_runtime.history import ConversationHistoryObserver
+from astrbot.core.astr_agent_runtime.response_guard import (
+    clear_llm_response,
+    clear_response_reasoning,
+    process_response_guards,
+)
 from astrbot.core.pipeline.context_utils import call_event_hook
 from astrbot.core.star.star_handler import EventType
 
@@ -68,7 +73,6 @@ class MainAgentHooks(BaseAgentRunHooks[AstrAgentContext]):
                 "_llm_reasoning_content",
                 llm_response.reasoning_content or None,
             )
-
             await call_event_hook(
                 run_context.context.event,
                 EventType.OnLLMResponseEvent,
@@ -76,29 +80,14 @@ class MainAgentHooks(BaseAgentRunHooks[AstrAgentContext]):
                 context_observer=self._context_observer,
             )
 
-        # AstraHumanity: post-process the reply for the dynamic persona layer
-        # (decision: pass / rewrite / refuse).  Delegated sub-agents that carry
-        # a persona must also pass through the reviewer, and any failure is
-        # fail-closed (clear the reply rather than leaking it unreviewed).
+        # Registered response guards (e.g. persona response post-processors)
+        # run after plugin hooks, including for delegated sub-agent responses.
         try:
-            from astrbot.core.newhuman.postprocess_hook import (
-                postprocess_agent_response,
-            )
-
-            await postprocess_agent_response(run_context.context, llm_response)
-        except Exception as e:
-            logger.error(f"newhuman postprocess hook error: {e}", exc_info=True)
-            try:
-                from astrbot.core.newhuman.postprocess_hook import (
-                    _clear_reasoning_extra,
-                    _clear_text,
-                )
-
-                _clear_text(llm_response)
-                _clear_reasoning_extra(run_context.context.event)
-            except Exception:
-                if hasattr(llm_response, "completion_text"):
-                    llm_response.completion_text = ""
+            await process_response_guards(run_context.context, llm_response)
+        except Exception as exc:
+            logger.error("response guard hook error: %s", exc, exc_info=True)
+            clear_llm_response(llm_response)
+            clear_response_reasoning(run_context.context.event)
 
     async def on_agent_done(self, run_context, llm_response) -> None:
         if self._is_subagent(run_context):

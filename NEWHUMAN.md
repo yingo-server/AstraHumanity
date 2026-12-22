@@ -67,13 +67,18 @@ The dynamic persona layer is configured like any native AstrBot feature in
 | `render.py` | creation / chat / post-process prompts; objective-summary prompt |
 | `service.py` | `PersonaContextService` — CRUD, `append_requirement`, rendering |
 | `sqlite_store.py` | `SQLitePersonaStore` over `nh_*` tables in `data_v4.db` |
-| `manager.py` | `NewPersonaManager` — legacy `PersonaManager` API over the new layer (wired in `core_lifecycle.py`) |
+| `manager.py` | `NewPersonaManager` — legacy `PersonaManager` API over the new layer |
+| `backend.py` | `build_newhuman_persona_manager` — backend factory registered in `astrbot/core/persona_backends.py` (selected by config `persona_backend`) |
+| `response_guard.py` | registers the opt-in response reviewer with `astrbot/core/astr_agent_runtime/response_guard.py` |
 | `postprocess.py` | decision parser (`pass` / `rewrite` / `refuse`) |
 | `postprocess_hook.py` | post-processor wiring called from `MainAgentHooks.on_llm_response` |
 | `conversation.py` | persona-creation round: reply + objective note + persist |
 
-Legacy `astrbot/core/persona_mgr.py` is kept only as an import-compatible
-module; `core_lifecycle` now constructs `NewPersonaManager`.
+`astrbot/core/persona_mgr.py` is the upstream static persona manager, used when
+`persona_backend` is set to `legacy`. `core_lifecycle` only calls the
+`persona_backends.create_persona_manager()` factory; host hooks and the agent
+runner call the generic `astr_agent_runtime.response_guard` extension point and
+do not import `newhuman` directly.
 
 ## Phase log
 

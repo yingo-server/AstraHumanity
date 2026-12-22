@@ -1,12 +1,3 @@
-"""Legacy static persona manager (kept for import compatibility).
-
-AstraHumanity replaced the persona layer with the dynamic persona layer in
-``astrbot.core.newhuman`` (context A + objective notes O + three static prompt
-templates).  ``AstrBotCoreLifecycle`` now builds
-``astrbot.core.newhuman.manager.NewPersonaManager``; this module remains only
-so existing imports keep working.
-"""
-
 from astrbot import logger
 from astrbot.core.astrbot_config_mgr import AstrBotConfigManager
 from astrbot.core.config.runtime import current_message_config
@@ -514,11 +505,3 @@ class PersonaManager:
         )
 
         return v3_persona_config, personas_v3, selected_default_persona
-
-
-# ---- AstraHumanity: the runtime persona manager is the dynamic layer ------
-# Old imports (``from astrbot.core.persona_mgr import PersonaManager``) and
-# isinstance checks keep working and resolve to the dynamic implementation.
-from astrbot.core.newhuman.manager import (  # noqa: E402, F811
-    NewPersonaManager as PersonaManager,
-)

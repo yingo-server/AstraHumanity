@@ -38,6 +38,13 @@ from astrbot.core.agent.message import (
 from astrbot.core.agent.tool import FunctionTool, ToolSet
 from astrbot.core.agent.tool_image_cache import CachedImage, tool_image_cache
 from astrbot.core.agent_output_content import content_from_chain
+from astrbot.core.astr_agent_runtime.response_guard import (
+    clear_llm_response,
+    clear_response_reasoning,
+    process_response_guards,
+    process_tool_call_guards,
+    requires_buffered_output,
+)
 from astrbot.core.exceptions import ConversationPersistenceError, EmptyModelOutputError
 from astrbot.core.provider.entities import (
     LLMResponse,
@@ -190,12 +197,10 @@ class ToolLoopAgentRunner(BaseAgentRunner[TContext]):
         "Use a narrower window when reading large files."
     )
 
-    def _newhuman_postprocess_enabled(self) -> bool:
-        """True when the dynamic persona layer will review this run's output."""
+    def _response_guard_requires_buffering(self) -> bool:
+        """Ask registered response guards whether streaming deltas are safe."""
         try:
-            star_ctx = getattr(self.run_context.context, "context", None)
-            mgr = getattr(star_ctx, "persona_manager", None)
-            return getattr(mgr, "service", None) is not None
+            return requires_buffered_output(self.run_context.context)
         except Exception:
             return False
 
@@ -214,62 +219,8 @@ class ToolLoopAgentRunner(BaseAgentRunner[TContext]):
                 pass
 
     async def _review_tool_message_arguments(self, llm_resp: LLMResponse) -> bool:
-        """Review text sent directly through ``send_message_to_user`` tools."""
-        try:
-            from types import SimpleNamespace
-
-            from astrbot.core.newhuman.postprocess import Decision
-            from astrbot.core.newhuman.postprocess_hook import (
-                postprocess_agent_response,
-            )
-        except Exception:
-            return True
-        if not self._newhuman_postprocess_enabled():
-            return True
-        names = list(getattr(llm_resp, "tools_call_name", None) or [])
-        args_list = list(getattr(llm_resp, "tools_call_args", None) or [])
-        for idx, name in enumerate(names):
-            if name != "send_message_to_user":
-                continue
-            args = args_list[idx] if idx < len(args_list) else None
-            if not isinstance(args, dict):
-                continue
-            messages = args.get("messages")
-            if not isinstance(messages, list):
-                continue
-            for msg in messages:
-                if not isinstance(msg, dict):
-                    continue
-                msg_type = str(msg.get("type", "")).lower()
-                text = msg.get("text")
-                if text is None or msg_type not in ("plain", "file"):
-                    continue
-                text = str(text)
-                if not text.strip():
-                    continue
-                probe = SimpleNamespace(
-                    completion_text=text,
-                    result_chain=None,
-                    reasoning_content=None,
-                    reasoning_signature=None,
-                    role="assistant",
-                )
-                result = await postprocess_agent_response(
-                    self.run_context.context, probe
-                )
-                if (
-                    result is not None
-                    and getattr(result, "decision", None) is Decision.REFUSE
-                ):
-                    logger.warning(
-                        "newhuman postprocess refused send_message_to_user text"
-                    )
-                    return False
-                new_text = getattr(probe, "completion_text", "") or ""
-                if not new_text.strip():
-                    return False
-                msg["text"] = new_text
-        return True
+        """Let registered response guards review direct tool-call messages."""
+        return await process_tool_call_guards(self.run_context.context, llm_resp)
 
     async def _complete_with_assistant_response(self, llm_resp: LLMResponse) -> None:
         """Record a plain reply and continue if accepted steering is still pending.
@@ -282,7 +233,7 @@ class ToolLoopAgentRunner(BaseAgentRunner[TContext]):
 
         try:
             self.run_context.context.event.set_extra(
-                "_newhuman_active_provider", self.provider
+                "_response_guard_provider", self.provider
             )
         except Exception:
             pass
@@ -290,14 +241,7 @@ class ToolLoopAgentRunner(BaseAgentRunner[TContext]):
             await self.agent_hooks.on_llm_response(self.run_context, llm_resp)
         except Exception as e:
             logger.error(f"Error in on_llm_response hook: {e}", exc_info=True)
-            try:
-                from astrbot.core.newhuman.postprocess_hook import _clear_text
-
-                _clear_text(llm_resp)
-            except Exception:
-                llm_resp.result_chain = None
-                if hasattr(llm_resp, "completion_text"):
-                    llm_resp.completion_text = ""
+            clear_llm_response(llm_resp)
 
         reviewed: list = []
         if llm_resp.reasoning_content:
@@ -1498,7 +1442,7 @@ class ToolLoopAgentRunner(BaseAgentRunner[TContext]):
             yield self._context_response(reason="compaction", origin="system")
         self._simple_print_message_role("[AftCompact]", self.run_context.messages)
 
-        stream_deltas_allowed = not self._newhuman_postprocess_enabled()
+        stream_deltas_allowed = not self._response_guard_requires_buffering()
         async with aclosing(
             self._iter_llm_responses_with_fallback(trusted_token_usage=token_usage)
         ) as responses:
@@ -1595,54 +1539,34 @@ class ToolLoopAgentRunner(BaseAgentRunner[TContext]):
         if not llm_resp.tools_call_name:
             await self._complete_with_assistant_response(llm_resp)
         else:
-            # AstraHumanity: intermediate assistant text around tool calls is
-            # user-visible; run the same post-processor on it before use.
+            # Intermediate assistant text around tool calls is user-visible;
+            # run registered response guards on it before executing the tools.
             try:
-                from astrbot.core.newhuman.postprocess_hook import (
-                    postprocess_agent_response,
-                )
-
                 try:
                     self.run_context.context.event.set_extra(
-                        "_newhuman_active_provider", self.provider
+                        "_response_guard_provider", self.provider
                     )
                 except Exception:
                     pass
-                tool_post = await postprocess_agent_response(
+                outcome = await process_response_guards(
                     self.run_context.context, llm_resp
                 )
             except Exception as e:
                 logger.error(
-                    f"newhuman postprocess hook error (tool text): {e}",
-                    exc_info=True,
+                    f"response guard error (tool text): {e}", exc_info=True
                 )
-                try:
-                    from astrbot.core.newhuman.postprocess_hook import _clear_text
-
-                    _clear_text(llm_resp)
-                except Exception:
-                    llm_resp.result_chain = None
-                    llm_resp.completion_text = ""
+                clear_llm_response(llm_resp)
+                clear_response_reasoning(self.run_context.context.event)
                 self._drop_tool_calls(llm_resp)
                 self._message_content = ()
                 await self._complete_with_assistant_response(llm_resp)
                 return
-            else:
-                try:
-                    from astrbot.core.newhuman.postprocess import Decision
-
-                    refused = (
-                        tool_post is not None
-                        and getattr(tool_post, "decision", None) is Decision.REFUSE
-                    )
-                except Exception:
-                    refused = False
-                if refused:
-                    # A refused narration must not trigger its tool side effects.
-                    self._drop_tool_calls(llm_resp)
-                    self._message_content = ()
-                    await self._complete_with_assistant_response(llm_resp)
-                    return
+            if outcome.blocked:
+                # A refused narration must not trigger its tool side effects.
+                self._drop_tool_calls(llm_resp)
+                self._message_content = ()
+                await self._complete_with_assistant_response(llm_resp)
+                return
 
         content = []
         if llm_resp.reasoning_content:

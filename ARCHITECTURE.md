@@ -113,7 +113,12 @@ AstraHumanity 是 [AstrBot](https://github.com/AstrBotDevs/AstrBot)（AGPL-3.0-o
 8. `ResultDecorateStage`：结果加工（前缀、TTS、T2I 等）
 9. `RespondStage`：发送回复
 
-### 2.3 动态人格层（`astrbot/core/newhuman`）
+### 2.3 人格后端扩展与动态人格层（`astrbot/core/persona_backends.py` + `astrbot/core/newhuman`）
+
+宿主通过 `persona_backends.create_persona_manager(backend, db_helper=..., acm=...)` 构造 `persona_mgr`，实现由顶层配置 `persona_backend` 选择（默认 `newhuman`，`legacy` 使用上游静态人格表）。`astrbot/core/persona_mgr.py` 保持上游原生 `PersonaManager` 不变；动态层实现放在独立后端模块中，`core_lifecycle` 不感知其存储与实现细节。
+
+回复后处理同样通过宿主扩展点接入：`astrbot/core/astr_agent_runtime/response_guard.py` 提供通用 `ResponseGuard` 注册表（缓冲策略、响应审查、工具调用文本审查），`MainAgentHooks` / `tool_loop_agent_runner` / `internal` 只调用通用守卫接口，不直接依赖 `newhuman`。动态人格后端构造时注册 `PersonaResponseGuard`，且后处理默认关闭（`newhuman.postprocess.enable=false`）。
+
 
 核心数据模型（详见 `NEWHUMAN.md`）：
 
@@ -133,14 +138,16 @@ AstraHumanity 是 [AstrBot](https://github.com/AstrBotDevs/AstrBot)（AGPL-3.0-o
 | `conversation.py` | 人格创建对话：调用 LLM 生成回复与客观要点摘要 |
 | `render.py` | 将人格上下文渲染为系统提示词（创建/聊天/审查） |
 | `prompts.py` | 三段静态提示词（`base`、`chat_prefix`、`postprocess`）与摘要提示词的默认常量 |
-| `postprocess_hook.py` | 回复发送前的第三方审查钩子：`pass` / `rewrite` / `refuse`，失败按 fail-closed 处理 |
+| `postprocess_hook.py` | 可选回复审查实现：`pass` / `rewrite` / `refuse`（仅在显式启用时生效） |
+| `response_guard.py` | 将审查实现注册到宿主通用 `ResponseGuard` 扩展点 |
+| `backend.py` | 动态人格后端工厂：装配 SQLite 存储与响应守卫，供 `persona_backends` 注册表调用 |
 | `settings.py` | 读取 `newhuman` 配置命名空间（provider、超时、重试、分段、提示词） |
 | `brand.py` / `_log.py` | 品牌常量与日志封装 |
 
 人格生命周期：
 
 - **创建对话**：用户在人格表单/详情中发送要求 → `append_requirement_with_llm` 加锁处理 → 追加 A 对话 → 生成 O 客观要点（可单独模型）→ 返回更新后的对话记录与要点。
-- **聊天**：`PersonaSelector` 或会话覆盖（`session_overrides.py`）决定当前人格；`resolve_selected_persona` 读取当前配置档案；`render_chat_system_prompt` 渲染系统提示词注入 Agent；回复发出前经过 `postprocess_hook` 审查（可使用独立的审查模型，按长度分段，重写/拒绝策略）。
+- **聊天**：`PersonaSelector` 或会话覆盖（`session_overrides.py`）决定当前人格；`resolve_selected_persona` 读取当前配置档案；`render_chat_system_prompt` 渲染系统提示词注入 Agent；仅当显式开启 `newhuman.postprocess.enable` 时，才通过通用 `ResponseGuard` 在回复发送前审查（可使用独立的审查模型，按长度分段，重写/拒绝策略）。
 - **多配置档案**：不同配置档案（profile）可以有自己的 `newhuman.*` 场景模型、超时、提示词；`templates_for(umo)` 按会话/档案读取，避免全局缓存互相污染。
 - **默认人格**：配置路径优先 `agent.config.persona.persona_id`（追平上游语义，非 astrbot 运行时回退到 `agent.config.persona_id`），历史/会话覆盖会过滤无效值；默认人格有内置 `default`。
 - **导入导出**：支持人格 JSON（v1 三字段兼容；v2 带 `schema_version: 2`、消息记录 A、客观要点 O、提示词覆盖）；后端创建/更新接口接受 A/O/提示词覆盖。
@@ -151,7 +158,7 @@ AstraHumanity 是 [AstrBot](https://github.com/AstrBotDevs/AstrBot)（AGPL-3.0-o
 {
   "creation": {"provider_id": "", "timeout_seconds": 60},
   "summary": {"provider_id": "", "timeout_seconds": 0},
-  "postprocess": {"enable": true, "provider_id": "", "timeout_seconds": 20, "max_attempts": 2, "max_review_segments": 8},
+  "postprocess": {"enable": false, "provider_id": "", "timeout_seconds": 20, "max_attempts": 2, "max_review_segments": 8},
   "prompts": {"base": "<默认>", "chat_prefix": "<默认>", "postprocess": "<默认>", "objective_summary": "<默认>"}
 }
 ```
@@ -266,7 +273,7 @@ Pipeline → ProcessStage → AgentRuntime（system prompt = 渲染(A, chat_pref
 - **包名兼容**：Python 包与插件导入路径保持 `astrbot.*`（`astrbot.api` 稳定导出），以便上游插件与工具链继续工作；对外产品名、CLI 显示名、Dashboard 品牌与配置分发名为 `AstraHumanity`。
 - **配置兼容**：`data/cmd_config.json` 与 `CONFIG_METADATA_2` 的结构保持上游兼容，新功能以 `newhuman.*` 等顶层命名空间扩展；旧配置通过 `migrate_config_on_load` 自动补齐。
 - **API 兼容**：`/api/v1` 为新契约；legacy `/api/*` 保留兼容路由（不进入公开 OpenAPI）。公开 OpenAPI 只包含 `PUBLIC_OPEN_API_SCOPES` 允许的路径，并经过 `docs/scripts/update_openapi_json.py` 生成。
-- **人格兼容**：`astrbot/core/persona_mgr.py` 作为旧接口兼容层转发到 `NewPersonaManager`；旧人格数据由 `newhuman` 迁移流程导入（`nh_meta` 记录迁移标记）。
+- **人格兼容**：`astrbot/core/persona_mgr.py` 保持上游静态实现，作为 `legacy` 后端可用；默认 `persona_backend=newhuman` 通过 `persona_backends` 注册表创建动态后端。旧人格数据由 `newhuman` 迁移流程导入（`nh_meta` 记录迁移标记）。
 
 ## 8. 相关文档
 

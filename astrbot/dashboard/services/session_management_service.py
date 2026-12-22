@@ -481,7 +481,7 @@ class SessionManagementService:
 
         await self.core_lifecycle.astrbot_config_mgr.ucr.delete_route(umo)
         await update_overrides(
-            umo, {}, clear_overrides=True, update_profile=True
+            umo, {}, clear_overrides=True, update_profile=False
         )
         return {"message": "所有规则已删除", "umo": umo}
 
