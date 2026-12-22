@@ -99,8 +99,13 @@ class PersonaService:
             raise PersonaServiceError(
                 f"要求内容不能超过 {MAX_REQUIREMENT_CHARS} 字", 400
             )
+        append_requirement = getattr(self.persona_mgr, "append_requirement_with_llm", None)
+        if not callable(append_requirement):
+            raise PersonaServiceError(
+                "当前人格后端不支持人格创建对话", 501
+            )
         try:
-            await self.persona_mgr.append_requirement_with_llm(persona_id, text)
+            await append_requirement(persona_id, text)
         except PersonaNotFoundError as exc:
             raise PersonaServiceError("人格不存在", 404) from exc
         except PersonaProviderUnavailableError as exc:
@@ -201,6 +206,8 @@ class PersonaService:
             raise PersonaServiceError(
                 message, 409 if "already exists" in message.lower() else 400
             ) from exc
+        except TypeError as exc:
+            raise PersonaServiceError("当前人格后端不支持所请求的人格字段", 501) from exc
 
         return {
             "message": "人格创建成功",
@@ -264,6 +271,8 @@ class PersonaService:
             if isinstance(exc, PersonaNotFoundError) or "不存在" in str(exc):
                 raise PersonaServiceError("人格不存在", 404) from exc
             raise PersonaServiceError(str(exc) or "人格更新失败", 400) from exc
+        except TypeError as exc:
+            raise PersonaServiceError("当前人格后端不支持所请求的人格字段", 501) from exc
         return {"message": "人格更新成功"}
 
     async def delete_persona(self, data: object) -> dict:
