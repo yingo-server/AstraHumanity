@@ -164,6 +164,9 @@ class Context:
     ) -> None:
         self._event_queue = event_queue
         """事件队列。消息平台通过事件队列传递消息事件。"""
+        # Per-instance state: class-level containers would leak across reloads.
+        self.registered_web_apis = []
+        self._register_tasks = []
         self._config = config
         """AstrBot 默认配置"""
         self._db = db
@@ -908,7 +911,16 @@ class Context:
         Args:
             provider: 提供者实例。
         """
-        self.provider_manager.provider_insts.append(provider)
+        register = getattr(self.provider_manager, "register_provider", None)
+        if callable(register):
+            register(provider)
+        else:
+            # Protocol-compatible managers without the helper still need the
+            # lookup map and primary list kept in sync.
+            provider_id = provider.meta().id
+            if provider not in self.provider_manager.provider_insts:
+                self.provider_manager.provider_insts.append(provider)
+            self.provider_manager.inst_map[provider_id] = provider
 
     @deprecated(reason="Use decorator-based tool registration instead.")
     def register_llm_tool(
@@ -989,6 +1001,7 @@ class Context:
             handler=awaitable,
             event_filters=[],
             desc=desc,
+            extras_configs={"priority": priority},
         )
         if use_regex:
             md.event_filters.append(RegexFilter(regex=command_name))

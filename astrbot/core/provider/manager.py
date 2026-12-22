@@ -113,6 +113,27 @@ class ProviderManager:
         if hook not in self._provider_change_hooks:
             self._provider_change_hooks.append(hook)
 
+    def register_provider(self, provider: Provider) -> None:
+        """Register a plugin-provided chat provider in the native registry.
+
+        Replaces an existing provider with the same id and keeps the lookup map
+        and primary provider lists consistent.
+        """
+        provider_id = provider.meta().id
+        previous = self.inst_map.get(provider_id)
+        if previous is provider:
+            return
+        if previous is not None:
+            if previous in self.provider_insts:
+                self.provider_insts.remove(previous)
+            if previous is self.curr_provider_inst:
+                self.curr_provider_inst = None
+        if provider not in self.provider_insts:
+            self.provider_insts.append(provider)
+        self.inst_map[provider_id] = provider
+        if self.curr_provider_inst is None:
+            self.curr_provider_inst = provider
+
     def _notify_provider_changed(
         self,
         provider_id: str,

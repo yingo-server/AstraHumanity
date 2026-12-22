@@ -89,8 +89,11 @@ class PlatformManager:
         await asyncio.gather(tasks.run, tasks.wrapper, return_exceptions=True)
 
     async def _terminate_inst_and_tasks(self, inst: Platform) -> None:
-        # Leave the adapter available for retry until cleanup actually starts.
-        self.platform_insts.remove(inst)
+        # Idempotent: concurrent reload/shutdown may race to terminate one adapter.
+        if inst in self.platform_insts:
+            self.platform_insts.remove(inst)
+        else:
+            return
         client_id = inst.client_self_id
         try:
             if getattr(inst, "terminate", None):
@@ -329,17 +332,15 @@ class PlatformManager:
                 await self.terminate_platform(key)
 
     async def terminate_platform(self, platform_id: str) -> None:
-        info = self._inst_map.get(platform_id)
+        # Claim atomically before any await so concurrent reload/shutdown cannot
+        # both terminate the same adapter or delete a missing map entry.
+        info = self._inst_map.pop(platform_id, None)
         if info is None:
             return
 
         async def cleanup() -> None:
-            # Shutdown or another reload may have claimed the adapter first.
-            if self._inst_map.get(platform_id) is not info:
-                return
             if self.event_bus is not None:
                 await self.event_bus.stop_platform(platform_id)
-            del self._inst_map[platform_id]
             logger.info(f"Attempting to terminate platform adapter {platform_id} ...")
             await self._terminate_inst_and_tasks(info["inst"])
 

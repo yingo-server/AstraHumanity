@@ -293,6 +293,8 @@ class botClient(Client):
         abm = await QQOfficialPlatformAdapter._parse_from_qqofficial(
             message,
             MessageType.GROUP_MESSAGE,
+            force_group_mention=True,
+            bot=self,
         )
         abm.group_id = message.channel_id
         abm.session_id = abm.group_id
@@ -306,6 +308,7 @@ class botClient(Client):
         abm = await QQOfficialPlatformAdapter._parse_from_qqofficial(
             message,
             MessageType.FRIEND_MESSAGE,
+            bot=self,
         )
         abm.session_id = abm.sender.user_id
         self.platform.remember_session_scene(abm.session_id, "friend")
@@ -316,6 +319,7 @@ class botClient(Client):
         abm = await QQOfficialPlatformAdapter._parse_from_qqofficial(
             message,
             MessageType.FRIEND_MESSAGE,
+            bot=self,
         )
         abm.session_id = abm.sender.user_id
         self.platform.remember_session_scene(abm.session_id, "friend")
@@ -997,6 +1001,36 @@ class QQOfficialPlatformAdapter(Platform):
         return components
 
     @staticmethod
+    def _bot_mention_ids(mentions: Any) -> list[str]:
+        """Return unique ids of mentions that explicitly refer to this bot."""
+        ids: list[str] = []
+        for mention in mentions or []:
+            if getattr(mention, "is_you", False) is not True:
+                continue
+            mention_id = getattr(mention, "id", None)
+            if mention_id is not None and str(mention_id) not in ids:
+                ids.append(str(mention_id))
+        return ids
+
+    @staticmethod
+    def _resolve_bot_self_id(
+        bot: Client | None, mentions: Any = None, fallback: str = "qq_official"
+    ) -> str:
+        """Resolve this bot's id consistently across all QQ event types."""
+        mention_ids = QQOfficialPlatformAdapter._bot_mention_ids(mentions)
+        if mention_ids:
+            return mention_ids[0]
+        if bot is not None:
+            try:
+                robot = bot.client._connection.state.robot
+                robot_id = getattr(robot, "id", None)
+                if robot_id:
+                    return str(robot_id)
+            except Exception:
+                pass
+        return fallback
+
+    @staticmethod
     async def _parse_from_qqofficial(
         message: botpy.message.Message
         | botpy.message.GroupMessage
@@ -1148,11 +1182,14 @@ class QQOfficialPlatformAdapter(Platform):
                     message.author.user_openid,
                     getattr(message.author, "username", "") or "",
                 )
-                abm.message_str = QQOfficialPlatformAdapter._parse_face_message(
-                    (message.content or "").strip()
+                abm.self_id = QQOfficialPlatformAdapter._resolve_bot_self_id(bot)
+                raw_content = QQOfficialPlatformAdapter._strip_bot_mention_markup(
+                    (message.content or "").strip(), abm.self_id
                 )
-                abm.self_id = "unknown_selfid"
-                msg.append(At(qq="qq_official"))
+                abm.message_str = QQOfficialPlatformAdapter._parse_face_message(
+                    raw_content.strip()
+                )
+                msg.append(At(qq=abm.self_id))
                 msg.append(Plain(abm.message_str))
             await QQOfficialPlatformAdapter._append_attachments(
                 msg, message.attachments
@@ -1163,32 +1200,62 @@ class QQOfficialPlatformAdapter(Platform):
             message,
             botpy.message.DirectMessage,
         ):
-            if isinstance(message, botpy.message.Message):
-                abm.self_id = str(message.mentions[0].id)
-            else:
-                abm.self_id = ""
-
+            mentions = getattr(message, "mentions", None) or []
+            abm.self_id = QQOfficialPlatformAdapter._resolve_bot_self_id(bot, mentions)
+            bot_mentions = QQOfficialPlatformAdapter._bot_mention_ids(mentions)
+            raw_content = message.content or ""
+            strip_ids = list(bot_mentions)
+            if not strip_ids and mentions:
+                first_mention_id = getattr(mentions[0], "id", None)
+                if first_mention_id is not None:
+                    strip_ids = [str(first_mention_id)]
+            if not strip_ids and abm.self_id:
+                strip_ids = [abm.self_id]
+            for mention_id in strip_ids:
+                raw_content = QQOfficialPlatformAdapter._strip_bot_mention_markup(
+                    raw_content, mention_id
+                )
             plain_content = QQOfficialPlatformAdapter._parse_face_message(
-                QQOfficialPlatformAdapter._strip_bot_mention_markup(
-                    message.content,
-                    str(abm.self_id),
-                ).strip()
+                raw_content.strip()
             )
 
             await QQOfficialPlatformAdapter._append_attachments(
                 msg, message.attachments
             )
-            abm.message = msg
             abm.message_str = plain_content
             abm.sender = MessageMember(
                 str(message.author.id),
                 str(message.author.username),
             )
-            if isinstance(message, botpy.message.DirectMessage):
-                msg.append(At(qq="qq_official"))
-            msg.append(Plain(plain_content))
-
             if isinstance(message, botpy.message.Message):
+                mention_names = {
+                    str(mention.id): str(
+                        getattr(mention, "username", "") or ""
+                    )
+                    for mention in mentions
+                    if getattr(mention, "id", None) is not None
+                }
+                if force_group_mention or bot_mentions:
+                    components = (
+                        QQOfficialPlatformAdapter._parse_ordered_mentions(
+                            message.content or "", mention_names
+                        )
+                    )
+                    if not any(
+                        isinstance(component, At) and component.qq == abm.self_id
+                        for component in components
+                    ):
+                        msg.append(
+                            At(
+                                qq=abm.self_id,
+                                name=mention_names.get(abm.self_id, ""),
+                            )
+                        )
+                    msg.extend(components)
+                    if not components:
+                        msg.append(Plain(plain_content))
+                else:
+                    msg.append(Plain(plain_content))
                 raw_data = getattr(message, "raw_data", {})
                 channel_name = getattr(message, "channel_name", None)
                 if not channel_name and isinstance(raw_data, dict):
@@ -1197,6 +1264,11 @@ class QQOfficialPlatformAdapter(Platform):
                     group_id=message.channel_id,
                     group_name=str(channel_name) if channel_name else None,
                 )
+            else:
+                msg.append(At(qq=abm.self_id))
+                msg.append(Plain(plain_content))
+            abm.message = msg
+
         else:
             raise ValueError(f"Unknown message type: {message_type}")
         if not abm.self_id:
