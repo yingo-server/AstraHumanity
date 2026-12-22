@@ -21,7 +21,7 @@ from astrbot.core.i18n import get_config_locale
 from astrbot.core.knowledge_base.kb_mgr import KnowledgeBaseManager
 from astrbot.core.llm_error_messages import LLM_ERROR_MESSAGES
 from astrbot.core.message.message_event_result import MessageChain
-from astrbot.core.persona_mgr import PersonaManager
+from astrbot.core.persona_contract import PersonaManagerProtocol
 from astrbot.core.platform import Platform
 from astrbot.core.platform.astr_message_event import (
     AstrMessageEvent,
@@ -156,7 +156,7 @@ class Context:
         platform_manager: PlatformManagerProtocol,
         conversation_manager: ConversationManager,
         message_history_manager: PlatformMessageHistoryManager,
-        persona_manager: PersonaManager,
+        persona_manager: PersonaManagerProtocol,
         astrbot_config_mgr: AstrBotConfigManager,
         knowledge_base_manager: KnowledgeBaseManager,
         cron_manager: CronJobManager,
