@@ -716,7 +716,10 @@ export function useProviderSources(options: UseProviderSourcesOptions) {
     if (path === 'newhuman.creation.provider_id') return 'creation'
     if (path === 'newhuman.summary.provider_id') return 'summary'
     if (path === 'newhuman.postprocess.provider_id') return 'postprocess'
-    if (path === 'agent.config.model.provider_id') return 'chat'
+    if (
+      path === 'agent.config.model.provider_id'
+      || path === 'agent.config.model.fallback_provider_ids'
+    ) return 'chat'
     if (path.endsWith('image_caption_provider_id')) return 'caption'
     if (path === 'provider_stt_settings.provider_id') return 'stt'
     if (path === 'provider_tts_settings.provider_id') return 'tts'
@@ -755,6 +758,24 @@ export function useProviderSources(options: UseProviderSourcesOptions) {
             continue
           }
           add(sceneForProviderPath(nextPath), value)
+          continue
+        }
+        if (
+          (key === 'provider_ids' || key.endsWith('_provider_ids'))
+          && Array.isArray(value)
+        ) {
+          if (
+            nextPath === 'agent.config.model.fallback_provider_ids'
+            && cfg?.agent?.runtime
+            && cfg.agent.runtime !== 'astrbot'
+          ) {
+            continue
+          }
+          for (const item of value) {
+            if (typeof item === 'string') {
+              add(sceneForProviderPath(nextPath), item)
+            }
+          }
           continue
         }
         if (value && typeof value === 'object' && !Array.isArray(value)) {

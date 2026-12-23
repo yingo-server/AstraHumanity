@@ -2301,16 +2301,25 @@ class ProviderConfigService:
             if not isinstance(key, str):
                 continue
             path = f"{prefix}.{key}" if prefix else key
-            if (
+            is_scalar_ref = (
                 (key == "provider_id" or key.endswith("_provider_id"))
                 and isinstance(item, str)
                 and item == provider_id
-            ):
+            )
+            is_list_ref = (
+                (key == "provider_ids" or key.endswith("_provider_ids"))
+                and isinstance(item, list)
+                and provider_id in item
+            )
+            if is_scalar_ref or is_list_ref:
                 if path == "newhuman.postprocess.provider_id":
                     postprocess = (root.get("newhuman") or {}).get("postprocess") or {}
                     if postprocess.get("enable") is False:
                         continue
-                if path == "agent.config.model.provider_id":
+                if path in (
+                    "agent.config.model.provider_id",
+                    "agent.config.model.fallback_provider_ids",
+                ):
                     runtime = (root.get("agent") or {}).get("runtime")
                     if runtime and runtime != "astrbot":
                         continue
