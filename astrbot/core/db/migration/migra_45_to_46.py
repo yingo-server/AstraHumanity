@@ -25,20 +25,26 @@ async def migrate_45_to_46(acm: AstrBotConfigManager, ucr: UmopConfigRouter) -> 
 
     logger.info("Starting migration from version 4.5 to 4.6")
 
-    # extract umo->conf_id mapping
+    # Build the migrated mapping without mutating live state before persistence.
     umo_to_conf_id = {}
+    migrated_data = {}
     for conf_id, conf_info in abconf_data.items():
         if isinstance(conf_info, dict) and "umop" in conf_info:
-            umop_ls = conf_info.pop("umop")
-            if not isinstance(umop_ls, list):
-                continue
-            for umo in umop_ls:
-                if isinstance(umo, str) and umo not in umo_to_conf_id:
-                    umo_to_conf_id[umo] = conf_id
+            umop_ls = conf_info.get("umop")
+            cleaned = {k: v for k, v in conf_info.items() if k != "umop"}
+            migrated_data[conf_id] = cleaned
+            if isinstance(umop_ls, list):
+                for umo in umop_ls:
+                    if isinstance(umo, str) and umo not in umo_to_conf_id:
+                        umo_to_conf_id[umo] = conf_id
+        else:
+            migrated_data[conf_id] = conf_info
 
-    # update the abconf data
-    await sp.global_put("abconf_mapping", abconf_data)
-    # update the umop config router
+    # Persist routing first; if the later mapping write fails, the untouched
+    # umop field makes a retry idempotent instead of losing routes.
     await ucr.update_routing_data(umo_to_conf_id)
+    await sp.global_put("abconf_mapping", migrated_data)
+    abconf_data.clear()
+    abconf_data.update(migrated_data)
 
     logger.info("Migration from version 45 to 46 completed successfully")

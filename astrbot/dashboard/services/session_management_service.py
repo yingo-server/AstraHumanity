@@ -288,10 +288,31 @@ class SessionManagementService:
         plugin_manager = getattr(self.core_lifecycle, "plugin_manager", None)
         kb_manager = getattr(self.core_lifecycle, "kb_manager", None)
 
-        available_personas = [
-            {"name": p["name"], "prompt": p.get("prompt", "")}
-            for p in getattr(persona_mgr, "personas_v3", [])
-        ]
+        available_personas = []
+        if persona_mgr is not None:
+            get_all = getattr(persona_mgr, "get_all_personas", None)
+            if callable(get_all):
+                try:
+                    persona_records = await get_all()
+                    available_personas = [
+                        {
+                            "name": getattr(p, "name", None)
+                            or getattr(p, "persona_id", "")
+                            or getattr(p, "id", ""),
+                            "prompt": getattr(p, "system_prompt", "")
+                            or getattr(p, "prompt", ""),
+                        }
+                        for p in persona_records or []
+                    ]
+                except Exception:
+                    logger.warning(
+                        "Failed to list personas for session rules", exc_info=True
+                    )
+            if not available_personas:
+                available_personas = [
+                    {"name": p["name"], "prompt": p.get("prompt", "")}
+                    for p in getattr(persona_mgr, "personas_v3", [])
+                ]
         available_plugins = []
         if plugin_manager and getattr(plugin_manager, "context", None):
             available_plugins = [

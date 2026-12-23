@@ -21,6 +21,10 @@ from astrbot.core.db.po import (
     DashboardTrustedDevice,
     InteractiveViewActionRecord,
     InteractiveViewRecord,
+    NHMeta,
+    NHPersona,
+    NHPersonaMessage,
+    NHPersonaObjective,
     Persona,
     PersonaFolder,
     PlatformMessageHistory,
@@ -77,6 +81,10 @@ MAIN_DB_MODELS: dict[str, type[SQLModel]] = {
     "umo_aliases": UmoAlias,
     "umo_senders": UmoSender,
     "api_keys": ApiKey,
+    "nh_meta": NHMeta,
+    "nh_personas": NHPersona,
+    "nh_persona_messages": NHPersonaMessage,
+    "nh_persona_objectives": NHPersonaObjective,
 }
 
 # Device trust must be re-established after restore, never copied from a backup.

@@ -24,45 +24,42 @@ class PersonaServiceError(Exception):
         super().__init__(message)
         self.status_code = status_code
 
+_OPTIONAL_BACKEND_FIELD_DEFAULTS = {
+    "folder_id": None,
+    "sort_order": 0,
+    "chat_prefix_prompt": None,
+    "postprocess_prompt": None,
+    "messages": None,
+    "objectives": None,
+}
 
-    _OPTIONAL_BACKEND_FIELD_DEFAULTS = {
-        "folder_id": None,
-        "sort_order": 0,
-        "chat_prefix_prompt": None,
-        "postprocess_prompt": None,
-        "messages": None,
-        "objectives": None,
-    }
-
-    @classmethod
-    def _prepare_backend_kwargs(
-        cls, method: Any, kwargs: dict[str, Any]
-    ) -> dict[str, Any]:
-        """Filter harmless defaults and reject unsupported meaningful fields."""
-        try:
-            signature = inspect.signature(method)
-        except (TypeError, ValueError):
-            return kwargs
-        if any(
-            parameter.kind is inspect.Parameter.VAR_KEYWORD
-            for parameter in signature.parameters.values()
-        ):
-            return kwargs
-        unsupported = [
-            key for key in kwargs if key not in signature.parameters
-        ]
-        for key in unsupported:
-            value = kwargs[key]
-            if (
-                key in cls._OPTIONAL_BACKEND_FIELD_DEFAULTS
-                and value == cls._OPTIONAL_BACKEND_FIELD_DEFAULTS[key]
-            ):
-                kwargs.pop(key)
-                continue
-            raise PersonaServiceError(
-                f"当前人格后端不支持字段: {key}", 501
-            )
+def _prepare_backend_kwargs(method: Any, kwargs: dict[str, Any]) -> dict[str, Any]:
+    """Filter harmless defaults and reject unsupported meaningful fields."""
+    try:
+        signature = inspect.signature(method)
+    except (TypeError, ValueError):
         return kwargs
+    if any(
+        parameter.kind is inspect.Parameter.VAR_KEYWORD
+        for parameter in signature.parameters.values()
+    ):
+        return kwargs
+    unsupported = [
+        key for key in kwargs if key not in signature.parameters
+    ]
+    for key in unsupported:
+        value = kwargs[key]
+        if (
+            key in _OPTIONAL_BACKEND_FIELD_DEFAULTS
+            and value == _OPTIONAL_BACKEND_FIELD_DEFAULTS[key]
+        ):
+            kwargs.pop(key)
+            continue
+        raise PersonaServiceError(
+            f"当前人格后端不支持字段: {key}", 501
+        )
+    return kwargs
+
 
 class PersonaService:
     def __init__(self, core_lifecycle: AstrBotCoreLifecycle) -> None:
@@ -239,7 +236,7 @@ class PersonaService:
             existing = None
         if existing is not None:
             raise PersonaServiceError(f"人格 {persona_id} 已存在", 409)
-        create_kwargs = self._prepare_backend_kwargs(
+        create_kwargs = _prepare_backend_kwargs(
             self.persona_mgr.create_persona, create_kwargs
         )
         try:
@@ -306,7 +303,7 @@ class PersonaService:
             await self.persona_mgr.get_persona(persona_id)
         except ValueError as exc:
             raise PersonaServiceError("人格不存在", 404) from exc
-        update_kwargs = self._prepare_backend_kwargs(
+        update_kwargs = _prepare_backend_kwargs(
             self.persona_mgr.update_persona, update_kwargs
         )
         try:

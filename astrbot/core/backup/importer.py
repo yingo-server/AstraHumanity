@@ -622,11 +622,15 @@ class AstrBotImporter:
                             backup_path = f"{self.config_path}.bak"
                             shutil.copy2(self.config_path, backup_path)
 
-                        with open(self.config_path, "wb") as f:
+                        tmp_path = f"{self.config_path}.restore.tmp"
+                        with open(tmp_path, "wb") as f:
                             f.write(config_content)
+                            f.flush()
+                            os.fsync(f.fileno())
+                        os.replace(tmp_path, self.config_path)
                         result.imported_files["config"] = 1
                     except Exception as e:
-                        result.add_warning(f"导入配置文件失败: {e}")
+                        result.add_error(f"导入配置文件失败: {e}")
 
                 if "config/mcp_server.json" in zf.namelist():
                     try:

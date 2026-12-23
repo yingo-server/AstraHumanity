@@ -796,3 +796,43 @@ class Platform:
 @dataclass
 class Stats:
     platform: list[Platform] = field(default_factory=list)
+
+# Dynamic persona layer tables stored in the same host database.  They are
+# declared here so backup/restore treats them as first-class host-owned tables.
+class NHMeta(SQLModel, table=True):
+    __tablename__: str = "nh_meta"
+
+    key: str = Field(primary_key=True)
+    value: str = ""
+
+class NHPersona(SQLModel, table=True):
+    __tablename__: str = "nh_personas"
+
+    persona_id: str = Field(primary_key=True)
+    name: str = ""
+    base_prompt: str | None = None
+    chat_prefix_prompt: str | None = None
+    postprocess_prompt: str | None = None
+    created_at: str = ""
+    updated_at: str = ""
+    extra_json: str = "{}"
+
+class NHPersonaMessage(SQLModel, table=True):
+    __tablename__: str = "nh_persona_messages"
+
+    id: int | None = Field(default=None, primary_key=True)
+    persona_id: str
+    seq: int
+    role: str
+    content: str
+    created_at: str = ""
+
+class NHPersonaObjective(SQLModel, table=True):
+    __tablename__: str = "nh_persona_objectives"
+
+    id: int | None = Field(default=None, primary_key=True)
+    persona_id: str
+    seq: int
+    round_index: int = 0
+    text: str
+    created_at: str = ""

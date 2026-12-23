@@ -4,7 +4,7 @@ The persona layer lives in the same SQLite database as AstrBot
 (``data_v4.db``) but in its own ``nh_*`` tables, so the old ``personas``
 table can be dropped later without touching these rows.
 
-Tables (created on first use, schema version tracked in ``PRAGMA user_version``):
+Tables (created on first use; column additions are reconciled via ``PRAGMA table_info``):
 
 * ``nh_personas``           — one row per persona: name, prompt overrides,
   legacy attributes (JSON) and timestamps
