@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
+import inspect
 import logging
 
 from astrbot.core.core_lifecycle import AstrBotCoreLifecycle
@@ -23,6 +24,45 @@ class PersonaServiceError(Exception):
         super().__init__(message)
         self.status_code = status_code
 
+
+    _OPTIONAL_BACKEND_FIELD_DEFAULTS = {
+        "folder_id": None,
+        "sort_order": 0,
+        "chat_prefix_prompt": None,
+        "postprocess_prompt": None,
+        "messages": None,
+        "objectives": None,
+    }
+
+    @classmethod
+    def _prepare_backend_kwargs(
+        cls, method: Any, kwargs: dict[str, Any]
+    ) -> dict[str, Any]:
+        """Filter harmless defaults and reject unsupported meaningful fields."""
+        try:
+            signature = inspect.signature(method)
+        except (TypeError, ValueError):
+            return kwargs
+        if any(
+            parameter.kind is inspect.Parameter.VAR_KEYWORD
+            for parameter in signature.parameters.values()
+        ):
+            return kwargs
+        unsupported = [
+            key for key in kwargs if key not in signature.parameters
+        ]
+        for key in unsupported:
+            value = kwargs[key]
+            if (
+                key in cls._OPTIONAL_BACKEND_FIELD_DEFAULTS
+                and value == cls._OPTIONAL_BACKEND_FIELD_DEFAULTS[key]
+            ):
+                kwargs.pop(key)
+                continue
+            raise PersonaServiceError(
+                f"当前人格后端不支持字段: {key}", 501
+            )
+        return kwargs
 
 class PersonaService:
     def __init__(self, core_lifecycle: AstrBotCoreLifecycle) -> None:
@@ -199,6 +239,9 @@ class PersonaService:
             existing = None
         if existing is not None:
             raise PersonaServiceError(f"人格 {persona_id} 已存在", 409)
+        create_kwargs = self._prepare_backend_kwargs(
+            self.persona_mgr.create_persona, create_kwargs
+        )
         try:
             persona = await self.persona_mgr.create_persona(**create_kwargs)
         except ValueError as exc:
@@ -206,8 +249,6 @@ class PersonaService:
             raise PersonaServiceError(
                 message, 409 if "already exists" in message.lower() else 400
             ) from exc
-        except TypeError as exc:
-            raise PersonaServiceError("当前人格后端不支持所请求的人格字段", 501) from exc
 
         return {
             "message": "人格创建成功",
@@ -265,14 +306,15 @@ class PersonaService:
             await self.persona_mgr.get_persona(persona_id)
         except ValueError as exc:
             raise PersonaServiceError("人格不存在", 404) from exc
+        update_kwargs = self._prepare_backend_kwargs(
+            self.persona_mgr.update_persona, update_kwargs
+        )
         try:
             await self.persona_mgr.update_persona(**update_kwargs)
         except (PersonaNotFoundError, ValueError) as exc:
             if isinstance(exc, PersonaNotFoundError) or "不存在" in str(exc):
                 raise PersonaServiceError("人格不存在", 404) from exc
             raise PersonaServiceError(str(exc) or "人格更新失败", 400) from exc
-        except TypeError as exc:
-            raise PersonaServiceError("当前人格后端不支持所请求的人格字段", 501) from exc
         return {"message": "人格更新成功"}
 
     async def delete_persona(self, data: object) -> dict:
