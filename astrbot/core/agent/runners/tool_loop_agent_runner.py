@@ -256,6 +256,17 @@ class ToolLoopAgentRunner(BaseAgentRunner[TContext]):
         except Exception as e:
             logger.error(f"Error in on_llm_response hook: {e}", exc_info=True)
             clear_llm_response(llm_resp)
+        try:
+            outcome = await process_response_guards(
+                self.run_context.context, llm_resp
+            )
+            if outcome.blocked:
+                clear_llm_response(llm_resp)
+                clear_response_reasoning(self.run_context.context.event)
+        except Exception as e:
+            logger.error(f"response guard finalization failed: {e}", exc_info=True)
+            clear_llm_response(llm_resp)
+            clear_response_reasoning(self.run_context.context.event)
 
         reviewed: list = []
         if llm_resp.reasoning_content:

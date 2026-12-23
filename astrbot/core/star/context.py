@@ -814,13 +814,9 @@ class Context:
             如果工具已存在，会替换已存在的工具。
         """
         tool_name = {tool.name for tool in self.provider_manager.llm_tools.func_list}
-        module_path = ""
         for tool in tools:
-            if not module_path:
-                tool.handler_module_path = _resolve_tool_handler_module_path(tool)
-                module_path = tool.handler_module_path
-            else:
-                tool.handler_module_path = module_path
+            module_path = _resolve_tool_handler_module_path(tool)
+            tool.handler_module_path = module_path
             logger.info(
                 f"plugin(module_path {module_path}) added LLM tool: {tool.name}"
             )
@@ -829,6 +825,7 @@ class Context:
                 logger.warning("Replacing existing LLM tool: " + tool.name)
                 self.provider_manager.llm_tools.remove_func(tool.name)
             self.provider_manager.llm_tools.func_list.append(tool)
+            tool_name.add(tool.name)
 
     def register_web_api(
         self,

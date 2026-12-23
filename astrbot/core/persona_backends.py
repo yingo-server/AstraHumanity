@@ -64,6 +64,7 @@ def create_persona_manager(
             ", ".join(available_persona_backends()),
         )
         key = "newhuman"
+        factory = _PERSONA_BACKENDS.get(key)
     if factory is None:
         if key == "newhuman":
             from astrbot.core.newhuman.backend import build_newhuman_persona_manager

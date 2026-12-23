@@ -175,7 +175,7 @@ async def begin_main_agent(
     parent = SubAgentContext(
         context=original.context,
         event=original.event,
-        extra=original.extra,
+        extra=dict(original.extra),
         permissions=original.permissions,
         plugin_tools=original.plugin_tools,
         plugin_skills=original.plugin_skills,

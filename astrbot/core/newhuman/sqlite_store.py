@@ -213,6 +213,114 @@ class SQLitePersonaStore:
                 await self._migrate(db)
             self._initialized = True
 
+    async def load_legacy_personas(
+        self,
+    ) -> list[tuple[str, str | None, dict[str, Any]]] | None:
+        """Read legacy ``personas`` rows through the store connection.
+
+        Returns ``None`` once the one-time migration marker is set.  The store
+        remains the sole owner of ``nh_meta`` and uses the same connection
+        settings/transaction discipline as other persona writes.
+        """
+        await self.initialize()
+        async with self._connect() as db:
+            db.row_factory = aiosqlite.Row
+            await db.execute("BEGIN")
+            try:
+                row = await (
+                    await db.execute(
+                        "SELECT value FROM nh_meta WHERE key = 'legacy_personas_migrated'"
+                    )
+                ).fetchone()
+                if row is not None and row[0] == "1":
+                    await db.execute("COMMIT")
+                    return None
+                exists = await (
+                    await db.execute(
+                        "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'personas'"
+                    )
+                ).fetchone()
+                if exists is None:
+                    await db.execute("COMMIT")
+                    return []
+                cols = {
+                    r[1]
+                    for r in await (
+                        await db.execute("PRAGMA table_info(personas)")
+                    ).fetchall()
+                }
+                wanted = (
+                    "persona_id",
+                    "system_prompt",
+                    "begin_dialogs",
+                    "tools",
+                    "skills",
+                    "custom_error_message",
+                    "folder_id",
+                    "sort_order",
+                )
+                select = ", ".join(c for c in wanted if c in cols)
+                order = " ORDER BY id" if "id" in cols else ""
+                rows = []
+                if "persona_id" in cols and select:
+                    rows = await (
+                        await db.execute(f"SELECT {select} FROM personas{order}")
+                    ).fetchall()
+                await db.execute("COMMIT")
+            except BaseException:
+                await _quiet_rollback(db)
+                raise
+
+        def loads(value: Any) -> Any:
+            if value is None or isinstance(value, (list, dict)):
+                return value
+            try:
+                return json.loads(value)
+            except (TypeError, ValueError):
+                return None
+
+        imported: list[tuple[str, str | None, dict[str, Any]]] = []
+        seen: set[str] = set()
+        for raw in rows:
+            pid = str(raw["persona_id"] or "").strip()
+            if not pid or pid in seen:
+                continue
+            seen.add(pid)
+            extra: dict[str, Any] = {}
+            keys = set(raw.keys())
+            for key in ("begin_dialogs", "tools", "skills"):
+                if key in keys:
+                    parsed = loads(raw[key])
+                    if parsed is not None:
+                        extra[key] = parsed
+            if "custom_error_message" in keys and raw["custom_error_message"] is not None:
+                extra["custom_error_message"] = raw["custom_error_message"]
+            if "folder_id" in keys and raw["folder_id"] is not None:
+                extra["folder_id"] = raw["folder_id"]
+            if "sort_order" in keys and raw["sort_order"] is not None:
+                try:
+                    extra["sort_order"] = int(raw["sort_order"])
+                except (TypeError, ValueError):
+                    pass
+            prompt = str(raw["system_prompt"] or "") if "system_prompt" in keys else ""
+            imported.append((pid, prompt, extra))
+        return imported
+
+    async def mark_legacy_personas_migrated(self) -> None:
+        """Persist the one-time legacy persona import marker."""
+        await self.initialize()
+        async with self._connect() as db:
+            await db.execute("BEGIN IMMEDIATE")
+            try:
+                await db.execute(
+                    "INSERT INTO nh_meta (key, value) VALUES ('legacy_personas_migrated', '1') "
+                    "ON CONFLICT(key) DO UPDATE SET value = '1'"
+                )
+                await db.execute("COMMIT")
+            except BaseException:
+                await _quiet_rollback(db)
+                raise
+
     async def list(self) -> list[PersonaContext]:
         await self.initialize()
         async with self._connect() as db:

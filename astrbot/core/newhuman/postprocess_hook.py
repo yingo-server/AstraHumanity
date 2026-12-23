@@ -443,7 +443,7 @@ async def postprocess_agent_response(
 
     if result.decision is Decision.REWRITE:
         max_rewrite = max(
-            min(len(candidate) * 2, MAX_CANDIDATE_CHARS * MAX_REVIEW_SEGMENTS),
+            min(len(candidate) * 2, MAX_CANDIDATE_CHARS * pp_max_segments),
             2000,
         )
         if len(result.text) > max_rewrite:
