@@ -527,59 +527,69 @@ class PluginService:
         return failed, plugin_id if failed else None
 
     @staticmethod
-    def validate_remote_url(value: object, *, label: str = "URL") -> str:
-        """Validate an http(s) URL and reject obvious local/private targets."""
-        import ipaddress
-        from urllib.parse import urlsplit
+    def _translate_url_error(exc: Exception, *, label: str, proxy: bool = False) -> str:
+        from astrbot.core.utils.security.url import UnsafeURLError
 
-        text = str(value or "").strip()
-        if not text:
-            raise PluginServiceError(f"缺少{label}")
-        parsed = urlsplit(text)
-        if parsed.scheme.lower() not in {"http", "https"} or not parsed.hostname:
-            raise PluginServiceError(f"无效的{label}")
-        host = parsed.hostname.lower().strip("[]")
-        if host in {"localhost", "metadata.google.internal"} or host.endswith(".localhost"):
-            raise PluginServiceError(f"{label} 不允许指向本地地址")
+        reason = getattr(exc, "reason", "")
+        if proxy:
+            if reason == "invalid":
+                return "无效的代理地址"
+            if reason == "resolve_failed":
+                return "代理地址无法解析"
+            if reason in {"local", "non_public"}:
+                return "代理地址不允许指向内网或回环地址"
+            return "无效的代理地址"
+        if reason == "required":
+            return f"缺少{label}"
+        if reason == "invalid":
+            return f"无效的{label}"
+        if reason == "resolve_failed":
+            return f"{label} 无法解析"
+        if reason in {"local", "non_public"}:
+            return f"{label} 不允许指向内网或回环地址"
+        return f"无效的{label}"
+
+    @staticmethod
+    def validate_remote_url(value: object, *, label: str = "URL") -> str:
+        """Validate an http(s) URL and reject local/private targets."""
+        from astrbot.core.utils.security.url import UnsafeURLError, validate_public_url
+
         try:
-            ip = ipaddress.ip_address(host)
-        except ValueError:
-            ip = None
-        if ip is not None and not ip.is_global:
-            raise PluginServiceError(f"{label} 不允许指向内网或回环地址")
-        return text
+            return validate_public_url(value, label=label, allow_unresolved=True)
+        except UnsafeURLError as exc:
+            raise PluginServiceError(
+                PluginService._translate_url_error(exc, label=label)
+            ) from exc
 
     @staticmethod
     def validate_proxy_url(value: object) -> str:
-        import ipaddress
-        from urllib.parse import urlsplit
+        from astrbot.core.utils.security.url import UnsafeURLError, validate_public_url
 
         text = str(value or "").strip().removesuffix("/")
         if not text:
             return ""
-        parsed = urlsplit(text)
-        if parsed.scheme.lower() not in {"http", "https", "socks5", "socks5h"} or not parsed.hostname:
-            raise PluginServiceError("无效的代理地址")
-        host = parsed.hostname.lower().strip("[]")
-        if host in {"localhost", "metadata.google.internal"} or host.endswith(".localhost"):
-            raise PluginServiceError("代理地址不允许指向本地")
         try:
-            ip = ipaddress.ip_address(host)
-        except ValueError:
-            ip = None
-        if ip is not None and not ip.is_global:
-            raise PluginServiceError("代理地址不允许指向内网或回环地址")
-        return text
+            return validate_public_url(
+                text,
+                label="代理地址",
+                schemes=("http", "https", "socks5", "socks5h"),
+                allow_unresolved=True,
+            )
+        except UnsafeURLError as exc:
+            raise PluginServiceError(
+                PluginService._translate_url_error(exc, label="代理地址", proxy=True)
+            ) from exc
 
     @staticmethod
     def validate_repo_location(value: object, *, label: str = "插件仓库地址") -> str:
-        """Validate a git/HTTP plugin repository location.
-
-        HTTP(S) locations use the SSRF validation; scp-style ``git@host:path``
-        and ssh URLs are accepted only for public literal host names/IPs.
-        """
-        import ipaddress
+        """Validate a git/HTTP plugin repository location."""
         from urllib.parse import urlsplit
+
+        from astrbot.core.utils.security.url import (
+            UnsafeURLError,
+            ensure_public_host,
+            validate_public_url,
+        )
 
         text = str(value or "").strip()
         if not text:
@@ -591,16 +601,18 @@ class PluginService:
             parsed = urlsplit(text)
             host = parsed.hostname or ""
         else:
-            return PluginService.validate_remote_url(text, label=label)
-        host = host.lower().strip("[]")
-        if not host or host in {"localhost", "metadata.google.internal"} or host.endswith(".localhost"):
-            raise PluginServiceError(f"{label} 不允许指向本地地址")
+            try:
+                return validate_public_url(text, label=label, allow_unresolved=True)
+            except UnsafeURLError as exc:
+                raise PluginServiceError(
+                    PluginService._translate_url_error(exc, label=label)
+                ) from exc
         try:
-            ip = ipaddress.ip_address(host)
-        except ValueError:
-            ip = None
-        if ip is not None and not ip.is_global:
-            raise PluginServiceError(f"{label} 不允许指向内网或回环地址")
+            ensure_public_host(host, label=label, allow_unresolved=True)
+        except UnsafeURLError as exc:
+            raise PluginServiceError(
+                PluginService._translate_url_error(exc, label=label)
+            ) from exc
         return text
 
     @staticmethod

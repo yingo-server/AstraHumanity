@@ -67,17 +67,10 @@ def _get_major_version(version_str: str) -> str:
 
 
 def _validate_path_within(target_path: Path, base_dir: Path) -> bool:
-    """Validate that target_path is within base_dir after resolving symlinks.
+    """Delegate path containment to the shared security helper."""
+    from astrbot.core.utils.security.paths import is_path_within
 
-    Prevents path traversal attacks (CWE-22) by ensuring the resolved
-    target path is relative to the resolved base directory.
-    """
-    try:
-        resolved = target_path.resolve(strict=False)
-        base_resolved = base_dir.resolve(strict=False)
-        return resolved.is_relative_to(base_resolved)
-    except (OSError, ValueError):
-        return False
+    return is_path_within(target_path, base_dir, allow_equal=True)
 
 
 CMD_CONFIG_FILE_PATH = os.path.join(get_astrbot_data_path(), "cmd_config.json")

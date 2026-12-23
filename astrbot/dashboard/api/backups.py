@@ -51,11 +51,17 @@ def _ok_result(result):
 
 
 def _safe_backup_filename(filename: str | None) -> str:
+    from astrbot.core.utils.security.paths import (
+        PathBoundaryError,
+        validate_leaf_name,
+    )
+
     if not filename:
         raise BackupServiceError("缺少参数 filename")
-    if ".." in filename or "/" in filename or "\\" in filename:
-        raise BackupServiceError("文件名包含非法路径字符")
-    return filename
+    try:
+        return validate_leaf_name(filename)
+    except PathBoundaryError as exc:
+        raise BackupServiceError("文件名包含非法路径字符") from exc
 
 
 async def _json_or_empty(request: Request) -> dict:

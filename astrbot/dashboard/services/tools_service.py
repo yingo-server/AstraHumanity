@@ -102,6 +102,7 @@ class ToolsService:
     def __init__(self, core_lifecycle: AstrBotCoreLifecycle) -> None:
         self.tool_mgr = core_lifecycle.provider_manager.llm_tools
         self._tool_settings_lock = asyncio.Lock()
+        self._mcp_config_lock = asyncio.Lock()
 
     def rollback_mcp_server(self, name: str) -> bool:
         try:
@@ -171,6 +172,10 @@ class ToolsService:
         return dict(server_config)
 
     async def add_mcp_server(self, server_data: Any) -> str:
+        async with self._mcp_config_lock:
+            return await self._add_mcp_server_unlocked(server_data)
+
+    async def _add_mcp_server_unlocked(self, server_data: Any) -> str:
         try:
             name = server_data.get("name", "")
             if not name:
@@ -214,6 +219,10 @@ class ToolsService:
             raise ToolsServiceError(f"Failed to add MCP server: {exc!s}") from exc
 
     async def update_mcp_server(self, server_data: Any) -> str:
+        async with self._mcp_config_lock:
+            return await self._update_mcp_server_unlocked(server_data)
+
+    async def _update_mcp_server_unlocked(self, server_data: Any) -> str:
         try:
             name = server_data.get("name", "")
             old_name = server_data.get("oldName") or name
@@ -291,6 +300,10 @@ class ToolsService:
             raise ToolsServiceError(f"Failed to update MCP server: {exc!s}") from exc
 
     async def delete_mcp_server(self, server_data: Any) -> str:
+        async with self._mcp_config_lock:
+            return await self._delete_mcp_server_unlocked(server_data)
+
+    async def _delete_mcp_server_unlocked(self, server_data: Any) -> str:
         try:
             name = server_data.get("name", "")
 

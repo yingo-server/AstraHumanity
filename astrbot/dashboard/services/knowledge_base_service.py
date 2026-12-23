@@ -955,9 +955,9 @@ class KnowledgeBaseService:
         if len(raw_urls) > 20:
             raise KnowledgeBaseServiceError("单次最多导入 20 个 URL")
 
-        from astrbot.dashboard.services.stat_service import (
-            StatServiceError,
-            _validate_public_http_url,
+        from astrbot.core.utils.security.url import (
+            UnsafeURLError,
+            validate_public_url,
         )
 
         urls: list[str] = []
@@ -965,9 +965,13 @@ class KnowledgeBaseService:
             if not isinstance(raw, str):
                 raise KnowledgeBaseServiceError("URL 必须是字符串")
             try:
-                urls.append(_validate_public_http_url(raw, "URL"))
-            except StatServiceError as exc:
-                raise KnowledgeBaseServiceError(str(exc)) from exc
+                urls.append(
+                    validate_public_url(raw, label="URL", strip_trailing_slash=True)
+                )
+            except UnsafeURLError as exc:
+                raise KnowledgeBaseServiceError(
+                    "URL 必须指向公网 http(s) 地址"
+                ) from exc
 
         kb_helper = await self.get_kb_manager().get_kb(kb_id)
         if not kb_helper:

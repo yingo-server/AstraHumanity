@@ -28,39 +28,24 @@ async def call_pip_install(*args, **kwargs):
 
 
 def _validate_update_proxy(value: object) -> str | None:
-    import ipaddress
-    from urllib.parse import urlsplit
+    from astrbot.core.utils.security.url import (
+        UnsafeURLError,
+        validate_public_url,
+    )
 
     text = str(value or "").strip().rstrip("/")
     if not text:
         return None
-    parsed = urlsplit(text)
-    if parsed.scheme.lower() not in {"http", "https"} or not parsed.hostname:
-        raise UpdateServiceError("无效的代理地址")
-    host = parsed.hostname.lower().strip("[]").rstrip(".")
-    if host in {"localhost", "metadata.google.internal"} or host.endswith(".localhost"):
-        raise UpdateServiceError("代理地址不允许指向本地")
     try:
-        ips = [ipaddress.ip_address(host)]
-    except ValueError:
-        import socket
-
-        try:
-            infos = socket.getaddrinfo(host, None)
-        except OSError as exc:
+        return validate_public_url(text, label="代理地址")
+    except UnsafeURLError as exc:
+        if exc.reason == "invalid":
+            raise UpdateServiceError("无效的代理地址") from exc
+        if exc.reason == "resolve_failed":
             raise UpdateServiceError("代理地址无法解析") from exc
-        ips = []
-        for info in infos:
-            try:
-                ips.append(ipaddress.ip_address(info[4][0]))
-            except ValueError:
-                continue
-        if not ips:
-            raise UpdateServiceError("代理地址无法解析")
-    if any(not ip.is_global for ip in ips):
-        raise UpdateServiceError("代理地址不允许指向内网或回环地址")
-    return text
-
+        if exc.reason == "required":
+            return None
+        raise UpdateServiceError("代理地址不允许指向内网或回环地址") from exc
 
 @dataclass
 class UpdateServiceResult:

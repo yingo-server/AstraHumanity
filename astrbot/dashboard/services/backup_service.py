@@ -87,11 +87,28 @@ class BackupService:
 
     @staticmethod
     def _validate_backup_filename(filename: str | None, *, missing: str) -> str:
+        from astrbot.core.utils.security.paths import (
+            PathBoundaryError,
+            validate_leaf_name,
+        )
+
         if not filename:
             raise BackupServiceError(missing)
-        if ".." in filename or "/" in filename or "\\" in filename:
-            raise BackupServiceError("无效的文件名")
-        return filename
+        try:
+            return validate_leaf_name(filename)
+        except PathBoundaryError as exc:
+            raise BackupServiceError("无效的文件名") from exc
+
+    def _backup_path(self, filename: str):
+        from astrbot.core.utils.security.paths import (
+            PathBoundaryError,
+            resolve_within,
+        )
+
+        try:
+            return resolve_within(self.backup_dir, filename)
+        except PathBoundaryError as exc:
+            raise BackupServiceError("无效的文件名") from exc
 
     def _init_task(self, task_id: str, task_type: str, status: str = "pending") -> None:
         self.backup_tasks[task_id] = {
@@ -410,7 +427,7 @@ class BackupService:
         try:
             session = self.chunked_uploads.get_session(upload_id, owner=owner)
             Path(self.backup_dir).mkdir(parents=True, exist_ok=True)
-            output_path = os.path.join(self.backup_dir, session.filename)
+            output_path = self._backup_path(session.filename)
             file_size = await self.chunked_uploads.assemble(
                 upload_id, output_path, owner=owner
             )
@@ -462,8 +479,8 @@ class BackupService:
             payload.get("filename"),
             missing="缺少 filename 参数",
         )
-        zip_path = os.path.join(self.backup_dir, filename)
-        if not os.path.exists(zip_path):
+        zip_path = self._backup_path(filename)
+        if not zip_path.exists():
             raise BackupServiceError(f"备份文件不存在: {filename}")
 
         kb_manager = getattr(self.core_lifecycle, "kb_manager", None)
@@ -486,8 +503,8 @@ class BackupService:
                 "请先确认导入。导入将会清空并覆盖现有数据，此操作不可撤销。"
             )
 
-        zip_path = os.path.join(self.backup_dir, filename)
-        if not os.path.exists(zip_path):
+        zip_path = self._backup_path(filename)
+        if not zip_path.exists():
             raise BackupServiceError(f"备份文件不存在: {filename}")
 
         if self._import_in_progress:
@@ -621,10 +638,10 @@ class BackupService:
                 raise BackupServiceError("Token 无效")
 
         filename = self._validate_backup_filename(filename, missing="缺少参数 filename")
-        file_path = os.path.join(self.backup_dir, filename)
-        if not os.path.exists(file_path):
+        file_path = self._backup_path(filename)
+        if not file_path.exists():
             raise BackupServiceError("备份文件不存在")
-        return BackupDownload(path=file_path, filename=filename)
+        return BackupDownload(path=str(file_path), filename=filename)
 
     def delete_backup(self, data: object) -> tuple[dict | None, str | None]:
         payload = self._payload(data)
@@ -632,8 +649,8 @@ class BackupService:
             payload.get("filename"),
             missing="缺少参数 filename",
         )
-        file_path = os.path.join(self.backup_dir, filename)
-        if not os.path.exists(file_path):
+        file_path = self._backup_path(filename)
+        if not file_path.exists():
             raise BackupServiceError("备份文件不存在")
 
         os.remove(file_path)
@@ -656,12 +673,12 @@ class BackupService:
             raise BackupServiceError("新文件名无效")
 
         new_filename = f"{new_name}.zip"
-        old_path = os.path.join(self.backup_dir, filename)
-        if not os.path.exists(old_path):
+        old_path = self._backup_path(filename)
+        if not old_path.exists():
             raise BackupServiceError("备份文件不存在")
 
-        new_path = os.path.join(self.backup_dir, new_filename)
-        if os.path.exists(new_path):
+        new_path = self._backup_path(new_filename)
+        if new_path.exists():
             raise BackupServiceError(f"文件名 '{new_filename}' 已存在")
 
         os.rename(old_path, new_path)

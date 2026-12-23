@@ -58,39 +58,20 @@ class StatServiceError(Exception):
 
 def _validate_public_http_url(url: str | None, label: str) -> str:
     """Validate http(s) URL and reject local/private hosts including DNS results."""
-    import ipaddress
-    import socket
-    from urllib.parse import urlsplit
+    from astrbot.core.utils.security.url import UnsafeURLError, validate_public_url
 
-    text = str(url or "").strip().rstrip("/")
-    if not text:
-        raise StatServiceError(f"{label} is required")
-    parsed = urlsplit(text)
-    if parsed.scheme.lower() not in {"http", "https"} or not parsed.hostname:
-        raise StatServiceError(f"{label} must be a valid http(s) URL")
-    host = parsed.hostname.lower().strip("[]").rstrip(".")
-    if host in {"localhost", "metadata.google.internal"} or host.endswith(".localhost"):
-        raise StatServiceError(f"{label} must point to a public host")
     try:
-        literal_ips = [ipaddress.ip_address(host)]
-    except ValueError:
-        try:
-            infos = socket.getaddrinfo(host, None)
-        except OSError as exc:
+        return validate_public_url(
+            url, label=label, strip_trailing_slash=True
+        )
+    except UnsafeURLError as exc:
+        if exc.reason == "required":
+            raise StatServiceError(f"{label} is required") from exc
+        if exc.reason == "invalid":
+            raise StatServiceError(f"{label} must be a valid http(s) URL") from exc
+        if exc.reason == "resolve_failed":
             raise StatServiceError(f"{label} host cannot be resolved") from exc
-        literal_ips = []
-        for info in infos:
-            addr = info[4][0]
-            try:
-                literal_ips.append(ipaddress.ip_address(addr))
-            except ValueError:
-                continue
-        if not literal_ips:
-            raise StatServiceError(f"{label} host cannot be resolved")
-    if any(not ip.is_global for ip in literal_ips):
-        raise StatServiceError(f"{label} must point to a public host")
-    return text
-
+        raise StatServiceError(f"{label} must point to a public host") from exc
 
 # Speed tests download real payloads, so these budgets stop a single click
 # from pulling tens of megabytes.
