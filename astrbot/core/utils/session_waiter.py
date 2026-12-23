@@ -29,9 +29,13 @@ class SessionController:
         """上次保持(keep)开始时的超时时间"""
 
         self.history_chains: list[list[Comp.BaseMessageComponent]] = []
+        self._hold_task: asyncio.Task | None = None
 
     def stop(self, error: Exception | None = None) -> None:
         """立即结束这个会话"""
+        if self._hold_task is not None and not self._hold_task.done():
+            self._hold_task.cancel()
+        self._hold_task = None
         if self.current_event and not self.current_event.is_set():
             self.current_event.set()
         if not self.future.done():
@@ -75,7 +79,9 @@ class SessionController:
         self.current_event = new_event
         self.timeout = timeout
 
-        asyncio.create_task(self._holding(new_event, timeout))  # 开始新的 keep
+        if self._hold_task is not None and not self._hold_task.done():
+            self._hold_task.cancel()
+        self._hold_task = asyncio.create_task(self._holding(new_event, timeout))
 
     async def _holding(self, event: asyncio.Event, timeout: float) -> None:
         """等待事件结束或超时"""

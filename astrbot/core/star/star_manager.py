@@ -1931,7 +1931,13 @@ class PluginManager:
                             extra={"plugin_name": handler_plugin_name},
                         )
 
-            except BaseException as e:
+            except asyncio.CancelledError:
+                self._cleanup_plugin_state(root_dir_name, reserved)
+                if deferred_snapshot is not None:
+                    star_map[path] = deferred_snapshot
+                    star_registry.append(deferred_snapshot)
+                raise
+            except Exception as e:
                 plugin_logger.error(
                     f"----- Failed to load plugin {root_dir_name} -----"
                 )
