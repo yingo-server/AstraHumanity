@@ -14,8 +14,11 @@ need to know about storage, prompt templates or any particular persona module.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from typing import Any
+
+logger = logging.getLogger(__name__)
 
 _BUILTIN_PERSONA_BACKENDS = ("legacy", "newhuman")
 _PERSONA_BACKENDS: dict[str, Callable[..., Any]] = {}
@@ -49,11 +52,18 @@ def create_persona_manager(
     """Create the configured persona manager instance.
 
     ``None``/empty selects the dynamic persona layer for this fork.  ``legacy``
-    selects the upstream static-table manager; unknown names raise ValueError
-    instead of silently falling back so configuration mistakes are visible.
+    selects the upstream static-table manager.  Invalid values are logged and
+    fall back to the default backend rather than aborting host startup.
     """
-    key = (backend or "newhuman").strip().lower()
+    key = str(backend).strip().lower() if backend else "newhuman"
     factory = _PERSONA_BACKENDS.get(key)
+    if factory is None and key not in _BUILTIN_PERSONA_BACKENDS:
+        logger.error(
+            "Unknown persona_backend %r; available: %s. Falling back to 'newhuman'.",
+            backend,
+            ", ".join(available_persona_backends()),
+        )
+        key = "newhuman"
     if factory is None:
         if key == "newhuman":
             from astrbot.core.newhuman.backend import build_newhuman_persona_manager
@@ -61,11 +71,8 @@ def create_persona_manager(
             factory = build_newhuman_persona_manager
         elif key == "legacy":
             factory = _build_legacy_persona_manager
-        else:
-            raise ValueError(
-                f"Unknown persona_backend {key!r}; available: "
-                f"{', '.join(available_persona_backends())}"
-            )
+    if factory is None:
+        raise ValueError(f"Persona backend {key!r} has no registered factory")
     return factory(db_helper=db_helper, acm=acm)
 
 
