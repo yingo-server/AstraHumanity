@@ -126,6 +126,10 @@ class PlatformManager:
             return
         webchat_inst = WebChatAdapter({}, self.settings, self.event_queue)
         self.platform_insts.append(webchat_inst)
+        self._inst_map["webchat"] = {
+            "inst": webchat_inst,
+            "client_id": webchat_inst.client_self_id,
+        }
         self._start_platform_task("webchat", webchat_inst)
 
     async def load_platform(self, platform_config: dict) -> None:
@@ -157,6 +161,9 @@ class PlatformManager:
                     )
                     return
 
+            if platform_config["type"] == "webchat" and "webchat" in self._inst_map:
+                logger.info("Built-in WebChat adapter is already running; skipping duplicate config entry.")
+                return
             logger.info(
                 "Loading IM platform adapter %s(%s) ...",
                 platform_config["type"],
@@ -294,6 +301,7 @@ class PlatformManager:
         meta = platform.meta() if platform else None
         platform_id = (meta.id or platform.config.get("id")) if meta else None
         platform_type = meta.name if meta else None
+        natural_exit = False
         with log_context(platform_id, platform_type):
             # 设置平台状态为运行中
             if platform:
@@ -301,12 +309,14 @@ class PlatformManager:
 
             try:
                 await task
+                natural_exit = True
                 if platform and platform.status == PlatformStatus.RUNNING:
                     platform.status = PlatformStatus.STOPPED
             except asyncio.CancelledError:
                 if platform:
                     platform.status = PlatformStatus.STOPPED
             except Exception as e:
+                natural_exit = True
                 error_msg = str(e)
                 tb_str = traceback.format_exc()
                 logger.error(f"------- Task {task.get_name()} failed: {e}")
@@ -330,6 +340,19 @@ class PlatformManager:
                     self._platform_tasks.pop(
                         getattr(platform, "client_self_id", ""), None
                     )
+                    if natural_exit:
+                        if self.event_bus is not None:
+                            await self.event_bus.stop_platform(finished_id)
+                        try:
+                            terminate = getattr(platform, "terminate", None)
+                            if callable(terminate):
+                                await terminate()
+                        except Exception:
+                            logger.warning(
+                                "Failed to clean up finished platform adapter %s",
+                                finished_id,
+                                exc_info=True,
+                            )
 
     async def reload(self, platform_config: dict) -> None:
         if self._shutting_down:
@@ -340,6 +363,8 @@ class PlatformManager:
 
         # 和配置文件保持同步
         config_ids = [provider["id"] for provider in self.platforms_config]
+        if "webchat" in self._inst_map:
+            config_ids.append("webchat")
         for key in list(self._inst_map.keys()):
             if key not in config_ids:
                 await self.terminate_platform(key)

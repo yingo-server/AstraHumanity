@@ -423,6 +423,9 @@ class AstrMessageEvent(abc.ABC):
             ),
         )
         self._has_send_oper = True
+        async for chain in generator:
+            if chain is not None:
+                await self.send(chain)
 
     async def send_typing(self) -> None:
         """发送输入中状态。

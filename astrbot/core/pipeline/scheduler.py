@@ -25,15 +25,20 @@ class PipelineScheduler:
 
     def __init__(self, context: PipelineContext) -> None:
         ensure_builtin_stages_registered()
-        registered_stages.sort(
-            key=lambda x: STAGES_ORDER.index(x.__name__),
-        )  # 按照顺序排序
+        self._stage_classes = sorted(
+            list(registered_stages),
+            key=lambda x: (
+                STAGES_ORDER.index(x.__name__)
+                if x.__name__ in STAGES_ORDER
+                else len(STAGES_ORDER)
+            ),
+        )
         self.ctx = context  # 上下文对象
         self.stages: list[Stage] = []  # 存储阶段实例
 
     async def initialize(self) -> None:
         """初始化管道调度器时, 初始化所有阶段"""
-        for stage_cls in registered_stages:
+        for stage_cls in self._stage_classes:
             stage_instance = stage_cls()  # 创建实例
             await stage_instance.initialize(self.ctx)
             self.stages.append(stage_instance)

@@ -945,11 +945,12 @@ class Context:
             异步处理函数会接收到额外的关键词参数：event: AstrMessageEvent, context: Context。
             该方法已弃用，请使用新的注册方式。
         """
+        module_path = _resolve_tool_handler_module_path(func_obj)
         md = StarHandlerMetadata(
             event_type=EventType.OnLLMRequestEvent,
-            handler_full_name=func_obj.__module__ + "_" + func_obj.__name__,
+            handler_full_name=module_path + "_" + func_obj.__name__,
             handler_name=func_obj.__name__,
-            handler_module_path=func_obj.__module__,
+            handler_module_path=module_path,
             handler=func_obj,
             event_filters=[],
             desc=desc,
@@ -995,21 +996,28 @@ class Context:
         Note:
             推荐使用装饰器注册指令。该方法将在未来的版本中被移除。
         """
+        module_path = _resolve_tool_handler_module_path(awaitable)
         md = StarHandlerMetadata(
             event_type=EventType.AdapterMessageEvent,
-            handler_full_name=awaitable.__module__ + "_" + awaitable.__name__,
+            handler_full_name=module_path + "_" + awaitable.__name__,
             handler_name=awaitable.__name__,
-            handler_module_path=awaitable.__module__,
+            handler_module_path=module_path,
             handler=awaitable,
             event_filters=[],
             desc=desc,
             extras_configs={"priority": priority},
         )
         if use_regex:
-            md.event_filters.append(RegexFilter(regex=command_name))
+            md.event_filters.append(
+                RegexFilter(regex=command_name, ignore_prefix=ignore_prefix)
+            )
         else:
             md.event_filters.append(
-                CommandFilter(command_name=command_name, handler_md=md),
+                CommandFilter(
+                    command_name=command_name,
+                    handler_md=md,
+                    ignore_prefix=ignore_prefix,
+                ),
             )
         star_handlers_registry.append(md)
 

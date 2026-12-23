@@ -38,8 +38,10 @@ class CommandFilter(HandlerFilter):
         alias: set | None = None,
         handler_md: StarHandlerMetadata | None = None,
         parent_command_names: list[str] | None = None,
+        ignore_prefix: bool = False,
     ) -> None:
         self.command_name = command_name
+        self.ignore_prefix = ignore_prefix
         self.alias = alias if alias else set()
         self._original_command_name = command_name
         self.parent_command_names = (
@@ -212,7 +214,7 @@ class CommandFilter(HandlerFilter):
         return False
 
     def filter(self, event: AstrMessageEvent, cfg: AstrBotConfig) -> bool:
-        if not event.is_at_or_wake_command:
+        if not self.ignore_prefix and not event.is_at_or_wake_command:
             return False
 
         if not self.custom_filter_ok(event, cfg):

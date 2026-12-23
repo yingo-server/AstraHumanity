@@ -7,27 +7,27 @@ from . import HandlerFilter
 
 
 class PlatformAdapterType(enum.Flag):
-    AIOCQHTTP = enum.auto()
-    QQOFFICIAL = enum.auto()
-    QQOFFICIAL_WEBHOOK = enum.auto()
-    TELEGRAM = enum.auto()
-    WECOM = enum.auto()
-    WECOM_AI_BOT = enum.auto()
-    LARK = enum.auto()
-    DINGTALK = enum.auto()
-    DISCORD = enum.auto()
-    SLACK = enum.auto()
-    KOOK = enum.auto()
-    VOCECHAT = enum.auto()
-    WEIXIN_OFFICIAL_ACCOUNT = enum.auto()
-    SATORI = enum.auto()
-    MISSKEY = enum.auto()
-    LINE = enum.auto()
-    MATRIX = enum.auto()
-    WEIXIN_OC = enum.auto()
-    MATTERMOST = enum.auto()
-    WEBCHAT = enum.auto()
-    ALL = enum.auto()
+    AIOCQHTTP = 1 << 0
+    QQOFFICIAL = 1 << 1
+    QQOFFICIAL_WEBHOOK = 1 << 2
+    TELEGRAM = 1 << 3
+    WECOM = 1 << 4
+    WECOM_AI_BOT = 1 << 5
+    LARK = 1 << 6
+    DINGTALK = 1 << 7
+    DISCORD = 1 << 8
+    SLACK = 1 << 9
+    KOOK = 1 << 10
+    VOCECHAT = 1 << 11
+    WEIXIN_OFFICIAL_ACCOUNT = 1 << 12
+    SATORI = 1 << 13
+    MISSKEY = 1 << 14
+    LINE = 1 << 15
+    MATRIX = 1 << 16
+    WEIXIN_OC = 1 << 17
+    MATTERMOST = 1 << 18
+    WEBCHAT = 1 << 19
+    ALL = (1 << 20) - 1
 
 
 ADAPTER_NAME_2_TYPE = {
@@ -64,7 +64,8 @@ class PlatformAdapterTypeFilter(HandlerFilter):
     def filter(self, event: AstrMessageEvent, cfg: AstrBotConfig) -> bool:
         if (
             self.platform_type is not None
-            and self.platform_type & PlatformAdapterType.ALL
+            and (self.platform_type & PlatformAdapterType.ALL)
+            == PlatformAdapterType.ALL
         ):
             return True
 
