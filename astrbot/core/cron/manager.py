@@ -122,6 +122,7 @@ class CronJobManager:
         # The scheduler may start early via _schedule_job; track DB sync separately.
         self._db_synced = False
         self._running_tasks: dict[str, set[asyncio.Task]] = {}
+        self._pending_writes: set[asyncio.Task] = set()
         # Ref-counted deletion markers. A run must not register after deletion
         # has started, and nested/concurrent deletes must not clear the marker
         # before the last deletion finishes.
@@ -143,7 +144,21 @@ class CronJobManager:
             if not self._started:
                 return
             self.scheduler.shutdown(wait=False)
-            await asyncio.sleep(0)
+            running = [
+                task
+                for tasks in self._running_tasks.values()
+                for task in tasks
+                if not task.done()
+            ]
+            for task in running:
+                task.cancel()
+            if running:
+                await asyncio.gather(*running, return_exceptions=True)
+            self._running_tasks.clear()
+            pending = [task for task in self._pending_writes if not task.done()]
+            if pending:
+                await asyncio.gather(*pending, return_exceptions=True)
+            self._pending_writes.clear()
             self._started = False
             self._db_synced = False
 
@@ -450,11 +465,13 @@ class CronJobManager:
                 replace_existing=True,
                 misfire_grace_time=300,
             )
-            asyncio.create_task(
+            pending = asyncio.create_task(
                 self.db.update_cron_job(
                     job.job_id, next_run_time=self._get_next_run_time(job.job_id)
                 )
             )
+            self._pending_writes.add(pending)
+            pending.add_done_callback(self._pending_writes.discard)
         except (ValueError, TypeError) as e:
             logger.exception("Failed to schedule cron job %s", job.job_id)
             raise CronJobSchedulingError(str(e)) from e

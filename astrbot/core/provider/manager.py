@@ -738,11 +738,7 @@ class ProviderManager:
         # 如果 provider_source_id 存在且不为空，则从 provider_sources 中找到对应的配置并合并
         provider_config = self.get_merged_provider_config(provider_config)
 
-        if provider_config.get("provider_type", "") in {
-            "chat_completion",
-            "decision",
-        }:
-            provider_config = self._resolve_env_key_list(provider_config)
+        provider_config = self._resolve_env_key_list(provider_config)
 
         if not provider_config["enable"]:
             logger.info(f"Provider {provider_config['id']} is disabled, skipping")
@@ -1012,6 +1008,8 @@ class ProviderManager:
         try:
             if getattr(prov_inst, "terminate", None):
                 await prov_inst.terminate()  # type: ignore
+        except Exception:
+            logger.error("Failed to terminate provider adapter", exc_info=True)
         finally:
             self.inst_map.pop(provider_id, None)
 
@@ -1129,6 +1127,16 @@ class ProviderManager:
                 except Exception:
                     logger.error("Failed to terminate provider adapter", exc_info=True)
         self.inst_map.clear()
+        self.provider_insts.clear()
+        self.stt_provider_insts.clear()
+        self.tts_provider_insts.clear()
+        self.embedding_provider_insts.clear()
+        self.rerank_provider_insts.clear()
+        self.decision_provider_insts.clear()
+        self.curr_provider_inst = None
+        self.curr_stt_provider_inst = None
+        self.curr_tts_provider_inst = None
+        self.curr_decision_provider_inst = None
         try:
             await self.llm_tools.disable_mcp_server()
         except Exception:

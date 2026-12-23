@@ -659,7 +659,7 @@ class SubAgentService:
                     # an input that is about to merge into this turn.
                     deliveries = list(self._deliveries.get(agent.agent_id, ()))
                     if deliveries:
-                        await asyncio.gather(*deliveries, return_exceptions=False)
+                        await asyncio.gather(*deliveries, return_exceptions=True)
                     turn.state, turn.result, turn.error = outcome, result, error
                     turn.finished_at = time()
                     self._task_callers.pop((agent.agent_id, turn.turn_id), None)
