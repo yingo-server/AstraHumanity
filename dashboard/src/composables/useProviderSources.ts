@@ -744,14 +744,15 @@ export function useProviderSources(options: UseProviderSourcesOptions) {
           && typeof value === 'string'
           && value.trim()
         ) {
-          if (
-            nextPath === 'newhuman.postprocess.provider_id'
-            && cfg?.newhuman?.postprocess?.enable === false
-          ) {
-            continue
+          if (nextPath.endsWith('.provider_id')) {
+            let parent: any = cfg
+            for (const part of nextPath.split('.').slice(0, -1)) {
+              parent = parent && typeof parent === 'object' ? parent[part] : undefined
+            }
+            if (parent?.enable === false) continue
           }
           if (
-            nextPath === 'agent.config.model.provider_id'
+            nextPath.startsWith('agent.config.')
             && cfg?.agent?.runtime
             && cfg.agent.runtime !== 'astrbot'
           ) {
@@ -765,7 +766,7 @@ export function useProviderSources(options: UseProviderSourcesOptions) {
           && Array.isArray(value)
         ) {
           if (
-            nextPath === 'agent.config.model.fallback_provider_ids'
+            nextPath.startsWith('agent.config.')
             && cfg?.agent?.runtime
             && cfg.agent.runtime !== 'astrbot'
           ) {

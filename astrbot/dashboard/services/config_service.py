@@ -2312,14 +2312,13 @@ class ProviderConfigService:
                 and provider_id in item
             )
             if is_scalar_ref or is_list_ref:
-                if path == "newhuman.postprocess.provider_id":
-                    postprocess = (root.get("newhuman") or {}).get("postprocess") or {}
-                    if postprocess.get("enable") is False:
+                if path.endswith(".provider_id"):
+                    parent: Any = root
+                    for part in path.split(".")[:-1]:
+                        parent = parent.get(part) if isinstance(parent, dict) else None
+                    if isinstance(parent, dict) and parent.get("enable") is False:
                         continue
-                if path in (
-                    "agent.config.model.provider_id",
-                    "agent.config.model.fallback_provider_ids",
-                ):
+                if path.startswith("agent.config."):
                     runtime = (root.get("agent") or {}).get("runtime")
                     if runtime and runtime != "astrbot":
                         continue
