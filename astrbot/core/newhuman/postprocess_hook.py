@@ -332,6 +332,10 @@ async def postprocess_agent_response(
                     configured_provider_id,
                 )
     if provider is None:
+        extra = getattr(agent_ctx, "extra", None)
+        if isinstance(extra, dict):
+            provider = extra.get("_response_guard_provider")
+    if provider is None:
         try:
             if hasattr(event, "get_extra"):
                 provider = event.get_extra("_response_guard_provider") or event.get_extra(

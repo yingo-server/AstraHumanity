@@ -197,6 +197,18 @@ class ToolLoopAgentRunner(BaseAgentRunner[TContext]):
         "Use a narrower window when reading large files."
     )
 
+    def _set_response_guard_provider(self) -> None:
+        """Bind this run's provider to the per-run agent context."""
+        agent_ctx = self.run_context.context
+        extra = getattr(agent_ctx, "extra", None)
+        if isinstance(extra, dict):
+            extra["_response_guard_provider"] = self.provider
+            return
+        try:
+            agent_ctx.event.set_extra("_response_guard_provider", self.provider)
+        except Exception:
+            pass
+
     def _response_guard_requires_buffering(self) -> bool:
         """Ask registered response guards whether streaming deltas are safe."""
         try:
@@ -238,12 +250,7 @@ class ToolLoopAgentRunner(BaseAgentRunner[TContext]):
         self.final_llm_resp = llm_resp
         self.stats.end_time = time.time()
 
-        try:
-            self.run_context.context.event.set_extra(
-                "_response_guard_provider", self.provider
-            )
-        except Exception:
-            pass
+        self._set_response_guard_provider()
         try:
             await self.agent_hooks.on_llm_response(self.run_context, llm_resp)
         except Exception as e:
@@ -1549,12 +1556,7 @@ class ToolLoopAgentRunner(BaseAgentRunner[TContext]):
             # Intermediate assistant text around tool calls is user-visible;
             # run registered response guards on it before executing the tools.
             try:
-                try:
-                    self.run_context.context.event.set_extra(
-                        "_response_guard_provider", self.provider
-                    )
-                except Exception:
-                    pass
+                self._set_response_guard_provider()
                 outcome = await process_response_guards(
                     self.run_context.context, llm_resp
                 )
