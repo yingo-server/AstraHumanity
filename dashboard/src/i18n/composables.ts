@@ -5,6 +5,48 @@ import type { Locale } from './types';
 // 全局状态
 const currentLocale = ref<Locale>('zh-CN');
 const translations = ref<Record<string, any>>({});
+const baseTranslations = ref<Record<string, any>>({});
+const fallbackTranslations = ref<Record<string, any>>({});
+const dynamicTranslations = new Map<string, Record<string, any>>();
+
+function cloneObject<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value ?? {}));
+}
+
+function mergeAtPath(target: Record<string, any>, modulePath: string, data: Record<string, any>) {
+  let node: Record<string, any> = target;
+  for (const part of modulePath.split('.')) {
+    if (!(part in node) || typeof node[part] !== 'object' || node[part] === null) {
+      node[part] = {};
+    }
+    node = node[part];
+  }
+  deepMerge(node, data);
+}
+
+function applyDynamicTranslations() {
+  const next = cloneObject(baseTranslations.value);
+  for (const [modulePath, allLocaleData] of dynamicTranslations) {
+    const localeData = allLocaleData[currentLocale.value]
+      ?? (currentLocale.value !== 'zh-CN' ? allLocaleData['zh-CN'] : undefined);
+    if (localeData && typeof localeData === 'object') {
+      mergeAtPath(next, modulePath, cloneObject(localeData));
+    }
+  }
+  translations.value = next;
+}
+
+function lookupTranslation(root: Record<string, any>, key: string): any {
+  let value: any = root;
+  for (const k of key.split('.')) {
+    if (value && typeof value === 'object' && k in value) {
+      value = value[k];
+    } else {
+      return undefined;
+    }
+  }
+  return value;
+}
 
 /**
  * 初始化i18n系统
@@ -25,15 +67,19 @@ export async function initI18n(locale: Locale = 'zh-CN') {
 async function loadTranslations(locale: Locale) {
   try {
     const loader = localeLoaders[locale] ?? localeLoaders['zh-CN'];
-    translations.value = await loader();
+    baseTranslations.value = await loader();
   } catch (error) {
     console.error(`Failed to load translations for ${locale}:`, error);
-    // 回退到中文
-    if (locale !== 'zh-CN') {
-      console.log('Falling back to zh-CN');
-      translations.value = await localeLoaders['zh-CN']();
+    baseTranslations.value = await localeLoaders['zh-CN']();
+  }
+  if (locale !== 'zh-CN') {
+    try {
+      fallbackTranslations.value = await localeLoaders['zh-CN']();
+    } catch (error) {
+      console.error('Failed to load fallback translations:', error);
     }
   }
+  applyDynamicTranslations();
 }
 
 /**
@@ -42,23 +88,16 @@ async function loadTranslations(locale: Locale) {
 export function useI18n() {
   // 翻译函数
   const t = (key: string, params?: Record<string, string | number>): string => {
-    const keys = key.split('.');
-    let value: any = translations.value;
-
-    // 遍历键路径
-    for (const k of keys) {
-      if (value && typeof value === 'object' && k in value) {
-        value = value[k];
-      } else {
-        console.warn(`Translation key not found: ${key}`);
-        // 返回带括号的键名，便于在开发时识别缺失的翻译
-        return `[MISSING: ${key}]`;
-      }
+    let value = lookupTranslation(translations.value, key);
+    if (value === undefined && currentLocale.value !== 'zh-CN') {
+      value = lookupTranslation(fallbackTranslations.value, key);
     }
-
+    if (value === undefined) {
+      console.warn(`Translation key not found: ${key}`);
+      return `[MISSING: ${key}]`;
+    }
     if (typeof value !== 'string') {
       console.warn(`Translation value is not string: ${key}`, value);
-      // 返回带括号的键名，便于在开发时识别类型错误的翻译
       return `[INVALID: ${key}]`;
     }
 
@@ -183,23 +222,9 @@ export function useLanguageSwitcher() {
  * @param allLocaleData 所有语言的翻译数据，如 { "zh-CN": {...}, "en-US": {...} }
  */
 export function mergeDynamicTranslations(modulePath: string, allLocaleData: Record<string, any>) {
-  const locale = currentLocale.value;
-  const localeData = allLocaleData[locale];
-  if (!localeData || typeof localeData !== 'object') return;
-
-  const pathParts = modulePath.split('.');
-  let target: any = translations.value;
-  for (const part of pathParts) {
-    if (!(part in target) || typeof target[part] !== 'object') {
-      target[part] = {};
-    }
-    target = target[part];
-  }
-
-  deepMerge(target, localeData);
-
-  // 触发响应式更新
-  translations.value = { ...translations.value };
+  if (!allLocaleData || typeof allLocaleData !== 'object') return;
+  dynamicTranslations.set(modulePath, allLocaleData);
+  applyDynamicTranslations();
 }
 
 function deepMerge(target: Record<string, any>, source: Record<string, any>) {
