@@ -35,9 +35,11 @@ class KnowledgeBaseManager:
         self._session_deleted_callback_registered = False
 
         self.kb_insts: dict[str, KBHelper] = {}
+        self.init_error: str | None = None
 
     async def initialize(self) -> None:
         """初始化知识库模块"""
+        self.init_error = None
         try:
             # 初始化数据库
             await self._init_kb_database()
@@ -53,9 +55,11 @@ class KnowledgeBaseManager:
             await self.load_kbs()
 
         except ImportError as e:
+            self.init_error = str(e)
             logger.error(f"知识库模块导入失败: {e}")
             logger.warning("请确保已安装所需依赖: pypdf, aiofiles, Pillow, rank-bm25")
         except Exception as e:
+            self.init_error = str(e)
             logger.error(f"知识库模块初始化失败: {e}", exc_info=True)
 
     async def _init_kb_database(self) -> None:
@@ -142,7 +146,9 @@ class KnowledgeBaseManager:
             raise
 
     async def get_kb(self, kb_id: str) -> KBHelper | None:
-        """获取知识库实例"""
+        """获取知识库实例，模块初始化失败时显式报错而非静默返回 None。"""
+        if getattr(self, "init_error", None):
+            raise RuntimeError(f"知识库模块不可用: {self.init_error}")
         if kb_id in self.kb_insts:
             return self.kb_insts[kb_id]
 
@@ -292,6 +298,10 @@ class KnowledgeBaseManager:
         score_threshold: float | None = None,
     ) -> dict | None:
         """从指定知识库中检索相关内容"""
+        if getattr(self, "init_error", None):
+            raise RuntimeError(f"知识库模块不可用: {self.init_error}")
+        if not hasattr(self, "retrieval_manager"):
+            raise RuntimeError("知识库检索管理器尚未初始化")
         kb_ids = []
         kb_id_helper_map = {}
         unavailable_kbs = []
