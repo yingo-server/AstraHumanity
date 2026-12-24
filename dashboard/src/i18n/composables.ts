@@ -1,6 +1,7 @@
 import { ref, computed } from 'vue';
 import { localeLoaders } from './translations';
 import type { Locale } from './types';
+import { getStoredLocale, storeLocale, SUPPORTED_LOCALES } from './storage';
 
 // 全局状态
 const currentLocale = ref<Locale>('zh-CN');
@@ -123,8 +124,8 @@ export function useI18n() {
       }
       await loadTranslations(newLocale);
 
-      // 保存到localStorage
-      localStorage.setItem('astrbot-locale', newLocale);
+      // 保存到 localStorage（统一入口）
+      storeLocale(newLocale);
 
       // 触发自定义事件，通知相关页面重新加载配置数据
       // 这是因为插件适配器的 i18n 数据是通过后端 API 注入的，
@@ -139,7 +140,7 @@ export function useI18n() {
   const locale = computed(() => currentLocale.value);
 
   // 获取可用语言列表
-  const availableLocales: Locale[] = ['zh-CN', 'en-US', 'ru-RU', 'ja-JP'];
+  const availableLocales: Locale[] = SUPPORTED_LOCALES;
 
   // 检查是否已加载
   const isLoaded = computed(() => Object.keys(translations.value).length > 0);
@@ -242,11 +243,8 @@ function deepMerge(target: Record<string, any>, source: Record<string, any>) {
 
 // 初始化函数（在应用启动时调用）
 export async function setupI18n() {
-  // 从localStorage获取保存的语言设置
-  const savedLocale = localStorage.getItem('astrbot-locale') as Locale;
-  const initialLocale = savedLocale && ['zh-CN', 'en-US', 'ru-RU', 'ja-JP'].includes(savedLocale)
-    ? savedLocale
-    : 'zh-CN';
+  // 从 localStorage 获取保存的语言设置（含旧键迁移）
+  const initialLocale = getStoredLocale() ?? 'zh-CN';
 
   await initI18n(initialLocale);
 } 

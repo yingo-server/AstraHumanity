@@ -39,6 +39,7 @@ from astrbot.core.agent.tool import FunctionTool, ToolSet
 from astrbot.core.agent.tool_image_cache import CachedImage, tool_image_cache
 from astrbot.core.agent_output_content import content_from_chain
 from astrbot.core.astr_agent_runtime.response_guard import (
+    bind_active_provider,
     clear_llm_response,
     clear_response_reasoning,
     process_response_guards,
@@ -199,15 +200,7 @@ class ToolLoopAgentRunner(BaseAgentRunner[TContext]):
 
     def _set_response_guard_provider(self) -> None:
         """Bind this run's provider to the per-run agent context."""
-        agent_ctx = self.run_context.context
-        extra = getattr(agent_ctx, "extra", None)
-        if isinstance(extra, dict):
-            extra["_response_guard_provider"] = self.provider
-            return
-        try:
-            agent_ctx.event.set_extra("_response_guard_provider", self.provider)
-        except Exception:
-            pass
+        bind_active_provider(self.run_context.context, self.provider)
 
     def _response_guard_requires_buffering(self) -> bool:
         """Ask registered response guards whether streaming deltas are safe."""
@@ -1643,6 +1636,10 @@ class ToolLoopAgentRunner(BaseAgentRunner[TContext]):
                     llm_resp.tools_call_ids = requery_resp.tools_call_ids
                     llm_resp.tools_call_extra_content = (
                         requery_resp.tools_call_extra_content
+                    )
+                    llm_resp.reasoning_content = requery_resp.reasoning_content
+                    llm_resp.reasoning_signature = (
+                        requery_resp.reasoning_signature
                     )
                     if not await self._review_tool_message_arguments(llm_resp):
                         self._drop_tool_calls(llm_resp)

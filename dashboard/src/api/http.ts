@@ -3,6 +3,7 @@ import axios, {
   type AxiosInstance,
   type InternalAxiosRequestConfig,
 } from 'axios';
+import { getStoredLocale } from '../i18n/storage';
 
 const AUTH_HEADER = 'Authorization';
 const LOCALE_HEADER = 'Accept-Language';
@@ -18,7 +19,7 @@ function getToken(): string | null {
 }
 
 function getLocale(): string | null {
-  return localStorage.getItem('astrbot-locale');
+  return getStoredLocale();
 }
 
 function setAxiosHeader(

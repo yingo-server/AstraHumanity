@@ -332,15 +332,17 @@ async def postprocess_agent_response(
                     configured_provider_id,
                 )
     if provider is None:
-        extra = getattr(agent_ctx, "extra", None)
-        if isinstance(extra, dict):
-            provider = extra.get("_response_guard_provider")
+        from astrbot.core.astr_agent_runtime.response_guard import (
+            get_active_provider,
+        )
+
+        provider = get_active_provider(agent_ctx)
     if provider is None:
+        # Compatibility with events produced by builds before the host-level
+        # run-provider binding was introduced.
         try:
             if hasattr(event, "get_extra"):
-                provider = event.get_extra("_response_guard_provider") or event.get_extra(
-                    "_newhuman_active_provider"
-                )
+                provider = event.get_extra("_newhuman_active_provider")
         except Exception:
             provider = None
     if provider is None:

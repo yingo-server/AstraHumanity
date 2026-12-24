@@ -48,6 +48,7 @@
 </template>
 
 <script setup lang="ts">
+import { getStoredLocale } from '../../i18n/storage';
 import axios, { type AxiosRequestConfig } from 'axios';
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
@@ -121,7 +122,7 @@ function recoveryRequestConfig(validateStatus = false): AxiosRequestConfig {
   const token =
     localStorage.getItem('token') ||
     sessionStorage.getItem(UPGRADE_RECOVERY_TOKEN_KEY);
-  const locale = localStorage.getItem('astrbot-locale');
+  const locale = getStoredLocale();
   if (token) {
     headers.Authorization = `Bearer ${token}`;
   }

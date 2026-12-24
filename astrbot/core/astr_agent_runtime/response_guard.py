@@ -19,6 +19,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Any
+import weakref
 
 
 @dataclass(frozen=True)
@@ -30,6 +31,10 @@ class ResponseGuardOutcome:
 
 
 _RESPONSE_GUARDS: list[Any] = []
+_RESPONSE_GUARD_OUTCOMES: weakref.WeakKeyDictionary[Any, "ResponseGuardOutcome"] = (
+    weakref.WeakKeyDictionary()
+)
+_RESPONSE_GUARD_PROVIDER_KEY = "response_guard_provider"
 
 
 def register_response_guard(guard: Any) -> None:
@@ -44,11 +49,61 @@ def unregister_response_guard(guard: Any) -> None:
     """Remove a previously registered guard (used by tests/backends)."""
     _RESPONSE_GUARDS[:] = [item for item in _RESPONSE_GUARDS if item is not guard]
 
-
 def _agent_parts(agent_context: Any) -> tuple[Any, Any]:
     """Extract ``(star_context, event)`` from an AstrAgentContext-like object."""
     return getattr(agent_context, "context", None), getattr(agent_context, "event", None)
 
+
+def bind_active_provider(agent_context: Any, provider: Any) -> None:
+    """Bind the provider used by this agent run for response guards.
+
+    The provider belongs to the per-run ``AstrAgentContext`` rather than the
+    shared message event, so concurrent runs for the same event cannot leak
+    one run's provider into another.
+    """
+    if provider is None:
+        return
+    extra = getattr(agent_context, "extra", None)
+    if isinstance(extra, dict):
+        extra[_RESPONSE_GUARD_PROVIDER_KEY] = provider
+        return
+    event = getattr(agent_context, "event", None)
+    try:
+        if event is not None and hasattr(event, "set_extra"):
+            event.set_extra(_RESPONSE_GUARD_PROVIDER_KEY, provider)
+    except Exception:
+        pass
+
+def get_active_provider(agent_context: Any) -> Any:
+    """Return the provider bound to ``agent_context`` by the current run."""
+    extra = getattr(agent_context, "extra", None)
+    if isinstance(extra, dict):
+        provider = extra.get(_RESPONSE_GUARD_PROVIDER_KEY)
+        if provider is not None:
+            return provider
+    event = getattr(agent_context, "event", None)
+    try:
+        if event is not None and hasattr(event, "get_extra"):
+            return event.get_extra(_RESPONSE_GUARD_PROVIDER_KEY)
+    except Exception:
+        return None
+    return None
+
+def _cached_outcome(llm_response: Any) -> ResponseGuardOutcome | None:
+    try:
+        return _RESPONSE_GUARD_OUTCOMES.get(llm_response)
+    except TypeError:
+        existing = getattr(llm_response, "_response_guard_outcome", None)
+        return existing if isinstance(existing, ResponseGuardOutcome) else None
+
+def _cache_outcome(llm_response: Any, outcome: ResponseGuardOutcome) -> None:
+    try:
+        _RESPONSE_GUARD_OUTCOMES[llm_response] = outcome
+    except TypeError:
+        try:
+            llm_response._response_guard_outcome = outcome
+        except Exception:
+            pass
 
 def _guard_is_active(guard: Any, star_context: Any, event: Any) -> bool:
     """Return whether ``guard`` opts into this run (defaults to active)."""
@@ -80,8 +135,8 @@ def requires_buffered_output(agent_context: Any) -> bool:
 
 async def process_response_guards(agent_context: Any, llm_response: Any) -> ResponseGuardOutcome:
     """Run every registered guard on ``llm_response`` once, in registration order."""
-    existing = getattr(llm_response, "_response_guard_outcome", None)
-    if isinstance(existing, ResponseGuardOutcome):
+    existing = _cached_outcome(llm_response)
+    if existing is not None:
         return existing
     star_context, event = _agent_parts(agent_context)
     outcome = ResponseGuardOutcome()
@@ -99,10 +154,7 @@ async def process_response_guards(agent_context: Any, llm_response: Any) -> Resp
                 outcome = result
         elif bool(result):
             outcome = ResponseGuardOutcome(blocked=True)
-    try:
-        llm_response._response_guard_outcome = outcome
-    except Exception:
-        pass
+    _cache_outcome(llm_response, outcome)
     return outcome
 
 
