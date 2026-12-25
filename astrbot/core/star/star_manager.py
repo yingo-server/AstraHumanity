@@ -1429,6 +1429,7 @@ class PluginManager:
                 star_handlers_registry.clear()
                 star_map.clear()
                 star_registry.clear()
+                result = await self.load(specified_module_path)
             else:
                 # 只重载指定插件
                 smd = star_map.get(specified_module_path)
@@ -1455,19 +1456,91 @@ class PluginManager:
                             self._check_plugin_dependencies(replacement)
                     except PluginDependencyError as exc:
                         return False, str(exc)
-                    try:
-                        await self._terminate_plugin(smd)
-                    except Exception as e:
-                        logger.warning(traceback.format_exc())
-                        logger.warning(
-                            f"Plugin {smd.name} did not terminate cleanly: {e!s}. "
-                            "The plugin may not work correctly.",
+                    # Snapshot the installed files before terminating so a
+                    # failed reload can restore the last working plugin instead
+                    # of leaving the host with a broken/missing registration.
+                    backup_root = Path(get_astrbot_system_tmp_path())
+                    backup_root.mkdir(parents=True, exist_ok=True)
+                    backup_dir = Path(
+                        tempfile.mkdtemp(
+                            dir=backup_root,
+                            prefix=".plugin-backup-",
                         )
-                    if smd.name and smd.activated:
-                        await self._unbind_plugin(smd.name, specified_module_path)
+                    )
+                    plugin_root: Path | None = None
+                    if smd.root_dir_name:
+                        candidate_root = Path(store) / smd.root_dir_name
+                        if candidate_root.is_dir():
+                            plugin_root = candidate_root
+                    backup_complete = False
+                    try:
+                        if plugin_root is not None:
+                            shutil.copytree(
+                                plugin_root,
+                                backup_dir / plugin_root.name,
+                                symlinks=True,
+                            )
+                            backup_complete = True
+                        try:
+                            await self._terminate_plugin(smd)
+                        except Exception as e:
+                            logger.warning(traceback.format_exc())
+                            logger.warning(
+                                f"Plugin {smd.name} did not terminate cleanly: {e!s}. "
+                                "The plugin may not work correctly.",
+                            )
+                        if smd.name and smd.activated:
+                            await self._unbind_plugin(smd.name, specified_module_path)
 
-            result = await self.load(specified_module_path)
-
+                        result = await self.load(specified_module_path)
+                        if not result[0] or specified_module_path not in star_map:
+                            return result
+                        return result
+                    except Exception:
+                        if backup_complete and plugin_root is not None:
+                            try:
+                                self._cleanup_plugin_state(
+                                    plugin_root.name, smd.reserved
+                                )
+                                remove_dir(str(plugin_root))
+                                shutil.copytree(
+                                    backup_dir / plugin_root.name,
+                                    plugin_root,
+                                    symlinks=True,
+                                )
+                                self.failed_plugin_dict.pop(plugin_root.name, None)
+                                self._rebuild_failed_plugin_info()
+                                restored, restore_error = await self.load(
+                                    specified_module_path
+                                )
+                                if not restored:
+                                    logger.error(
+                                        "Failed to reload restored plugin %s: %s",
+                                        plugin_root.name,
+                                        restore_error,
+                                    )
+                            except Exception:
+                                logger.exception(
+                                    "Failed to restore plugin %s; backup: %s",
+                                    plugin_root.name,
+                                    backup_dir,
+                                )
+                        raise
+                    finally:
+                        if not backup_complete or (
+                            specified_module_path in star_map
+                            or not self.failed_plugin_dict.get(plugin_root.name if plugin_root else "")
+                        ):
+                            try:
+                                remove_dir(str(backup_dir))
+                            except Exception:
+                                logger.warning(
+                                    "Failed to remove plugin backup %s",
+                                    backup_dir,
+                                    exc_info=True,
+                                )
+                else:
+                    result = await self.load(specified_module_path)
             return result
 
     async def load(

@@ -566,11 +566,9 @@ async function savePersona() {
           created: true,
           persona_id: createdId,
         });
-        window.dispatchEvent(new CustomEvent("astrbot:persona-saved"));
         await syncDialogue({ persona_id: createdId });
       } else {
         emit("saved", response.data?.message || tm("messages.saveSuccess"));
-        window.dispatchEvent(new CustomEvent("astrbot:persona-saved"));
         closeDialog();
       }
     } else {

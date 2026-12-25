@@ -1136,6 +1136,9 @@ export function useMessages(options: UseMessagesOptions) {
       }
 
       const connections = getWebSocketConnections(sessionId, ws);
+      const interrupted = !closingChatWebSockets.has(ws) && connections.some(
+        (connection) => !connection.completed && !connection.errorShown,
+      );
       for (const connection of connections) {
         if (
           !connection.completed &&
@@ -1147,6 +1150,11 @@ export function useMessages(options: UseMessagesOptions) {
           appendError(connection.botRecord, "WebSocket connection closed.", "connection_error");
         }
         delete activeConnections[connection.messageId];
+      }
+      if (interrupted && !isSessionRunning(sessionId)) {
+        // Match the SSE recovery contract: re-fetch authoritative state and
+        // resume any still-active run instead of leaving a dead local bubble.
+        await loadSessionMessages(sessionId, true, false, true);
       }
       if (connections.length) await options.onSessionsChanged?.();
     };

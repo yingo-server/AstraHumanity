@@ -53,6 +53,7 @@ export const usePersonaStore = defineStore("persona", {
     expandedFolderIds: [] as string[], // Store expanded folder IDs
     loading: false,
     treeLoading: false,
+    navigationEpoch: 0,
   }),
 
   getters: {
@@ -111,6 +112,10 @@ export const usePersonaStore = defineStore("persona", {
      * 导航到指定文件夹
      */
     async navigateToFolder(folderId: string | null): Promise<void> {
+      // Only the most recent navigation may publish its response, so a slow
+      // earlier save/refresh cannot roll back newer persona state.
+      this.navigationEpoch += 1;
+      const epoch = this.navigationEpoch;
       this.loading = true;
       try {
         this.currentFolderId = folderId;
@@ -120,6 +125,8 @@ export const usePersonaStore = defineStore("persona", {
           personaApi.folders(folderId),
           personaApi.list(folderId),
         ]);
+
+        if (epoch !== this.navigationEpoch) return;
 
         if (foldersRes.data.status === 'ok') {
           this.currentFolders = foldersRes.data.data || [];
@@ -132,7 +139,9 @@ export const usePersonaStore = defineStore("persona", {
         // 更新面包屑
         this.updateBreadcrumb(folderId);
       } finally {
-        this.loading = false;
+        if (epoch === this.navigationEpoch) {
+          this.loading = false;
+        }
       }
     },
 

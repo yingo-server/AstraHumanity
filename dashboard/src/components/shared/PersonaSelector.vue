@@ -299,9 +299,7 @@ onBeforeUnmount(() => {
 
 function onExternalPersonaSaved(event: Event) {
   const detail = (event as CustomEvent)?.detail || {};
-  if (detail.stale || detail.deleted || detail.created) {
-    void loadPersonasInFolder(currentFolderId.value);
-  }
+  void loadPersonasInFolder(currentFolderId.value);
   if (
     detail.deleted &&
     typeof detail.persona_id === "string" &&

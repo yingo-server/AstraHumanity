@@ -279,6 +279,8 @@ class NewPersonaManager:
         self._provider_getter: Any = None
         self._provider_lookup: Any = None
         self._requirement_locks: dict[str, asyncio.Lock] = {}
+        self._reload_lock = asyncio.Lock()
+        self._cache_revision = 0
         self.personas: list[PersonaRecord] = []
         self.selected_default_persona: PersonaRecord | None = None
         self.personas_v3: list[dict] = []
@@ -385,25 +387,36 @@ class NewPersonaManager:
         return self._load_prompt_templates(umo)
 
     async def reload(self, umo: Any = None) -> None:
-        # Build a per-call snapshot from local variables.  Concurrent sessions
-        # with different config profiles must not mix one profile's templates
-        # with another profile's default persona across the await below.
-        if self._allow_template_refresh:
-            templates = self._load_prompt_templates(umo)
-            if umo is None:
-                self.service.templates = templates
-        else:
-            templates = self.service.templates
-        default_persona = self._configured_default_persona(umo)
-        contexts = await self.service.list_personas()
-        records = [self._to_record(c, templates) for c in contexts]
-        floor = datetime.min.replace(tzinfo=UTC)
-        records.sort(
-            key=lambda r: (r.sort_order, r.created_at or floor, r.persona_id)
-        )
-        self.personas = records
-        self.default_persona = default_persona
-        self.get_v3_persona_data(templates=templates, default_persona=default_persona)
+        # Serialize cache publication across concurrent UMO/config scopes.
+        # A slow snapshot from one scope must never overwrite a newer snapshot
+        # produced by another scope or by a persona CRUD write.
+        async with self._reload_lock:
+            revision = self._cache_revision
+            if self._allow_template_refresh:
+                templates = self._load_prompt_templates(umo)
+                if umo is None:
+                    self.service.templates = templates
+            else:
+                templates = self.service.templates
+            default_persona = self._configured_default_persona(umo)
+            contexts = await self.service.list_personas()
+            if self._cache_revision != revision:
+                return
+            records = [self._to_record(c, templates) for c in contexts]
+            floor = datetime.min.replace(tzinfo=UTC)
+            records.sort(
+                key=lambda r: (r.sort_order, r.created_at or floor, r.persona_id)
+            )
+            self.personas = records
+            self.default_persona = default_persona
+            self.get_v3_persona_data(
+                templates=templates, default_persona=default_persona
+            )
+            self._cache_revision += 1
+
+    def _invalidate_cache(self) -> None:
+        """Invalidate in-flight reload snapshots after a local persona write."""
+        self._cache_revision += 1
 
     # ---- mapping to legacy record ---------------------------------------
 
@@ -512,6 +525,7 @@ class NewPersonaManager:
             except Exception:
                 logger.warning("Failed to roll back persona %s", persona_id, exc_info=True)
             raise
+        self._invalidate_cache()
         await self.reload()
         return self._to_record(ctx)
 
@@ -568,6 +582,7 @@ class NewPersonaManager:
             ),
             extra=extra or None,
         )
+        self._invalidate_cache()
         await self.reload()
         return self._to_record(ctx)
 
@@ -579,6 +594,7 @@ class NewPersonaManager:
         except PersonaNotFoundError as exc:
             raise ValueError(f"Persona with ID {persona_id} does not exist.") from exc
         self._requirement_locks.pop(persona_id, None)
+        self._invalidate_cache()
         await self.reload()
 
     # ---- persona layer specific API (new) --------------------------------
@@ -714,6 +730,7 @@ class NewPersonaManager:
         )
         # The round is already committed; a cache refresh failure must not turn
         # a successful write into an error (which would invite a duplicate retry).
+        self._invalidate_cache()
         try:
             await self.reload()
         except Exception:
@@ -734,6 +751,7 @@ class NewPersonaManager:
             reply_text=reply_text,
             objective_text=objective_text,
         )
+        self._invalidate_cache()
         await self.reload()
         return persona, objective
 
@@ -927,6 +945,7 @@ class NewPersonaManager:
             )
         except PersonaNotFoundError as exc:
             raise ValueError(f"Persona with ID {persona_id} does not exist.") from exc
+        self._invalidate_cache()
         await self.reload()
         return self._to_record(ctx)
 
@@ -944,6 +963,7 @@ class NewPersonaManager:
             except PersonaNotFoundError:
                 continue
         if persona_items:
+            self._invalidate_cache()
             await self.reload()
         folder_items = [i for i in items if i.get("type") == "folder"]
         raw_db = getattr(self, "_raw_db", None)
