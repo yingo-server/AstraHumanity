@@ -40,14 +40,15 @@ class PermissionTypeFilter(HandlerFilter):
         Returns:
             Whether the sender may run the command.
         """
-        if self.permission_type == PermissionType.ADMIN or (
-            self.permission_type == PermissionType.GROUP_ADMIN and event.get_group_id()
-        ):
+        perm = self.permission_type
+        group_id = event.get_group_id()
+        if perm & PermissionType.ADMIN:
             return event.is_admin()
-        if (
-            self.permission_type == PermissionType.SHARED_GROUP_ADMIN
-            and event.get_group_id()
-        ):
+        if perm & PermissionType.MEMBER:
+            return True
+        if (perm & PermissionType.GROUP_ADMIN) and group_id:
+            return event.is_admin()
+        if (perm & PermissionType.SHARED_GROUP_ADMIN) and group_id:
             # The pipeline marks actual isolation, including platform support.
             return event.is_admin() or bool(event.get_extra("_session_isolated", False))
         return True

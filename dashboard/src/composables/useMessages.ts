@@ -225,6 +225,7 @@ export function useMessages(options: UseMessagesOptions) {
   const deferredBotAnchors = new WeakMap<ChatRecord, ChatRecord>();
   const attachmentBlobCache = new Map<string, Promise<string>>();
   const sessionLoadEpochs = reactive<Record<string, number>>({});
+  let loadingToken = 0;
   let disposed = false;
   const loadingSessionId = ref<string | null>(null);
   const sessionProjects = reactive<Record<string, ChatSessionProject | null>>(
@@ -346,8 +347,10 @@ export function useMessages(options: UseMessagesOptions) {
     showLoading = true,
     preserveLoadedPages = false,
   ) {
-    if (!sessionId) return;
+    if (!sessionId || disposed) return;
+    let loadToken = 0;
     if (showLoading) {
+      loadToken = ++loadingToken;
       loadingMessagesState.value = true;
       loadingSessionId.value = sessionId;
     }
@@ -435,6 +438,7 @@ export function useMessages(options: UseMessagesOptions) {
     } finally {
       if (
         showLoading &&
+        loadToken === loadingToken &&
         sessionLoadEpochs[sessionId] === epoch &&
         loadingSessionId.value === sessionId
       ) {
@@ -959,6 +963,7 @@ export function useMessages(options: UseMessagesOptions) {
         console.error("SSE chat failed:", error);
       })
       .finally(async () => {
+        if (disposed) return;
         if (activeConnections[messageId]?.abort === abort) {
           delete activeConnections[messageId];
           if (

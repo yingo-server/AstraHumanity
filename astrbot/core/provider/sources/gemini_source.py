@@ -1275,6 +1275,7 @@ class ProviderGoogleGenAI(Provider):
         for _ in range(retry):
             request_key = self.chosen_api_key
             request_client = self.client
+            stream_emitted = False
             try:
                 query_kwargs = {}
                 if conversation_id:
@@ -1289,9 +1290,14 @@ class ProviderGoogleGenAI(Provider):
                     )
                 ) as responses:
                     async for response in responses:
+                        stream_emitted = True
                         yield response
                 break
             except APIError as e:
+                # Never replay a half-open stream: partial text/tool chunks
+                # were already yielded, so retrying duplicates visible output.
+                if stream_emitted:
+                    raise
                 if await self._handle_api_error(e, keys, request_key):
                     continue
                 break

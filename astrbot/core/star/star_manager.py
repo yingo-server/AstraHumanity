@@ -2345,15 +2345,17 @@ class PluginManager:
             if plugin.module_path is None or root_dir_name is None:
                 raise Exception(f"插件 {plugin_name} 数据不完整，无法卸载。")
 
-            await self._unbind_plugin(plugin_name, plugin.module_path)
-
-            # 删除插件文件夹
+            # Delete the directory before unbinding runtime state, so a failed
+            # removal leaves the plugin still registered and loadable instead
+            # of an orphaned directory that reappears on the next startup.
             try:
                 remove_dir(os.path.join(ppath, root_dir_name))
             except Exception as e:
                 raise Exception(
-                    f"移除插件成功，但是删除插件文件夹失败: {e!s}。您可以手动删除该文件夹，位于 addons/plugins/ 下。",
+                    f"删除插件文件夹失败: {e!s}。您可以手动删除该文件夹，位于 addons/plugins/ 下。",
                 )
+
+            await self._unbind_plugin(plugin_name, plugin.module_path)
 
             plugin_id = plugin.plugin_id
 

@@ -1162,6 +1162,14 @@ class ProviderAnthropic(Provider):
 
     def set_key(self, key: str) -> None:
         self.chosen_api_key = key
+        if self.client is not None:
+            self.client.api_key = key
+            try:
+                headers = getattr(self.client, "default_headers", None)
+                if isinstance(headers, dict):
+                    headers["X-Api-Key"] = key
+            except Exception:
+                pass
 
     async def terminate(self):
         if self.client:
