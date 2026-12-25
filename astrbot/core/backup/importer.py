@@ -791,14 +791,25 @@ class AstrBotImporter:
                         f"Unsafe kb_id in KB table {table_name}: {kb_id!r}"
                     )
 
-    async def _clear_main_db(self, session: Any | None = None) -> None:
-        """清空主数据库所有表"""
+    async def _clear_main_db(
+        self,
+        session: Any | None = None,
+        include_tables: set[str] | None = None,
+    ) -> None:
+        """清空主数据库所有表（或显式指定的表集合）"""
+        target_models = (
+            MAIN_DB_MODELS | EXCLUDED_MAIN_DB_MODELS
+            if include_tables is None
+            else {
+                name: model
+                for name, model in (MAIN_DB_MODELS | EXCLUDED_MAIN_DB_MODELS).items()
+                if name in include_tables
+            }
+        )
 
         async def _delete_tables(active_session: Any) -> None:
             # Replace restores also invalidate device trust on the target instance.
-            for table_name, model_class in reversed(
-                (MAIN_DB_MODELS | EXCLUDED_MAIN_DB_MODELS).items()
-            ):
+            for table_name, model_class in reversed(target_models.items()):
                 try:
                     await active_session.execute(delete(model_class))
                     logger.debug(f"已清空表 {table_name}")
@@ -963,7 +974,13 @@ class AstrBotImporter:
                 await session.execute(text("BEGIN IMMEDIATE"))
                 await session.execute(text("PRAGMA defer_foreign_keys=ON"))
                 if clear_existing:
-                    await self._clear_main_db(session=session)
+                    # Only clear tables present in the backup; old backups may
+                    # legitimately omit newer tables (e.g. nh_personas) that
+                    # must not be wiped on a replace restore.
+                    await self._clear_main_db(
+                        session=session,
+                        include_tables=set(data.keys()) | set(EXCLUDED_MAIN_DB_MODELS),
+                    )
                 if "conversations" in data:
                     connection = await session.connection()
                     await connection.run_sync(
@@ -1366,9 +1383,9 @@ class AstrBotImporter:
 
                 # 备份现有目录（如果存在）
                 if target_dir.exists():
-                    backup_path = Path(f"{target_dir}.bak")
-                    if backup_path.exists():
-                        shutil.rmtree(backup_path)
+                    backup_path = Path(
+                        f"{target_dir}.bak-{datetime.now(UTC).strftime('%Y%m%dT%H%M%S%f')}"
+                    )
                     shutil.move(str(target_dir), str(backup_path))
                     logger.debug(f"已备份现有目录 {target_dir} 到 {backup_path}")
 
@@ -1386,7 +1403,7 @@ class AstrBotImporter:
                         target_path = target_dir / rel_path
                         # Validate path is within target directory (CWE-22)
                         if not _validate_path_within(target_path, target_dir):
-                            result.add_warning(f"文件路径越界，已跳过: {name}")
+                            result.add_error(f"文件路径越界，已跳过: {name}")
                             continue
 
                         if zf.getinfo(name).is_dir():
@@ -1399,13 +1416,13 @@ class AstrBotImporter:
                             dst.write(src.read())
                         file_count += 1
                     except Exception as e:
-                        result.add_warning(f"导入文件 {name} 失败: {e}")
+                        result.add_error(f"导入文件 {name} 失败: {e}")
 
                 dir_stats[dir_name] = file_count
                 logger.debug(f"导入目录 {dir_name}: {file_count} 个文件")
 
             except Exception as e:
-                result.add_warning(f"导入目录 {dir_name} 失败: {e}")
+                result.add_error(f"导入目录 {dir_name} 失败: {e}")
                 dir_stats[dir_name] = 0
 
         return dir_stats

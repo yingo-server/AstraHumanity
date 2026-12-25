@@ -2453,7 +2453,7 @@ class ToolLoopAgentRunner(BaseAgentRunner[TContext]):
         close_executor = getattr(executor, "aclose", None)
         if close_executor is None:
             return
-        with suppress(asyncio.CancelledError, RuntimeError, StopAsyncIteration):
+        with suppress(RuntimeError, StopAsyncIteration):
             await close_executor()
 
     async def _recorded_tool_results(

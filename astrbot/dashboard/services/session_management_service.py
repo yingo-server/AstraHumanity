@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import uuid
 from typing import Any
 
@@ -41,6 +42,7 @@ class SessionManagementService:
     ) -> None:
         self.core_lifecycle = core_lifecycle
         self.db_helper = db_helper
+        self._groups_lock = asyncio.Lock()
 
     @staticmethod
     def _payload(data: object) -> dict[str, Any]:
@@ -590,6 +592,10 @@ class SessionManagementService:
         }
 
     async def create_group(self, data: object) -> dict:
+        async with self._groups_lock:
+            return await self._create_group_unlocked(data)
+
+    async def _create_group_unlocked(self, data: object) -> dict:
         payload = self._payload(data)
         name = str(payload.get("name", "")).strip()
         umos = payload.get("umos", [])
@@ -616,6 +622,10 @@ class SessionManagementService:
         }
 
     async def update_group(self, data: object) -> dict:
+        async with self._groups_lock:
+            return await self._update_group_unlocked(data)
+
+    async def _update_group_unlocked(self, data: object) -> dict:
         payload = self._payload(data)
         group_id = payload.get("id") or payload.get("group_id")
         name = payload.get("name")
@@ -657,6 +667,10 @@ class SessionManagementService:
         }
 
     async def delete_group(self, data: object) -> dict:
+        async with self._groups_lock:
+            return await self._delete_group_unlocked(data)
+
+    async def _delete_group_unlocked(self, data: object) -> dict:
         payload = self._payload(data)
         group_id = payload.get("id") or payload.get("group_id")
 

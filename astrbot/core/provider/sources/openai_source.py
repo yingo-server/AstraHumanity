@@ -1677,6 +1677,7 @@ class ProviderOpenAIOfficial(Provider):
         last_exception = None
         retry_cnt = 0
         for retry_cnt in range(max_retries):
+            stream_emitted = False
             try:
                 self.client.api_key = chosen_key
                 query_kwargs = {}
@@ -1691,10 +1692,16 @@ class ProviderOpenAIOfficial(Provider):
                     )
                 ) as responses:
                     async for response in responses:
+                        stream_emitted = True
                         yield response
                 break
             except Exception as e:
                 last_exception = e
+                # Never replay a half-open stream: partial text/tool chunks were
+                # already yielded, so retrying would duplicate visible output
+                # and corrupt tool-call IDs/usage.
+                if stream_emitted:
+                    raise
                 (
                     success,
                     chosen_key,

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import time
 import shutil
 import traceback
 import uuid
@@ -49,6 +50,9 @@ class KnowledgeBaseService:
         self.core_lifecycle = core_lifecycle
         self.upload_progress: dict[str, dict[str, Any]] = {}
         self.upload_tasks: dict[str, dict[str, Any]] = {}
+        self._background_tasks: set[asyncio.Task] = set()
+        self._task_created_at: dict[str, float] = {}
+        self._max_tracked_tasks = 500
 
     @staticmethod
     def _payload(data: object) -> dict[str, Any]:
@@ -71,11 +75,63 @@ class KnowledgeBaseService:
         return self.core_lifecycle.kb_manager
 
     def init_task(self, task_id: str, status: str = "pending") -> None:
+        self._task_created_at[task_id] = time.monotonic()
+        self._prune_terminal_tasks()
         self.upload_tasks[task_id] = {
             "status": status,
             "result": None,
             "error": None,
         }
+
+    def _spawn_background_task(self, coro, task_id: str | None = None) -> asyncio.Task:
+        """Track background upload tasks and bound terminal-state memory."""
+        task = asyncio.create_task(coro, name=task_id)
+        self._background_tasks.add(task)
+        task.add_done_callback(self._background_tasks.discard)
+
+        def _finalize(done: asyncio.Task) -> None:
+            try:
+                done.result()
+            except asyncio.CancelledError:
+                pass
+            except Exception as exc:
+                logger.error("Background knowledge base task failed: %s", exc)
+            task_id = done.get_name()
+            if task_id in self.upload_tasks and self.upload_tasks[task_id].get(
+                "status"
+            ) not in {"completed", "failed"}:
+                self.set_task_result(task_id, "failed", error="task terminated unexpectedly")
+            self._task_created_at.pop(task_id, None)
+        task.add_done_callback(_finalize)
+        return task
+
+    def _prune_terminal_tasks(self, max_age: float = 3600.0) -> None:
+        """Bound upload_tasks/upload_progress growth for terminal entries."""
+        now = time.monotonic()
+        live_ids = {
+            getattr(task, "get_name", lambda: "")()
+            for task in self._background_tasks
+            if not task.done()
+        }
+        terminal = [
+            task_id
+            for task_id, info in self.upload_tasks.items()
+            if info.get("status") in {"completed", "failed"}
+            and (now - self._task_created_at.get(task_id, now) > max_age
+                 or len(self.upload_tasks) > self._max_tracked_tasks)
+            and task_id not in live_ids
+        ]
+        overflow = len(self.upload_tasks) - self._max_tracked_tasks
+        if overflow > 0 and not terminal:
+            terminal = [
+                task_id
+                for task_id, info in self.upload_tasks.items()
+                if info.get("status") in {"completed", "failed"}
+            ][:overflow]
+        for task_id in terminal:
+            self.upload_tasks.pop(task_id, None)
+            self.upload_progress.pop(task_id, None)
+            self._task_created_at.pop(task_id, None)
 
     def set_task_result(
         self,
@@ -89,7 +145,9 @@ class KnowledgeBaseService:
             "result": result,
             "error": error,
         }
-        if task_id in self.upload_progress:
+        if status in {"completed", "failed"}:
+            self.upload_progress.pop(task_id, None)
+        elif task_id in self.upload_progress:
             self.upload_progress[task_id]["status"] = status
 
     def update_progress(
@@ -640,7 +698,7 @@ class KnowledgeBaseService:
 
         try:
             self.init_task(task_id, status="pending")
-            asyncio.create_task(
+            self._spawn_background_task(
                 self.background_upload_task(
                     task_id=task_id,
                     kb_helper=kb_helper,
@@ -652,6 +710,7 @@ class KnowledgeBaseService:
                     tasks_limit=tasks_limit,
                     max_retries=max_retries,
                 ),
+                task_id=task_id,
             )
         except Exception:
             self._cleanup_staging_dir(staging_dir)
@@ -708,7 +767,7 @@ class KnowledgeBaseService:
 
         task_id = str(uuid.uuid4())
         self.init_task(task_id, status="pending")
-        asyncio.create_task(
+        self._spawn_background_task(
             self.background_import_task(
                 task_id=task_id,
                 kb_helper=kb_helper,
@@ -717,6 +776,7 @@ class KnowledgeBaseService:
                 tasks_limit=tasks_limit,
                 max_retries=max_retries,
             ),
+            task_id=task_id,
         )
         return {
             "task_id": task_id,
@@ -985,7 +1045,7 @@ class KnowledgeBaseService:
             task_id = str(uuid.uuid4())
             task_ids.append(task_id)
             self.init_task(task_id, status="pending")
-            asyncio.create_task(
+            self._spawn_background_task(
                 self.background_upload_from_url_task(
                     task_id=task_id,
                     kb_helper=kb_helper,
@@ -998,6 +1058,7 @@ class KnowledgeBaseService:
                     enable_cleaning=payload.get("enable_cleaning", False),
                     cleaning_provider_id=payload.get("cleaning_provider_id"),
                 ),
+                task_id=task_id,
             )
         return {
             "task_id": task_ids[0],
