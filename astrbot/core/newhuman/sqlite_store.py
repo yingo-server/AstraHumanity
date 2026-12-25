@@ -28,6 +28,7 @@ import aiosqlite
 
 from ._log import get_logger
 from .models import PersonaContext, PersonaMessage, PersonaObjective
+from .service import PersonaNotFoundError
 
 logger = get_logger(__name__)
 
@@ -405,6 +406,66 @@ class SQLitePersonaStore:
                 await _quiet_rollback(db)
                 raise
         return _row_to_persona(row, messages, objectives)
+
+    async def update_metadata(
+        self,
+        persona_id: str,
+        *,
+        name: str | None = None,
+        base_prompt: str | None = None,
+        clear_base_prompt: bool = False,
+        chat_prefix_prompt: str | None = None,
+        clear_chat_prefix_prompt: bool = False,
+        postprocess_prompt: str | None = None,
+        clear_postprocess_prompt: bool = False,
+        extra: dict[str, Any] | None = None,
+    ) -> None:
+        """Atomically update metadata fields without touching A/O messages."""
+        await self.initialize()
+        sets: list[str] = []
+        params: list[Any] = []
+        if name is not None:
+            sets.append("name = ?")
+            params.append(name)
+        if clear_base_prompt or base_prompt is not None:
+            sets.append("base_prompt = ?")
+            params.append(None if clear_base_prompt else base_prompt)
+        if clear_chat_prefix_prompt or chat_prefix_prompt is not None:
+            sets.append("chat_prefix_prompt = ?")
+            params.append(None if clear_chat_prefix_prompt else chat_prefix_prompt)
+        if clear_postprocess_prompt or postprocess_prompt is not None:
+            sets.append("postprocess_prompt = ?")
+            params.append(None if clear_postprocess_prompt else postprocess_prompt)
+        if extra:
+            try:
+                extra_json = json.dumps(
+                    extra, ensure_ascii=False, allow_nan=False
+                )
+            except (TypeError, ValueError) as exc:
+                raise ValueError(
+                    f"persona extra for {persona_id!r} is not JSON-serialisable"
+                ) from exc
+            sets.append("extra_json = json_patch(COALESCE(extra_json, '{}'), ?)")
+            params.append(extra_json)
+        if not sets:
+            return
+        sets.append("updated_at = ?")
+        params.append(_stamp())
+        params.append(persona_id)
+        async with self._connect() as db:
+            await db.execute("BEGIN IMMEDIATE")
+            try:
+                cursor = await db.execute(
+                    f"UPDATE nh_personas SET {', '.join(sets)} WHERE persona_id = ?",
+                    params,
+                )
+                if cursor.rowcount == 0:
+                    await _quiet_rollback(db)
+                    raise PersonaNotFoundError(persona_id)
+                await db.execute("COMMIT")
+            except BaseException:
+                await _quiet_rollback(db)
+                raise
 
     async def save(self, persona: PersonaContext) -> None:
         """Insert or replace one persona (messages/objectives replaced as a set)."""

@@ -118,14 +118,6 @@ class WecomAIBotAdapter(Platform):
             self.config.get("wecomaibot_heartbeat_interval", 30),
         )
 
-        # 平台元数据
-        self.metadata = PlatformMetadata(
-            name="wecom_ai_bot",
-            description="企业微信智能机器人适配器，支持 HTTP 回调和长连接模式",
-            id=self.config.get("id", "wecom_ai_bot"),
-            support_proactive_message=True,
-        )
-
         self.api_client: WecomAIBotAPIClient | None = None
         self.server: WecomAIBotServer | None = None
         self.long_connection_client: WecomAIBotLongConnectionClient | None = None
@@ -163,6 +155,7 @@ class WecomAIBotAdapter(Platform):
             self._handle_queued_message,
         )
         self._stream_plain_cache: dict[str, str] = {}
+        self._stream_locks: dict[str, asyncio.Lock] = {}
 
         self.webhook_client: WecomAIBotWebhookClient | None = None
         if self.msg_push_webhook_url:
@@ -172,6 +165,14 @@ class WecomAIBotAdapter(Platform):
                 )
             except WecomAIBotWebhookError as e:
                 logger.error("企业微信消息推送 webhook 配置无效: %s", e)
+
+        # 平台元数据（主动消息能力取决于是否配置了推送 webhook）
+        self.metadata = PlatformMetadata(
+            name="wecom_ai_bot",
+            description="企业微信智能机器人适配器，支持 HTTP 回调和长连接模式",
+            id=self.config.get("id", "wecom_ai_bot"),
+            support_proactive_message=bool(self.webhook_client),
+        )
 
     async def _handle_queued_message(self, data: dict) -> None:
         """处理队列中的消息，类似webchat的callback"""
@@ -236,6 +237,20 @@ class WecomAIBotAdapter(Platform):
         elif msgtype == "stream":
             # wechat server is requesting for updates of a stream
             stream_id = message_data["stream"]["id"]
+            lock = self._stream_locks.setdefault(stream_id, asyncio.Lock())
+            async with lock:
+                return await self._process_stream_callback(
+                    message_data, callback_params, stream_id
+                )
+        if msgtype == "event":
+            return await self._process_event_callback(
+                message_data, callback_params, session_id
+            )
+
+    async def _process_stream_callback(
+        self, message_data: dict, callback_params: dict, stream_id: str
+    ):
+        try:
             if not self.queue_mgr.has_back_queue(stream_id):
                 self._stream_plain_cache.pop(stream_id, None)
                 if self.queue_mgr.is_stream_finished(stream_id):
@@ -360,7 +375,16 @@ class WecomAIBotAdapter(Platform):
                     logger.error("消息加密失败")
                 return encrypted_message
             return None
-        elif msgtype == "event":
+        finally:
+            if not self.queue_mgr.has_back_queue(stream_id):
+                self._stream_plain_cache.pop(stream_id, None)
+                self._stream_locks.pop(stream_id, None)
+
+
+    async def _process_event_callback(
+        self, message_data: dict, callback_params: dict, session_id: str
+    ):
+        if True:
             event = message_data.get("event") or {}
             event_type = event.get("eventtype") if isinstance(event, dict) else event
             if event_type == "enter_chat" and self.friend_message_welcome_text:
@@ -425,6 +449,7 @@ class WecomAIBotAdapter(Platform):
                     callback_params["nonce"],
                     callback_params["timestamp"],
                 )
+
 
     async def _process_long_connection_payload(
         self,

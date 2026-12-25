@@ -343,10 +343,14 @@ class NewPersonaManager:
             except Exception:
                 failures += 1
                 logger.warning("legacy persona import failed for %s", pid, exc_info=True)
+        marker = getattr(self.store, "mark_legacy_personas_migrated", None)
         if failures:
             logger.error("legacy persona import incomplete: %s failed", failures)
+            # All rows were already present in the new store; keeping the
+            # marker avoids re-reading the legacy table on every startup.
+            if callable(marker):
+                await marker()
             return len(imported) - failures
-        marker = getattr(self.store, "mark_legacy_personas_migrated", None)
         if callable(marker):
             await marker()
         if imported:

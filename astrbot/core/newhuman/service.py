@@ -173,20 +173,38 @@ class PersonaContextService:
     ) -> PersonaContext:
         """Update metadata / per-persona prompt overrides / legacy extra attrs."""
         async with self._lock:
-            persona = await self.require_persona(persona_id)
-            if name is not None:
-                persona.name = name
-            if base_prompt is not None:
-                persona.base_prompt = base_prompt or None
-            if chat_prefix_prompt is not None:
-                persona.chat_prefix_prompt = chat_prefix_prompt or None
-            if postprocess_prompt is not None:
-                persona.postprocess_prompt = postprocess_prompt or None
-            if extra:
-                persona.extra.update(extra)
-            persona.updated_at = now_iso()
-            await self.store.save(persona)
-            return persona
+            await self.require_persona(persona_id)
+            clear_base = base_prompt is not None and not base_prompt
+            clear_prefix = chat_prefix_prompt is not None and not chat_prefix_prompt
+            clear_post = postprocess_prompt is not None and not postprocess_prompt
+            updater = getattr(self.store, "update_metadata", None)
+            if callable(updater):
+                await updater(
+                    persona_id,
+                    name=name,
+                    base_prompt=None if clear_base else base_prompt,
+                    clear_base_prompt=clear_base,
+                    chat_prefix_prompt=None if clear_prefix else chat_prefix_prompt,
+                    clear_chat_prefix_prompt=clear_prefix,
+                    postprocess_prompt=None if clear_post else postprocess_prompt,
+                    clear_postprocess_prompt=clear_post,
+                    extra=extra,
+                )
+            else:
+                persona = await self.require_persona(persona_id)
+                if name is not None:
+                    persona.name = name
+                if base_prompt is not None:
+                    persona.base_prompt = base_prompt or None
+                if chat_prefix_prompt is not None:
+                    persona.chat_prefix_prompt = chat_prefix_prompt or None
+                if postprocess_prompt is not None:
+                    persona.postprocess_prompt = postprocess_prompt or None
+                if extra:
+                    persona.extra.update(extra)
+                persona.updated_at = now_iso()
+                await self.store.save(persona)
+            return await self.require_persona(persona_id)
 
     async def replace_context(
         self,

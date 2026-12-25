@@ -225,6 +225,7 @@ export function useMessages(options: UseMessagesOptions) {
   const deferredBotAnchors = new WeakMap<ChatRecord, ChatRecord>();
   const attachmentBlobCache = new Map<string, Promise<string>>();
   const sessionLoadEpochs = reactive<Record<string, number>>({});
+  let disposed = false;
   const loadingSessionId = ref<string | null>(null);
   const sessionProjects = reactive<Record<string, ChatSessionProject | null>>(
     {},
@@ -242,6 +243,7 @@ export function useMessages(options: UseMessagesOptions) {
   );
 
   onBeforeUnmount(() => {
+    disposed = true;
     cleanupConnections();
     for (const promise of attachmentBlobCache.values()) {
       promise.then((url) => URL.revokeObjectURL(url)).catch(() => {});
@@ -415,7 +417,7 @@ export function useMessages(options: UseMessagesOptions) {
       if (payload.session) sessionDetails[sessionId] = payload.session;
       loadedSessions[sessionId] = true;
       if (resumeRuns && Array.isArray(payload.active_runs)) {
-        await restoreNextActiveRun(sessionId, payload.active_runs);
+        await restoreNextActiveRun(sessionId, payload.active_runs, epoch);
       }
     } catch (error) {
       if (sessionLoadEpochs[sessionId] !== epoch) return;
@@ -492,9 +494,10 @@ export function useMessages(options: UseMessagesOptions) {
   async function restoreNextActiveRun(
     sessionId: string,
     activeRuns: ActiveChatRun[],
+    epoch: number = sessionLoadEpochs[sessionId] || 0,
   ) {
     const run = activeRuns[0];
-    if (!run?.run_id || isSessionRunning(sessionId)) return;
+    if (!run?.run_id || disposed || isSessionRunning(sessionId)) return;
 
     const turnId = run.turn_id || null;
     const records = (messagesBySession[sessionId] || []).filter((record) => {
@@ -516,6 +519,7 @@ export function useMessages(options: UseMessagesOptions) {
     const restoredRecords = messagesBySession[sessionId];
     const reactiveBotRecord = restoredRecords[restoredRecords.length - 1];
     await resolveRecordMedia([reactiveBotRecord]);
+    if (disposed || sessionLoadEpochs[sessionId] !== epoch) return;
     startResumeStream(sessionId, run.run_id, reactiveBotRecord);
   }
 

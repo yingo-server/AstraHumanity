@@ -205,25 +205,33 @@ async function loadFolderTree() {
   }
 }
 
+let listRequestSeq = 0;
+
 // 加载指定文件夹的人格
 async function loadPersonasInFolder(folderId: string | null) {
+  const seq = ++listRequestSeq;
   itemsLoading.value = true;
   try {
     const response = await personaApi.list(folderId);
+    if (seq !== listRequestSeq) return;
     if (response.data.status === "ok") {
       currentPersonas.value = response.data.data || [];
     }
   } catch (error) {
+    if (seq !== listRequestSeq) return;
     console.error("加载人格列表失败:", error);
     currentPersonas.value = [];
   } finally {
-    itemsLoading.value = false;
+    if (seq === listRequestSeq) {
+      itemsLoading.value = false;
+    }
   }
 }
 
 // 处理文件夹导航
 async function handleNavigate(folderId: string | null) {
   currentFolderId.value = folderId;
+  listRequestSeq += 1;
   await loadPersonasInFolder(folderId);
 }
 
