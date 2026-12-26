@@ -1,3 +1,4 @@
+import asyncio
 from pathlib import Path
 
 from sqlalchemy.exc import IntegrityError  # type: ignore
@@ -36,6 +37,7 @@ class KnowledgeBaseManager:
 
         self.kb_insts: dict[str, KBHelper] = {}
         self.init_error: str | None = None
+        self._update_locks: dict[str, asyncio.Lock] = {}
 
     async def initialize(self) -> None:
         """初始化知识库模块"""
@@ -192,6 +194,39 @@ class KnowledgeBaseManager:
         return kbs
 
     async def update_kb(
+        self,
+        kb_id: str,
+        kb_name: str,
+        description: str | None = None,
+        emoji: str | None = None,
+        embedding_provider_id: str | None = None,
+        rerank_provider_id: str | None = None,
+        chunk_size: int | None = None,
+        chunk_overlap: int | None = None,
+        top_k_dense: int | None = None,
+        top_k_sparse: int | None = None,
+        top_m_final: int | None = None,
+    ) -> KBHelper | None:
+        locks = getattr(self, "_update_locks", None)
+        if locks is None:
+            locks = self._update_locks = {}
+        lock = locks.setdefault(kb_id, asyncio.Lock())
+        async with lock:
+            return await self._update_kb_locked(
+                kb_id,
+                kb_name,
+                description=description,
+                emoji=emoji,
+                embedding_provider_id=embedding_provider_id,
+                rerank_provider_id=rerank_provider_id,
+                chunk_size=chunk_size,
+                chunk_overlap=chunk_overlap,
+                top_k_dense=top_k_dense,
+                top_k_sparse=top_k_sparse,
+                top_m_final=top_m_final,
+            )
+
+    async def _update_kb_locked(
         self,
         kb_id: str,
         kb_name: str,

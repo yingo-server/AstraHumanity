@@ -2066,7 +2066,11 @@ class ToolLoopAgentRunner(BaseAgentRunner[TContext]):
                                 content=(PlainOutput(text="No tools are available"),),
                             )
                         )
-                    return
+                    _append_tool_call_result(
+                        func_tool_id,
+                        "error: No tools are available.",
+                    )
+                    continue
 
                 func_tool = req.func_tool.get_tool(func_tool_name)
 
@@ -2168,65 +2172,66 @@ class ToolLoopAgentRunner(BaseAgentRunner[TContext]):
                 )
 
                 _final_resp: CallToolResult | None = None
-                async for resp in executor:
-                    if isinstance(resp, CallToolResult):
-                        res = resp
-                        _final_resp = resp
-                        inline_result, cached_images = await self.prepare_tool_result(
-                            result=res,
-                            tool_call_id=func_tool_id,
-                            tool_name=func_tool_name,
-                        )
-                        if cached_images:
-                            image_parts: list[ContentPart] = []
-                            remaining_image_bytes -= (
-                                await self.append_tool_result_images(
-                                    cached_images,
-                                    content=image_parts,
-                                    tool_result_index=len(tool_call_result_blocks),
-                                    max_bytes=remaining_image_bytes,
+                async with aclosing(executor):
+                    async for resp in executor:
+                        if isinstance(resp, CallToolResult):
+                            res = resp
+                            _final_resp = resp
+                            inline_result, cached_images = await self.prepare_tool_result(
+                                result=res,
+                                tool_call_id=func_tool_id,
+                                tool_name=func_tool_name,
+                            )
+                            if cached_images:
+                                image_parts: list[ContentPart] = []
+                                remaining_image_bytes -= (
+                                    await self.append_tool_result_images(
+                                        cached_images,
+                                        content=image_parts,
+                                        tool_result_index=len(tool_call_result_blocks),
+                                        max_bytes=remaining_image_bytes,
+                                    )
                                 )
+                                yield _HandleFunctionToolsResult.from_image_parts(
+                                    image_parts
+                                )
+                            if inline_result:
+                                _append_tool_call_result(
+                                    func_tool_id,
+                                    inline_result
+                                    + self._build_repeated_tool_call_guidance(
+                                        func_tool_name, tool_call_streak
+                                    ),
+                                )
+
+                        elif resp is None:
+                            # Tool 直接请求发送消息给用户
+                            # 这里我们将直接结束 Agent Loop
+                            # 发送消息逻辑在 ToolExecutor 中处理了
+                            logger.warning(
+                                f"{func_tool_name} 没有返回值，或者已将结果直接发送给用户。"
                             )
-                            yield _HandleFunctionToolsResult.from_image_parts(
-                                image_parts
-                            )
-                        if inline_result:
+                            self._transition_state(AgentState.DONE)
+                            self.stats.end_time = time.time()
                             _append_tool_call_result(
                                 func_tool_id,
-                                inline_result
+                                "The tool has no return value, or has sent the result directly to the user."
                                 + self._build_repeated_tool_call_guidance(
                                     func_tool_name, tool_call_streak
                                 ),
                             )
-
-                    elif resp is None:
-                        # Tool 直接请求发送消息给用户
-                        # 这里我们将直接结束 Agent Loop
-                        # 发送消息逻辑在 ToolExecutor 中处理了
-                        logger.warning(
-                            f"{func_tool_name} 没有返回值，或者已将结果直接发送给用户。"
-                        )
-                        self._transition_state(AgentState.DONE)
-                        self.stats.end_time = time.time()
-                        _append_tool_call_result(
-                            func_tool_id,
-                            "The tool has no return value, or has sent the result directly to the user."
-                            + self._build_repeated_tool_call_guidance(
-                                func_tool_name, tool_call_streak
-                            ),
-                        )
-                    else:
-                        # 不应该出现其他类型
-                        logger.warning(
-                            f"Tool 返回了不支持的类型: {type(resp)}。",
-                        )
-                        _append_tool_call_result(
-                            func_tool_id,
-                            "*The tool has returned an unsupported type. Please tell the user to check the definition and implementation of this tool.*"
-                            + self._build_repeated_tool_call_guidance(
-                                func_tool_name, tool_call_streak
-                            ),
-                        )
+                        else:
+                            # 不应该出现其他类型
+                            logger.warning(
+                                f"Tool 返回了不支持的类型: {type(resp)}。",
+                            )
+                            _append_tool_call_result(
+                                func_tool_id,
+                                "*The tool has returned an unsupported type. Please tell the user to check the definition and implementation of this tool.*"
+                                + self._build_repeated_tool_call_guidance(
+                                    func_tool_name, tool_call_streak
+                                ),
+                            )
 
                 try:
                     await self.agent_hooks.on_tool_end(

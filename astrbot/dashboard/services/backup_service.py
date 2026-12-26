@@ -541,6 +541,7 @@ class BackupService:
                 on_main_db_imported=(
                     sp.invalidate_cache if sp.db_helper is self.db else None
                 ),
+                on_config_imported=self._reload_config_after_import,
             )
 
             if result.success:
@@ -557,6 +558,28 @@ class BackupService:
             self._set_task_result(task_id, "failed", error=str(exc))
         finally:
             self._import_in_progress = False
+
+    def _reload_config_after_import(self) -> None:
+        """Reload in-memory config after a replace restore.
+
+        Otherwise subsequent Dashboard writes persist the stale pre-restore
+        config and overwrite restored credentials/secrets.
+        """
+        acm = getattr(self.core_lifecycle, "astrbot_config_mgr", None)
+        if acm is not None:
+            try:
+                acm.initialize()
+            except Exception:
+                logger.warning("Failed to reload config profiles after restore", exc_info=True)
+        default_conf = getattr(self.core_lifecycle, "astrbot_config", None)
+        if default_conf is not None:
+            try:
+                with open(default_conf.config_path, encoding="utf-8-sig") as f:
+                    restored = json.load(f)
+                default_conf.clear()
+                default_conf.update(restored)
+            except Exception:
+                logger.warning("Failed to reload default config after restore", exc_info=True)
 
     def get_progress(self, task_id: str | None) -> dict:
         if not task_id:

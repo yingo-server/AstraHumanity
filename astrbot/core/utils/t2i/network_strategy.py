@@ -80,6 +80,15 @@ class NetworkRenderStrategy(RenderStrategy):
                 raise RuntimeError(
                     "NetworkRenderStrategy session is bound to another running event loop"
                 )
+            # The old loop is gone; close its connector explicitly so sockets
+            # and the TCPConnector are released instead of silently dropped.
+            stale = self._session
+            connector = getattr(stale, "_connector", None)
+            if connector is not None:
+                try:
+                    connector.close()
+                except Exception:
+                    logger.debug("Failed to close stale T2I connector", exc_info=True)
             self._session = self._session_loop = None
         if self._session is None or self._session.closed:
             self._session = aiohttp.ClientSession(

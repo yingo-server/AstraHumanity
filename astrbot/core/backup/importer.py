@@ -454,6 +454,7 @@ class AstrBotImporter:
         mode: str = "replace",  # "replace" 清空后导入
         progress_callback: Any | None = None,
         on_main_db_imported: Callable[[], None] | None = None,
+        on_config_imported: Callable[[], None] | None = None,
     ) -> ImportResult:
         """从 ZIP 文件导入所有数据
 
@@ -636,13 +637,22 @@ class AstrBotImporter:
                                 mcp_config_path,
                                 mcp_config_path.with_suffix(".json.bak"),
                             )
-                        mcp_config_path.write_bytes(zf.read("config/mcp_server.json"))
+                        mcp_bytes = zf.read("config/mcp_server.json")
+                        tmp_path = f"{mcp_config_path}.restore.tmp"
+                        with open(tmp_path, "wb") as f:
+                            f.write(mcp_bytes)
+                            f.flush()
+                            os.fsync(f.fileno())
+                        os.replace(tmp_path, mcp_config_path)
                         result.imported_files["mcp_config"] = 1
                     except Exception as e:
-                        result.add_warning(f"Failed to restore MCP configuration: {e}")
+                        result.add_error(f"Failed to restore MCP configuration: {e}")
 
                 if progress_callback:
                     await progress_callback("config", 100, 100, "配置文件导入完成")
+
+                if on_config_imported is not None:
+                    on_config_imported()
 
                 # 5. 导入附件文件
                 if progress_callback:
