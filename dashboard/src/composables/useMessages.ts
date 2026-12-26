@@ -351,7 +351,9 @@ export function useMessages(options: UseMessagesOptions) {
     if (!sessionId || (typeof isDisposed === "function" && isDisposed())) return;
     let loadToken = 0;
     if (showLoading) {
-      loadToken = ++loadingToken;
+      if (typeof loadingToken === "number") {
+        loadToken = ++loadingToken;
+      }
       loadingMessagesState.value = true;
       loadingSessionId.value = sessionId;
     }
@@ -439,7 +441,7 @@ export function useMessages(options: UseMessagesOptions) {
     } finally {
       if (
         showLoading &&
-        loadToken === loadingToken &&
+        (typeof loadingToken !== "number" || loadToken === loadingToken) &&
         sessionLoadEpochs[sessionId] === epoch &&
         loadingSessionId.value === sessionId
       ) {
