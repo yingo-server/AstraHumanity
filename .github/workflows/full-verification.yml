@@ -25,6 +25,8 @@ jobs:
           python-version: "3.12"
       - name: Install host dependencies
         run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends bubblewrap
           python -m pip install -q --upgrade pip
           python -m pip install -q -r requirements.txt
           python -m pip install -q pytest pytest-asyncio
