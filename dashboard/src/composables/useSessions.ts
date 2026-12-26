@@ -68,10 +68,7 @@ export function useSessions() {
             sessionsPagination.error = true;
             console.error(err);
         } finally {
-            if (requestId === sessionsRequestId) {
-                sessionsPagination.loading = false;
-                sessionsPagination.append = false;
-            }
+            if (requestId === sessionsRequestId) sessionsPagination.loading = false;
         }
     }
 
