@@ -90,7 +90,15 @@ async def test_local_execute_shell_manages_running_and_closed_results(
     from astrbot.core.astr_agent_runtime.tools.computer_tools import (
         shell as shell_tools,
     )
+    from astrbot.core.astr_agent_runtime.tools.computer_tools import (
+        util as computer_util,
+    )
 
+    monkeypatch.setattr(
+        computer_util,
+        "get_process_sandbox_status",
+        lambda: {"status": "detected", "backend": "bubblewrap"},
+    )
     shell = LocalShellComponent()
     shell.exec_managed = AsyncMock(
         return_value={
@@ -484,7 +492,15 @@ async def test_shell_session_tool_passes_member_identity_to_session_actions(
     from astrbot.core.astr_agent_runtime.tools.computer_tools import (
         shell as shell_tools,
     )
+    from astrbot.core.astr_agent_runtime.tools.computer_tools import (
+        util as computer_util,
+    )
 
+    monkeypatch.setattr(
+        computer_util,
+        "get_process_sandbox_status",
+        lambda: {"status": "detected", "backend": "bubblewrap"},
+    )
     shell = LocalShellComponent()
     operation = AsyncMock(return_value={"session_id": "sh_test", "status": "running"})
     setattr(shell, f"{component_action}_session", operation)
