@@ -107,7 +107,9 @@ class TestChatChunkedUpload:
 
         assert result["attachment_id"] == "att-1"
         assert result["type"] == "file"
-        assert service.db.inserted["mime_type"] == "text/plain"
+        # File attachments are stored with a neutral MIME type so client-declared
+        # HTML/SVG/JS types can never be served inline.
+        assert service.db.inserted["mime_type"] == "application/octet-stream"
         merged = Path(service.db.inserted["path"])
         assert merged.read_bytes() == part0 + part1
         # Session, chunk dir and the temp merge file are all gone.

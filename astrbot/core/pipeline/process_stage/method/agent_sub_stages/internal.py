@@ -143,6 +143,7 @@ class InternalAgentSubStage(Stage):
             # A response guard runs after the final LLM response, so streamed
             # deltas could not be retracted. Ask registered guards whether the
             # response must be buffered before choosing the streaming path.
+            streaming_locked_to_buffer = False
             try:
                 from astrbot.core.astr_agent_runtime.response_guard import (
                     requires_buffered_output_for,
@@ -152,12 +153,14 @@ class InternalAgentSubStage(Stage):
                     self.ctx.plugin_manager.context, event
                 ):
                     streaming = False
+                    streaming_locked_to_buffer = True
             except Exception:
                 logger.warning(
                     "response guard streaming check failed; buffering output",
                     exc_info=True,
                 )
                 streaming = False
+                streaming_locked_to_buffer = True
             input = await prepare_agent_input(
                 self.ctx.plugin_manager.context,
                 event,
@@ -169,8 +172,12 @@ class InternalAgentSubStage(Stage):
             )
             if input is None:
                 return
-            # Waiting hooks may override this event's presentation preference.
-            if event.get_extra("enable_streaming") is not None and streaming:
+            # Waiting hooks may override this event's presentation preference,
+            # except that a response guard's buffering requirement is fail-closed.
+            if (
+                event.get_extra("enable_streaming") is not None
+                and not streaming_locked_to_buffer
+            ):
                 streaming = bool(event.get_extra("enable_streaming"))
             input.streaming = streaming
             show_reasoning = self.show_reasoning

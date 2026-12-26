@@ -244,7 +244,8 @@ async def test_handle_chat_interrupt_without_message_id_targets_all_requests():
                 "t": "error",
                 "data": "INTERRUPTED",
                 "code": "INTERRUPTED",
-            }
+            },
+            {"ct": "chat", "t": "end"},
         ]
     finally:
         await service.cleanup_session(session)

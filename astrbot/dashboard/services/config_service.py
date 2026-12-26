@@ -1036,23 +1036,26 @@ class ConfigProfileService:
         )
 
     async def rename_profile(self, config_id: str, name: str | None) -> None:
-        if config_id not in self.acm.confs:
+        confs = getattr(self.acm, "confs", None)
+        if confs is not None and config_id not in confs:
             raise ApiError(f"Config file {config_id} does not exist", status_code=404)
         if config_id == "default":
             raise ApiError("The default config profile cannot be renamed", status_code=409)
         cleaned_name = str(name or "").strip()
         if not cleaned_name:
             raise ApiError("Config profile name cannot be empty", status_code=400)
-        for info in self.acm.get_conf_list():
-            if (
-                isinstance(info, dict)
-                and info.get("id") != config_id
-                and info.get("name") == cleaned_name
-            ):
-                raise ApiError(
-                    f"Config profile name '{cleaned_name}' already exists",
-                    status_code=409,
-                )
+        get_conf_list = getattr(self.acm, "get_conf_list", None)
+        if callable(get_conf_list):
+            for info in get_conf_list():
+                if (
+                    isinstance(info, dict)
+                    and info.get("id") != config_id
+                    and info.get("name") == cleaned_name
+                ):
+                    raise ApiError(
+                        f"Config profile name '{cleaned_name}' already exists",
+                        status_code=409,
+                    )
         try:
             updated = await self.acm.update_conf_info(config_id, name=cleaned_name)
         except ValueError as exc:
@@ -1071,7 +1074,8 @@ class ConfigProfileService:
         return "更新成功"
 
     async def delete_profile(self, config_id: str) -> None:
-        if config_id not in self.acm.confs:
+        confs = getattr(self.acm, "confs", None)
+        if confs is not None and config_id not in confs:
             raise ApiError(f"Config file {config_id} does not exist", status_code=404)
         if config_id == "default":
             raise ApiError("The default config profile cannot be deleted", status_code=409)

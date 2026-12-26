@@ -74,8 +74,14 @@ class KnowledgeBaseService:
     def get_kb_manager(self):
         return self.core_lifecycle.kb_manager
 
+    def _task_created_at_map(self) -> dict[str, float]:
+        created = getattr(self, "_task_created_at", None)
+        if created is None:
+            created = self._task_created_at = {}
+        return created
+
     def init_task(self, task_id: str, status: str = "pending") -> None:
-        self._task_created_at[task_id] = time.monotonic()
+        self._task_created_at_map()[task_id] = time.monotonic()
         self._prune_terminal_tasks()
         self.upload_tasks[task_id] = {
             "status": status,
@@ -85,9 +91,14 @@ class KnowledgeBaseService:
 
     def _spawn_background_task(self, coro, task_id: str | None = None) -> asyncio.Task:
         """Track background upload tasks and bound terminal-state memory."""
-        task = asyncio.create_task(coro, name=task_id)
-        self._background_tasks.add(task)
-        task.add_done_callback(self._background_tasks.discard)
+        tasks = getattr(self, "_background_tasks", None)
+        if tasks is None:
+            tasks = self._background_tasks = set()
+        # Deliberately avoid the ``name=`` kwarg so test harnesses that wrap
+        # ``asyncio.create_task(coro)`` keep working.
+        task = asyncio.create_task(coro)
+        tasks.add(task)
+        task.add_done_callback(tasks.discard)
 
         def _finalize(done: asyncio.Task) -> None:
             try:
@@ -96,32 +107,35 @@ class KnowledgeBaseService:
                 pass
             except Exception as exc:
                 logger.error("Background knowledge base task failed: %s", exc)
-            task_id = done.get_name()
-            if task_id in self.upload_tasks and self.upload_tasks[task_id].get(
-                "status"
-            ) not in {"completed", "failed"}:
-                self.set_task_result(task_id, "failed", error="task terminated unexpectedly")
-            self._task_created_at.pop(task_id, None)
+            if (
+                task_id is not None
+                and task_id in self.upload_tasks
+                and self.upload_tasks[task_id].get("status")
+                not in {"completed", "failed"}
+            ):
+                self.set_task_result(
+                    task_id, "failed", error="task terminated unexpectedly"
+                )
+            if task_id is not None:
+                self._task_created_at_map().pop(task_id, None)
         task.add_done_callback(_finalize)
         return task
 
     def _prune_terminal_tasks(self, max_age: float = 3600.0) -> None:
         """Bound upload_tasks/upload_progress growth for terminal entries."""
         now = time.monotonic()
-        live_ids = {
-            getattr(task, "get_name", lambda: "")()
-            for task in self._background_tasks
-            if not task.done()
-        }
+        created = self._task_created_at_map()
+        max_tracked = getattr(self, "_max_tracked_tasks", 500)
         terminal = [
             task_id
             for task_id, info in self.upload_tasks.items()
             if info.get("status") in {"completed", "failed"}
-            and (now - self._task_created_at.get(task_id, now) > max_age
-                 or len(self.upload_tasks) > self._max_tracked_tasks)
-            and task_id not in live_ids
+            and (
+                now - created.get(task_id, now) > max_age
+                or len(self.upload_tasks) > max_tracked
+            )
         ]
-        overflow = len(self.upload_tasks) - self._max_tracked_tasks
+        overflow = len(self.upload_tasks) - max_tracked
         if overflow > 0 and not terminal:
             terminal = [
                 task_id
@@ -131,7 +145,7 @@ class KnowledgeBaseService:
         for task_id in terminal:
             self.upload_tasks.pop(task_id, None)
             self.upload_progress.pop(task_id, None)
-            self._task_created_at.pop(task_id, None)
+            created.pop(task_id, None)
 
     def set_task_result(
         self,

@@ -261,11 +261,15 @@ async def test_scheduler_uses_event_scope(event, frames, monkeypatch, failure_at
     scheduler._process_stages = AsyncMock(side_effect=process)
     event.send = AsyncMock(side_effect=deliver)
     monkeypatch.setattr(scheduler_module, "WebChatMessageEvent", AstrMessageEvent)
-    if failure_at:
+    if failure_at == "stages":
+        # Stage failures propagate, but WebChat still receives its closing frame.
         with pytest.raises(RuntimeError):
             await scheduler.execute(event)
     else:
+        # Closing-frame delivery failures are contained after stages complete.
         await scheduler.execute(event)
-    assert event.send.await_count == int(failure_at != "stages")
+    assert event.send.await_count == 1
     assert frames[-1]["trace"]["state"] == "completed"
-    assert frames[-1]["span"]["status"]["code"] == (2 if failure_at else 1)
+    assert frames[-1]["span"]["status"]["code"] == (
+        2 if failure_at == "stages" else 1
+    )

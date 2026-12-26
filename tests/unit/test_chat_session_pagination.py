@@ -116,7 +116,16 @@ async def test_dashboard_session_pages_reach_older_sessions_and_preserve_scope(
             api_key_response = await client.get(
                 "/api/v1/chat/sessions?page=1&page_size=2&username=owner"
             )
-            assert api_key_response.json()["data"]["total"] == 126
-            assert len(api_key_response.json()["data"]["sessions"]) == 2
+            assert api_key_response.status_code == 403
+            app.dependency_overrides[open_api.require_chat_scope] = lambda: AuthContext(
+                username="key-owner",
+                scopes=["chat", "chat:admin"],
+                via="api_key",
+            )
+            admin_response = await client.get(
+                "/api/v1/chat/sessions?page=1&page_size=2&username=owner"
+            )
+            assert admin_response.json()["data"]["total"] == 126
+            assert len(admin_response.json()["data"]["sessions"]) == 2
     finally:
         await db.engine.dispose()

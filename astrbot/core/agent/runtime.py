@@ -61,9 +61,15 @@ class AgentPermissions:
         Returns:
             An immutable authorization value for this input.
         """
-        admin = (
-            getattr(event, "role", "member") == "admin"
-            and getattr(event, "get_extra", lambda key: None)(
+        role = getattr(event, "role", None)
+        if role is None:
+            # Compatibility for legacy SDK events that only expose is_admin().
+            is_admin = getattr(event, "is_admin", None)
+            admin = bool(is_admin()) if callable(is_admin) else False
+        else:
+            admin = role == "admin"
+        admin = admin and (
+            getattr(event, "get_extra", lambda key: None)(
                 "_api_key_allow_admin_role"
             )
             is not False

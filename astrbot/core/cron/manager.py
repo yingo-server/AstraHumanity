@@ -144,6 +144,9 @@ class CronJobManager:
             if not self._started:
                 return
             self.scheduler.shutdown(wait=False)
+            # APScheduler instances can refuse to restart after shutdown; use a
+            # fresh scheduler so the manager supports repeated start/shutdown.
+            self.scheduler = AsyncIOScheduler()
             running = [
                 task
                 for tasks in self._running_tasks.values()
