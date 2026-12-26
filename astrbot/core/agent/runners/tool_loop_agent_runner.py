@@ -1670,12 +1670,17 @@ class ToolLoopAgentRunner(BaseAgentRunner[TContext]):
             tool_call_result_blocks = []
             image_parts: list[ContentPart] = []
             try:
-                async for result in self._handle_function_tools(self.req, llm_resp):
-                    if result.kind == "tool_call_result_blocks":
-                        if result.tool_call_result_blocks is not None:
-                            tool_call_result_blocks = result.tool_call_result_blocks
-                    elif result.image_parts:
-                        image_parts.extend(result.image_parts)
+                async with aclosing(
+                    self._handle_function_tools(self.req, llm_resp)
+                ) as tool_results:
+                    async for result in tool_results:
+                        if result.kind == "tool_call_result_blocks":
+                            if result.tool_call_result_blocks is not None:
+                                tool_call_result_blocks = (
+                                    result.tool_call_result_blocks
+                                )
+                        elif result.image_parts:
+                            image_parts.extend(result.image_parts)
             except _ToolExecutionInterrupted:
                 await self._finalize_aborted_step()
                 return

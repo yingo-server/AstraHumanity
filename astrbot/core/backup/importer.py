@@ -454,7 +454,7 @@ class AstrBotImporter:
         mode: str = "replace",  # "replace" 清空后导入
         progress_callback: Any | None = None,
         on_main_db_imported: Callable[[], None] | None = None,
-        on_config_imported: Callable[[], None] | None = None,
+        on_config_imported: Callable[[], Any] | None = None,
     ) -> ImportResult:
         """从 ZIP 文件导入所有数据
 
@@ -651,8 +651,15 @@ class AstrBotImporter:
                 if progress_callback:
                     await progress_callback("config", 100, 100, "配置文件导入完成")
 
-                if on_config_imported is not None:
-                    on_config_imported()
+                if (
+                    on_config_imported is not None
+                    and "config" in result.imported_files
+                ):
+                    import inspect
+
+                    callback_result = on_config_imported()
+                    if inspect.isawaitable(callback_result):
+                        await callback_result
 
                 # 5. 导入附件文件
                 if progress_callback:

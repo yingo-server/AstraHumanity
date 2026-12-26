@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import json
 import os
 import re
@@ -559,7 +560,7 @@ class BackupService:
         finally:
             self._import_in_progress = False
 
-    def _reload_config_after_import(self) -> None:
+    async def _reload_config_after_import(self) -> None:
         """Reload in-memory config after a replace restore.
 
         Otherwise subsequent Dashboard writes persist the stale pre-restore
@@ -568,7 +569,9 @@ class BackupService:
         acm = getattr(self.core_lifecycle, "astrbot_config_mgr", None)
         if acm is not None:
             try:
-                acm.initialize()
+                initialized = acm.initialize()
+                if inspect.isawaitable(initialized):
+                    await initialized
             except Exception:
                 logger.warning("Failed to reload config profiles after restore", exc_info=True)
         default_conf = getattr(self.core_lifecycle, "astrbot_config", None)
