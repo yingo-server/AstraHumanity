@@ -3,7 +3,24 @@ import axios, {
   type AxiosInstance,
   type InternalAxiosRequestConfig,
 } from 'axios';
-import { getStoredLocale } from '../i18n/storage';
+// Inline locale storage helpers so standalone vm/eval consumers of this module
+// (dashboard tests, plugin view cards) do not need a module resolver.
+const LOCALE_STORAGE_KEY = 'astrbot-locale';
+const LEGACY_LOCALE_STORAGE_KEY = 'astrbot_locale';
+const SUPPORTED_LOCALES = ['zh-CN', 'en-US', 'ru-RU', 'ja-JP'];
+
+function readStoredLocale(): string | null {
+  if (typeof localStorage === 'undefined') return null;
+  const current = localStorage.getItem(LOCALE_STORAGE_KEY);
+  if (current && SUPPORTED_LOCALES.includes(current)) return current;
+  const legacy = localStorage.getItem(LEGACY_LOCALE_STORAGE_KEY);
+  if (legacy && SUPPORTED_LOCALES.includes(legacy)) {
+    localStorage.setItem(LOCALE_STORAGE_KEY, legacy);
+    localStorage.removeItem(LEGACY_LOCALE_STORAGE_KEY);
+    return legacy;
+  }
+  return null;
+}
 
 const AUTH_HEADER = 'Authorization';
 const LOCALE_HEADER = 'Accept-Language';
@@ -19,7 +36,7 @@ function getToken(): string | null {
 }
 
 function getLocale(): string | null {
-  return getStoredLocale();
+  return readStoredLocale();
 }
 
 function setAxiosHeader(

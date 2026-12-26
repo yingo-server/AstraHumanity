@@ -227,6 +227,7 @@ export function useMessages(options: UseMessagesOptions) {
   const sessionLoadEpochs = reactive<Record<string, number>>({});
   let loadingToken = 0;
   let disposed = false;
+  const isDisposed = () => disposed;
   const loadingSessionId = ref<string | null>(null);
   const sessionProjects = reactive<Record<string, ChatSessionProject | null>>(
     {},
@@ -347,7 +348,7 @@ export function useMessages(options: UseMessagesOptions) {
     showLoading = true,
     preserveLoadedPages = false,
   ) {
-    if (!sessionId || disposed) return;
+    if (!sessionId || (typeof isDisposed === "function" && isDisposed())) return;
     let loadToken = 0;
     if (showLoading) {
       loadToken = ++loadingToken;
@@ -501,7 +502,7 @@ export function useMessages(options: UseMessagesOptions) {
     epoch: number = sessionLoadEpochs[sessionId] || 0,
   ) {
     const run = activeRuns[0];
-    if (!run?.run_id || disposed || isSessionRunning(sessionId)) return;
+    if (!run?.run_id || (typeof isDisposed === "function" && isDisposed()) || isSessionRunning(sessionId)) return;
 
     const turnId = run.turn_id || null;
     const records = (messagesBySession[sessionId] || []).filter((record) => {
@@ -523,7 +524,7 @@ export function useMessages(options: UseMessagesOptions) {
     const restoredRecords = messagesBySession[sessionId];
     const reactiveBotRecord = restoredRecords[restoredRecords.length - 1];
     await resolveRecordMedia([reactiveBotRecord]);
-    if (disposed || sessionLoadEpochs[sessionId] !== epoch) return;
+    if ((typeof isDisposed === "function" && isDisposed()) || sessionLoadEpochs[sessionId] !== epoch) return;
     startResumeStream(sessionId, run.run_id, reactiveBotRecord);
   }
 
@@ -963,7 +964,7 @@ export function useMessages(options: UseMessagesOptions) {
         console.error("SSE chat failed:", error);
       })
       .finally(async () => {
-        if (disposed) return;
+        if (typeof isDisposed === "function" ? isDisposed() : false) return;
         if (activeConnections[messageId]?.abort === abort) {
           delete activeConnections[messageId];
           if (
