@@ -494,7 +494,14 @@ export function useMessages(options: UseMessagesOptions) {
       state.error = String((error as Error)?.message || error);
       console.error("Failed to load earlier session messages:", error);
     } finally {
-      if (sessionLoadEpochs[sessionId] === epoch) state.loading = false;
+      // Always clear the flag on both the request's state object and the
+      // session's current pagination object; otherwise a session reload while
+      // this page request is in flight leaves "load earlier" stuck disabled.
+      state.loading = false;
+      const current = paginationBySession[sessionId];
+      if (current && current !== state) {
+        current.loading = false;
+      }
     }
   }
 

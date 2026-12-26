@@ -60,6 +60,7 @@ export function useSessions() {
                     sessions.value = [...new Map(loaded.map(session => [session.session_id, session])).values()];
                     sessionsPagination.page = page;
                     sessionsPagination.hasMore = hasMore;
+                    sessionsPagination.append = false;
                     break;
                 }
             }
