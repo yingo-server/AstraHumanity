@@ -546,6 +546,8 @@ class BackupService:
             )
 
             if result.success:
+                if result.imported_files.get("mcp_config"):
+                    await self._reload_mcp_after_import()
                 self._set_task_result(task_id, "completed", result=result.to_dict())
             else:
                 self._set_task_result(
@@ -583,6 +585,18 @@ class BackupService:
                 default_conf.update(restored)
             except Exception:
                 logger.warning("Failed to reload default config after restore", exc_info=True)
+
+    async def _reload_mcp_after_import(self) -> None:
+        """Restart MCP runtimes from the restored mcp_server.json."""
+        provider_manager = getattr(self.core_lifecycle, "provider_manager", None)
+        llm_tools = getattr(provider_manager, "llm_tools", None)
+        if llm_tools is None:
+            return
+        try:
+            await llm_tools.disable_mcp_server()
+            await llm_tools.init_mcp_clients()
+        except Exception:
+            logger.warning("Failed to reload MCP servers after restore", exc_info=True)
 
     def get_progress(self, task_id: str | None) -> dict:
         if not task_id:
