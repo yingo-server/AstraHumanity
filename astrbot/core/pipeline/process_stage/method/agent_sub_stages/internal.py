@@ -140,6 +140,10 @@ class InternalAgentSubStage(Stage):
             streaming = self.streaming_response
             if event.get_extra("enable_streaming") is not None:
                 streaming = bool(event.get_extra("enable_streaming"))
+            # The WebChat panel displays a single coherent reply; token-level
+            # streaming there reads like one-character-at-a-time messages.
+            if event.get_platform_name() == "webchat":
+                streaming = False
             # A response guard runs after the final LLM response, so streamed
             # deltas could not be retracted. Ask registered guards whether the
             # response must be buffered before choosing the streaming path.
