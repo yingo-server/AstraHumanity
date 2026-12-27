@@ -336,8 +336,10 @@ class QQOfficialMessageEvent(AstrMessageEvent):
             Exception: Propagates delivery or generator errors after clearing
                 the accumulated buffer.
         """
-        # 先标记事件层“已执行发送操作”，避免异常路径遗漏
-        await super().send_streaming(generator, use_fallback)
+        # 标记事件层已执行发送操作，但不要调用基类 send_streaming：
+        # 基类会消费整个 generator 并逐链调用 self.send()，导致这里的流式缓冲、
+        # state=1/10 分片和节流逻辑永远拿不到任何 delta。
+        self._has_send_oper = True
         # QQ C2C 流式协议：开始/中间分片使用 state=1，结束分片使用 state=10
         stream_payload = {"state": 1, "id": None, "index": 0, "reset": False}
         last_edit_time = 0  # 上次发送分片的时间
