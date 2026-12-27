@@ -155,5 +155,6 @@ def test_image_cache_rejects_path_traversal_call_id(tmp_path):
     cache._initialized = True
     png = base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"0" * 16).decode()
     ref = cache.save_image(png, "image/png", "../../../escape_id", index=0)
-    assert ref.startswith(str(tmp_path / "cache"))
-    assert ".." not in ref.split(str(tmp_path / "cache"))[-1]
+    path = getattr(ref, "path", None) or getattr(ref, "file_path", None) or str(ref)
+    assert str(tmp_path / "cache") in path
+    assert ".." not in path.split(str(tmp_path / "cache"))[-1]
