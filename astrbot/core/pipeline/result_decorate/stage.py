@@ -212,6 +212,7 @@ class ResultDecorateStage(Stage):
                 "qq_official_webhook",
                 "weixin_official_account",
                 "dingtalk",
+                "webchat",
             ]:
                 if (
                     self.only_llm_result and result.is_model_result()

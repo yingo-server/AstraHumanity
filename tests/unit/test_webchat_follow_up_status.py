@@ -21,7 +21,7 @@ from astrbot.core.platform.sources.webchat.webchat_event import WebChatMessageEv
 from astrbot.core.platform.sources.webchat.webchat_queue_mgr import webchat_queue_mgr
 
 
-def _event(message_id: str) -> WebChatMessageEvent:
+def _event(message_id: str, *, platform_name: str = "webchat") -> WebChatMessageEvent:
     """Create an isolated WebChat event for stream-status tests.
 
     Args:
@@ -41,7 +41,7 @@ def _event(message_id: str) -> WebChatMessageEvent:
     return WebChatMessageEvent(
         "hello",
         message,
-        PlatformMetadata(name="webchat", description="webchat", id="webchat"),
+        PlatformMetadata(name=platform_name, description=platform_name, id="webchat"),
         "webchat!alice!session-1",
     )
 
@@ -140,7 +140,7 @@ def segmented_reply_context(tmp_path: Path) -> PipelineContext:
 async def test_default_reply_segmentation(
     segmented_reply_context: PipelineContext, reply: str, expected: list[str]
 ):
-    event = _event("segmented-reply")
+    event = _event("segmented-reply", platform_name="qq_official")
     event.set_result(
         MessageEventResult()
         .message(reply)
@@ -184,8 +184,7 @@ async def test_nonstream_reasoning_is_delivered_once_before_the_reply(
             frames.append((frame["chain_type"], frame["data"]))
         assert frames == [
             ("reasoning", "Thinking"),
-            (None, "First"),
-            (None, "Second"),
+            (None, "First。Second。"),
         ]
     finally:
         webchat_queue_mgr.remove_back_queue("reasoning-request")
