@@ -197,6 +197,7 @@ class ProviderOpenAIOfficial(Provider):
         stream: bool,
         conversation_id: str | None,
         request_max_retries: int | None,
+        api_key: str | None = None,
     ) -> AsyncIterator[tuple[Any, Any]]:
         """Open a chat completion request with legacy empty-schema 400 fallback.
 
@@ -222,7 +223,9 @@ class ProviderOpenAIOfficial(Provider):
         # Pin the selected API key into per-request headers so a concurrent
         # request mutating self.client.api_key cannot redirect the retry.
         request_headers = dict(build_conversation_headers(conversation_id) or {})
-        pinned_api_key = getattr(self.client, "api_key", None)
+        pinned_api_key = (
+            api_key if api_key is not None else getattr(self.client, "api_key", None)
+        )
         if isinstance(pinned_api_key, str) and pinned_api_key:
             configured_headers = getattr(self, "custom_headers", None) or {}
             existing_keys = {k.lower() for k in (*configured_headers, *request_headers)}
@@ -842,6 +845,7 @@ class ProviderOpenAIOfficial(Provider):
         *,
         request_max_retries: int | None = None,
         conversation_id: str | None = None,
+        api_key: str | None = None,
     ) -> LLMResponse:
         if tools:
             tool_list = (
@@ -877,6 +881,7 @@ class ProviderOpenAIOfficial(Provider):
             stream=False,
             conversation_id=conversation_id,
             request_max_retries=request_max_retries,
+            api_key=api_key,
         ) as (completion, request):
             if isinstance(completion, ChatCompletion):
                 usage = completion.usage
@@ -903,6 +908,7 @@ class ProviderOpenAIOfficial(Provider):
         *,
         request_max_retries: int | None = None,
         conversation_id: str | None = None,
+        api_key: str | None = None,
     ) -> AsyncGenerator[LLMResponse, None]:
         """流式查询API，逐步返回结果"""
         if tools:
@@ -957,6 +963,7 @@ class ProviderOpenAIOfficial(Provider):
             stream=True,
             conversation_id=conversation_id,
             request_max_retries=request_max_retries,
+            api_key=api_key,
         ) as (stream, request):
             async for chunk in stream:
                 choice = chunk.choices[0] if chunk.choices else None
@@ -1045,6 +1052,9 @@ class ProviderOpenAIOfficial(Provider):
                 llm_response.id = chunk.id
                 llm_response.reasoning_content = None
                 llm_response.completion_text = ""
+                # Only attach the current chunk's text; otherwise a pure
+                # reasoning/usage frame re-yields the previous chunk's chain.
+                llm_response.result_chain = None
                 if reasoning is not None:
                     llm_response.reasoning_content = reasoning
                     _y = True
@@ -1597,7 +1607,6 @@ class ProviderOpenAIOfficial(Provider):
         retry_cnt = 0
         for retry_cnt in range(max_retries):
             try:
-                self.client.api_key = chosen_key
                 query_kwargs = {}
                 if conversation_id:
                     query_kwargs["conversation_id"] = conversation_id
@@ -1605,6 +1614,7 @@ class ProviderOpenAIOfficial(Provider):
                     payloads,
                     func_tool,
                     request_max_retries=request_max_retries,
+                    api_key=chosen_key,
                     **query_kwargs,
                 )
                 break
@@ -1679,7 +1689,6 @@ class ProviderOpenAIOfficial(Provider):
         for retry_cnt in range(max_retries):
             stream_emitted = False
             try:
-                self.client.api_key = chosen_key
                 query_kwargs = {}
                 if conversation_id:
                     query_kwargs["conversation_id"] = conversation_id
@@ -1688,6 +1697,7 @@ class ProviderOpenAIOfficial(Provider):
                         payloads,
                         func_tool,
                         request_max_retries=request_max_retries,
+                        api_key=chosen_key,
                         **query_kwargs,
                     )
                 ) as responses:

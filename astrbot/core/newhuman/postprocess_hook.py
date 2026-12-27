@@ -29,7 +29,7 @@ from typing import Any
 from ._log import get_logger
 from .postprocess import Decision, PostprocessResult, parse_postprocess_result
 from .prompts import PromptTemplates
-from .render import MAX_CANDIDATE_CHARS
+from .render import MAX_CANDIDATE_CHARS, render_repair_user_prompt
 from .service import DEFAULT_PERSONA_ID
 from .settings import bool_setting, int_setting, newhuman_settings
 
@@ -43,6 +43,17 @@ REFUSAL_TEXT = ""
 
 #: Upper bound for one reviewer call; a hung reviewer must not freeze the turn.
 POSTPROCESS_TIMEOUT = 20.0
+
+#: Second-stage prompt used when the reviewer refuses a reply only because its
+#: persona/style is wrong.  A refused reply should be repaired instead of
+#: silently dropping the user's answer; refusal still applies if repair fails.
+REPAIR_SYSTEM_PROMPT = """你是人格回复改写器。
+根据「人格要求摘要」和可选的「群聊上下文」，把「候选回复」改写成一条符合人格、可以直接发送给用户的聊天回复。
+要求：
+- 保留候选回复表达的原意和必要信息；
+- 完全采用人格的语气、称呼和表达习惯；
+- 只输出改写后的聊天正文，不要输出解释、引号、JSON、标题或“改写：”等前缀；
+- 如果候选回复包含明显不应发送的内容，无法在不违反安全要求的情况下改写，则只输出：REFUSE。"""
 #: Number of candidate segments we are willing to review for long replies.
 MAX_REVIEW_SEGMENTS = 8
 POSTPROCESS_MAX_ATTEMPTS = 2
@@ -245,6 +256,21 @@ def is_postprocess_enabled(star_ctx: Any, event: Any) -> bool:
     return postprocess_settings_for(star_ctx, event) is not None
 
 
+def _clean_repaired_text(raw: str) -> str:
+    """Normalize a plain-text repair response; empty means unusable."""
+    text = (raw or "").strip()
+    if text.startswith("```") and text.endswith("```"):
+        text = text.strip("`").strip()
+        if text.lower().startswith("text"):
+            text = text[4:].lstrip(": \n").strip()
+    text = text.strip().strip('"').strip("'").strip()
+    if not text or text.upper() == "REFUSE":
+        return ""
+    if text.startswith("{") and "decision" in text.lower():
+        return ""
+    return text
+
+
 async def postprocess_agent_response(
     agent_ctx: Any, llm_response: Any
 ) -> PostprocessResult | None:
@@ -442,6 +468,44 @@ async def postprocess_agent_response(
     except Exception:
         logger.warning("newhuman postprocess: review failed", exc_info=True)
         return _refuse(llm_response, "postprocess failure", event)
+
+    if result.decision is Decision.REFUSE and result.parsed:
+        # A persona-mismatch refusal should not leave the user with no reply:
+        # ask the configured reviewer model for a persona-compliant rewrite.
+        try:
+            persona = await service.get_persona(persona_id)
+            if persona is not None and persona.objectives:
+                repair_prompt = render_repair_user_prompt(
+                    persona.objectives,
+                    candidate,
+                )
+                repaired_raw = await asyncio.wait_for(
+                    llm_call(REPAIR_SYSTEM_PROMPT, repair_prompt),
+                    timeout=pp_timeout,
+                )
+                repaired = _clean_repaired_text(repaired_raw)
+                max_repair = max(
+                    min(len(candidate) * 2, MAX_CANDIDATE_CHARS * pp_max_segments),
+                    2000,
+                )
+                if repaired and len(repaired) <= max_repair:
+                    logger.info(
+                        "newhuman postprocess: repaired refused reply (reason=%s)",
+                        _safe_reason(result.reason),
+                    )
+                    result = PostprocessResult(
+                        Decision.REWRITE,
+                        repaired,
+                        f"repaired refusal: {result.reason}",
+                    )
+                else:
+                    logger.warning(
+                        "newhuman postprocess: refused reply could not be repaired",
+                    )
+        except Exception:
+            logger.warning(
+                "newhuman postprocess: repair attempt failed", exc_info=True
+            )
 
     if result.decision is Decision.REWRITE:
         max_rewrite = max(

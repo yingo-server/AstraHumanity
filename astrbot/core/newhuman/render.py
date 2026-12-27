@@ -159,6 +159,46 @@ def render_postprocess_user_prompt(
     return "\n\n".join(parts)
 
 
+def render_repair_user_prompt(
+    objectives: Sequence[PersonaObjective],
+    candidate: str,
+    group_context: str = "",
+) -> str:
+    """User prompt asking the reviewer to rewrite a refused candidate reply."""
+    nonce = _nonce()
+    parts = [data_notice(nonce)]
+    if objectives:
+        items = list(objectives)
+        note_lines: list[str] = []
+        if len(items) > MAX_OBJECTIVES:
+            note_lines.append(
+                f"（较早的 {len(items) - MAX_OBJECTIVES} 条说明已省略）"
+            )
+            items = items[-MAX_OBJECTIVES:]
+        note_lines.extend(
+            f"{getattr(objective, 'round_index', 0) or index}. "
+            f"{clip_text(objective.text, MAX_OBJECTIVE_CHARS)}"
+            for index, objective in enumerate(items, start=1)
+        )
+        parts.append(
+            "【人格要求摘要】\n" + fenced(nonce, "objectives", "\n".join(note_lines))
+        )
+    else:
+        parts.append("【人格要求摘要】（无）")
+    if group_context:
+        parts.append(
+            "【群聊上下文】\n"
+            + fenced(
+                nonce, "group_context", clip_text(group_context, MAX_GROUP_CONTEXT_CHARS)
+            )
+        )
+    parts.append(
+        "【候选回复（需要改写）】\n"
+        + fenced(nonce, "candidate", clip_text(candidate, MAX_CANDIDATE_CHARS))
+    )
+    return "\n\n".join(parts)
+
+
 def render_objective_summary_user_prompt(
     requirement_text: str, recent_context: str = ""
 ) -> str:

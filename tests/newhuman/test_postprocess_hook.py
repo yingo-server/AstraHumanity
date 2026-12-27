@@ -415,3 +415,29 @@ def _return_provider(provider):
     async def getter(umo):
         return provider
     return getter
+
+
+@pytest.mark.asyncio
+async def test_hook_repairs_style_refusal_instead_of_dropping_reply(tmp_path):
+    service = await _service_with_persona(tmp_path)
+
+    class _SequenceProvider:
+        def __init__(self) -> None:
+            self.calls = 0
+            self.replies = [
+                '{"decision": "refuse", "reason": "语气过于热情"}',
+                "……有事就说，别废话。",
+            ]
+
+        async def text_chat(self, prompt=None, system_prompt=None, **_):
+            reply = self.replies[self.calls]
+            self.calls += 1
+            return SimpleNamespace(completion_text=reply)
+
+    provider = _SequenceProvider()
+    response = SimpleNamespace(completion_text="有什么我可以帮你的吗！", result_chain=None)
+
+    result = await postprocess_agent_response(_agent_ctx(service, provider), response)
+    assert result is not None and result.decision is Decision.REWRITE
+    assert response.completion_text == "……有事就说，别废话。"
+    assert provider.calls == 2

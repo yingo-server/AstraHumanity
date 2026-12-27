@@ -13,6 +13,10 @@ from astrbot.core.db import BaseDatabase
 from astrbot.core.session_overrides import PROVIDER_PATHS, update_overrides
 from astrbot.core.utils.error_redaction import safe_error
 
+from .custom_config import (
+    apply_provider_custom_config,
+    merge_provider_custom_config,
+)
 from .entities import ProviderType
 from .provider import (
     DecisionProvider,
@@ -675,8 +679,10 @@ class ProviderManager:
                     break
 
             if provider_source:
-                # 合并配置，provider 的配置优先级更高
-                merged_config = {**provider_source, **pc}
+                # 合并配置，provider 的配置优先级更高；自定义请求头与
+                # 请求体按字段深度合并，模型级配置只覆盖指定键，不丢失
+                # provider source 上共享的自定义项。
+                merged_config = merge_provider_custom_config(provider_source, pc)
                 # 保持 id 为 provider 的 id，而不是 source 的 id
                 merged_config["id"] = pc["id"]
                 pc = merged_config
@@ -1045,6 +1051,7 @@ class ProviderManager:
 
     async def update_provider(self, origin_provider_id: str, new_config: dict) -> None:
         """Update provider config and reload the instance. Config will be saved after update."""
+        new_config = apply_provider_custom_config(copy.deepcopy(new_config))
         async with self.resource_lock:
             npid = new_config.get("id", None)
             if not npid:
@@ -1085,6 +1092,7 @@ class ProviderManager:
 
     async def create_provider(self, new_config: dict) -> None:
         """Add and load a provider, saving config only after it loads successfully."""
+        new_config = apply_provider_custom_config(copy.deepcopy(new_config))
         async with self.resource_lock:
             npid = new_config.get("id", None)
             if not npid:

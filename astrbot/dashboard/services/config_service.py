@@ -28,6 +28,7 @@ from astrbot.core.config.i18n_utils import ConfigMetadataI18n
 from astrbot.core.core_lifecycle import AstrBotCoreLifecycle
 from astrbot.core.db import BaseDatabase
 from astrbot.core.platform.register import platform_cls_map, platform_registry
+from astrbot.core.provider.custom_config import apply_provider_custom_config
 from astrbot.core.provider.register import provider_registry
 from astrbot.core.star.star import star_registry
 from astrbot.core.utils.astrbot_path import get_astrbot_plugin_data_path
@@ -72,6 +73,15 @@ _PROVIDER_SECRET_FIELDS = {
     "pbkdf2_password",
     "recovery_code_hash",
     "jwt_secret",
+    "authorization",
+    "proxy-authorization",
+    "x-api-key",
+    "api-key",
+    "x-auth-token",
+    "x-access-token",
+    "x-goog-api-key",
+    "cookie",
+    "set-cookie",
 }
 
 
@@ -1924,6 +1934,7 @@ class ProviderConfigService:
         existing_source = self._find_provider_source(source_id)
         if existing_source is not None:
             config = restore_provider_secrets(config, existing_source)
+        apply_provider_custom_config(config)
         next_source_id = str(config.get("id") or source_id).strip()
         if not next_source_id:
             raise ValueError("Provider source config must have an 'id' field")
@@ -2032,7 +2043,9 @@ class ProviderConfigService:
         if cls_type is None or not issubclass(cls_type, Provider):
             raise ValueError(f"Provider source {source_id} does not support model list")
 
-        inst = cls_type(source, {})
+        source_config = copy.deepcopy(source)
+        self.provider_manager._resolve_env_key_list(source_config)
+        inst = cls_type(source_config, {})
         init_fn = getattr(inst, "initialize", None)
         try:
             if callable(init_fn):
@@ -2254,6 +2267,7 @@ class ProviderConfigService:
         config = copy.deepcopy(config)
         if source_id:
             config["provider_source_id"] = source_id
+        apply_provider_custom_config(config)
         source_id_value = config.get("provider_source_id")
         if source_id_value and self._find_provider_source(str(source_id_value)) is None:
             raise ValueError(f"Provider source {source_id_value} not found")
@@ -2269,6 +2283,7 @@ class ProviderConfigService:
         )
         if existing is not None:
             config = restore_provider_secrets(config, existing)
+        apply_provider_custom_config(config)
         source_id_value = config.get("provider_source_id")
         if source_id_value and self._find_provider_source(str(source_id_value)) is None:
             raise ValueError(f"Provider source {source_id_value} not found")
