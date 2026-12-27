@@ -405,7 +405,7 @@ class QQOfficialMessageEvent(AstrMessageEvent):
                 self._append_stream_delta(chain)
 
                 # 节流：按时间间隔发送中间分片
-                current_time = asyncio.get_running_loop().time()
+                current_time = self._stream_now()
                 if current_time - last_edit_time >= throttle_interval:
                     ret = cast(
                         message.Message,
@@ -415,7 +415,7 @@ class QQOfficialMessageEvent(AstrMessageEvent):
                     ret_id = self._extract_response_message_id(ret)
                     if ret_id is not None:
                         stream_payload["id"] = ret_id
-                    last_edit_time = asyncio.get_running_loop().time()
+                    last_edit_time = self._stream_now()
                     self.send_buffer = None  # 清空已发送的分片，避免下次重复发送旧内容
 
             if isinstance(source, botpy.message.C2CMessage):
@@ -432,6 +432,9 @@ class QQOfficialMessageEvent(AstrMessageEvent):
             self.send_buffer = None
 
         return None
+
+    def _stream_now(self) -> float:
+        return asyncio.get_running_loop().time()
 
     def _append_stream_delta(self, chain: MessageChain) -> None:
         """Append stream delta into an owned buffer (copy components).

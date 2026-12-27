@@ -161,8 +161,9 @@ async def test_group_stream_keeps_first_character_when_delta_reused() -> None:
         shared.chain[0].text = "罕？"
         yield shared
 
-    with patch("asyncio.get_running_loop", return_value=_fake_loop(_FakeClock())):
-        await event.send_streaming(gen())
+    clock = _FakeClock()
+    event._stream_now = clock.time
+    await event.send_streaming(gen())
 
     assert len(captured) == 1
     assert captured[0].startswith("不稀罕？")
@@ -187,8 +188,9 @@ async def test_group_stream_accumulates_independent_delta_chains() -> None:
         yield MessageChain().message("罕")
         yield MessageChain().message("？认识。")
 
-    with patch("asyncio.get_running_loop", return_value=_fake_loop(_FakeClock())):
-        await event.send_streaming(gen())
+    clock = _FakeClock()
+    event._stream_now = clock.time
+    await event.send_streaming(gen())
 
     assert len(captured) == 1
     assert captured[0].startswith("不稀罕？认识。")
@@ -210,8 +212,9 @@ async def test_group_stream_preserves_empty_and_multi_char_deltas() -> None:
         yield MessageChain().message("\n\n")
         yield MessageChain().message("又来了？")
 
-    with patch("asyncio.get_running_loop", return_value=_fake_loop(_FakeClock())):
-        await event.send_streaming(gen())
+    clock = _FakeClock()
+    event._stream_now = clock.time
+    await event.send_streaming(gen())
 
     assert len(captured) == 1
     assert captured[0] == "你好\n\n又来了？"
@@ -233,8 +236,9 @@ async def test_group_stream_keeps_non_plain_components() -> None:
         # Image may force media path; still ensure text buffer kept "前缀"
         yield MessageChain(chain=[Plain("缀")])
 
-    with patch("asyncio.get_running_loop", return_value=_fake_loop(_FakeClock())):
-        await event.send_streaming(gen())
+    clock = _FakeClock()
+    event._stream_now = clock.time
+    await event.send_streaming(gen())
 
     assert captured_kwargs
     text = _extract_send_text(captured_kwargs[0])
@@ -268,10 +272,9 @@ async def test_c2c_stream_append_keeps_first_char_before_throttle_flush() -> Non
         shared.chain[0].text = "罕"
         yield shared
 
-    with (
-        patch.object(event, "_post_send", side_effect=fake_post_send),
-        patch("asyncio.get_running_loop", return_value=_fake_loop(_FakeClock())),
-    ):
+    clock = _FakeClock()
+    event._stream_now = clock.time
+    with patch.object(event, "_post_send", side_effect=fake_post_send):
         await event.send_streaming(gen())
 
     # Only final state=10 flush with full accumulated text.
@@ -301,10 +304,9 @@ async def test_c2c_stream_closes_with_state10_when_tail_buffer_empty() -> None:
         yield MessageChain().message("稀")
         # 之后没有新 delta：生成器以空 buffer 收尾
 
-    with (
-        patch.object(event, "_post_send", side_effect=fake_post_send),
-        patch("asyncio.get_running_loop", return_value=_fake_loop(_FakeClock(step=1.5))),
-    ):
+    clock = _FakeClock(step=1.5)
+    event._stream_now = clock.time
+    with patch.object(event, "_post_send", side_effect=fake_post_send):
         await event.send_streaming(gen())
 
     # 中间分片带走全文后，收尾帧仍要以 state=10 发出（最小 "\n" 收尾）
@@ -333,10 +335,9 @@ async def test_c2c_stream_break_closes_open_segment_with_empty_buffer() -> None:
         yield MessageChain().message("首段文本")
         yield MessageChain(type="break")
 
-    with (
-        patch.object(event, "_post_send", side_effect=fake_post_send),
-        patch("asyncio.get_running_loop", return_value=_fake_loop(_FakeClock(step=3.0))),
-    ):
+    clock = _FakeClock(step=3.0)
+    event._stream_now = clock.time
+    with patch.object(event, "_post_send", side_effect=fake_post_send):
         await event.send_streaming(gen())
 
     assert frames[0] == (1, "首段文本")
@@ -361,8 +362,9 @@ async def test_group_stream_sends_once_after_all_deltas() -> None:
         for ch in "不稀罕":
             yield MessageChain().message(ch)
 
-    with patch("asyncio.get_running_loop", return_value=_fake_loop(_FakeClock())):
-        await event.send_streaming(gen())
+    clock = _FakeClock()
+    event._stream_now = clock.time
+    await event.send_streaming(gen())
     assert calls == 1
 
 
@@ -388,10 +390,9 @@ async def test_c2c_stream_closes_when_tail_is_empty_plain() -> None:
         yield MessageChain().message("稀")
         yield MessageChain(chain=[Plain("")])  # 空 delta 收尾
 
-    with (
-        patch.object(event, "_post_send", side_effect=fake_post_send),
-        patch("asyncio.get_running_loop", return_value=_fake_loop(_FakeClock(step=1.5))),
-    ):
+    clock = _FakeClock(step=1.5)
+    event._stream_now = clock.time
+    with patch.object(event, "_post_send", side_effect=fake_post_send):
         await event.send_streaming(gen())
 
     # 中间分片带走全文，空 Plain 尾也照样补 state=10 最小收尾帧
