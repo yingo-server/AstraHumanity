@@ -79,3 +79,27 @@ async def test_legacy_personas_imported_once(tmp_path):
     with pytest.raises(ValueError):
         await restarted.get_persona("cat")
     assert await restarted.get_persona("default") is not None
+
+@pytest.mark.asyncio
+async def test_failed_legacy_persona_is_retried_on_next_start(tmp_path):
+    db_path = str(tmp_path / "data_v4.db")
+    _seed_legacy(db_path)
+    manager = NewPersonaManager(store=SQLitePersonaStore(db_path))
+    original = manager.service.create_persona
+    failed = False
+
+    async def flaky_create(pid, *args, **kwargs):
+        nonlocal failed
+        if pid == "cat" and not failed:
+            failed = True
+            raise RuntimeError("transient legacy import failure")
+        return await original(pid, *args, **kwargs)
+
+    manager.service.create_persona = flaky_create
+    await manager.initialize()
+    with pytest.raises(ValueError):
+        await manager.get_persona("cat")
+
+    restarted = NewPersonaManager(store=SQLitePersonaStore(db_path))
+    await restarted.initialize()
+    assert (await restarted.get_persona("cat")).system_prompt == "你是一只说话简短的猫娘。"

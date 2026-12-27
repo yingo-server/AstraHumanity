@@ -281,6 +281,7 @@ class NewPersonaManager:
         self._requirement_locks: dict[str, asyncio.Lock] = {}
         self._reload_lock = asyncio.Lock()
         self._cache_revision = 0
+        self._scoped_snapshots: dict[str, dict[str, Any]] = {}
         self.personas: list[PersonaRecord] = []
         self.selected_default_persona: PersonaRecord | None = None
         self.personas_v3: list[dict] = []
@@ -345,11 +346,10 @@ class NewPersonaManager:
                 logger.warning("legacy persona import failed for %s", pid, exc_info=True)
         marker = getattr(self.store, "mark_legacy_personas_migrated", None)
         if failures:
-            logger.error("legacy persona import incomplete: %s failed", failures)
-            # All rows were already present in the new store; keeping the
-            # marker avoids re-reading the legacy table on every startup.
-            if callable(marker):
-                await marker()
+            logger.error(
+                "legacy persona import incomplete: %s failed; will retry next startup",
+                failures,
+            )
             return len(imported) - failures
         if callable(marker):
             await marker()
@@ -411,6 +411,18 @@ class NewPersonaManager:
             records.sort(
                 key=lambda r: (r.sort_order, r.created_at or floor, r.persona_id)
             )
+            if umo is not None:
+                v3_config, personas_v3, selected_default = self._build_v3_data(
+                    records, templates, default_persona
+                )
+                self._scoped_snapshots[str(umo)] = {
+                    "personas": records,
+                    "personas_v3": personas_v3,
+                    "v3_config": v3_config,
+                    "selected_default_persona": selected_default,
+                    "default_persona": default_persona,
+                }
+                return
             self.personas = records
             self.default_persona = default_persona
             self.get_v3_persona_data(
@@ -421,6 +433,7 @@ class NewPersonaManager:
     def _invalidate_cache(self) -> None:
         """Invalidate in-flight reload snapshots after a local persona write."""
         self._cache_revision += 1
+        self._scoped_snapshots.clear()
 
     # ---- mapping to legacy record ---------------------------------------
 
@@ -766,8 +779,13 @@ class NewPersonaManager:
     ) -> dict | None:
         if not persona_id:
             return None
+        personas_v3 = self.personas_v3
+        if umo is not None:
+            snapshot = self._scoped_snapshots.get(str(umo))
+            if snapshot is not None:
+                personas_v3 = snapshot["personas_v3"]
         persona = next(
-            (p for p in self.personas_v3 if p["name"] == persona_id),
+            (p for p in personas_v3 if p["name"] == persona_id),
             None,
         )
         if persona is not None:
@@ -796,7 +814,10 @@ class NewPersonaManager:
     async def get_default_persona_v3(self, umo: Any = None) -> dict:
         default_persona_id = self._configured_default_persona(umo)
         await self.reload(umo)
-        personas_snapshot = list(self.personas_v3)
+        snapshot = self._scoped_snapshots.get(str(umo)) if umo is not None else None
+        personas_snapshot = list(
+            snapshot["personas_v3"] if snapshot is not None else self.personas_v3
+        )
         persona = next(
             (item for item in personas_snapshot if item["name"] == default_persona_id),
             None,
@@ -820,7 +841,10 @@ class NewPersonaManager:
         platform_name: str,
     ) -> tuple[str | None, dict | None, bool]:
         await self.reload(umo)
-        personas_snapshot = list(self.personas_v3)
+        snapshot = self._scoped_snapshots.get(str(umo)) if umo is not None else None
+        personas_snapshot = list(
+            snapshot["personas_v3"] if snapshot is not None else self.personas_v3
+        )
         cfg = self.acm.get_conf(umo) if self.acm is not None else {}
         if not isinstance(cfg, dict):
             cfg = {}
@@ -873,7 +897,12 @@ class NewPersonaManager:
             use_webchat_special_default = True
         return persona_id, persona, use_webchat_special_default
 
-    def get_v3_persona_data(self, templates: Any = None, default_persona: str | None = None):
+    def _build_v3_data(
+        self,
+        personas: list[PersonaRecord],
+        templates: Any = None,
+        default_persona: str | None = None,
+    ) -> tuple[list[dict], list[dict], dict | None]:
         selected_default_id = default_persona or self.default_persona
         v3_persona_config = [
             {
@@ -885,7 +914,7 @@ class NewPersonaManager:
                 "skills": persona.skills,
                 "custom_error_message": persona.custom_error_message,
             }
-            for persona in self.personas
+            for persona in personas
         ]
         personas_v3: list[dict] = []
         selected_default_persona: dict | None = None
@@ -925,6 +954,13 @@ class NewPersonaManager:
         if not selected_default_persona:
             selected_default_persona = self._default_personality(templates)
             personas_v3.append(selected_default_persona)
+        return v3_persona_config, personas_v3, selected_default_persona
+
+    def get_v3_persona_data(self, templates: Any = None, default_persona: str | None = None):
+        selected_default_id = default_persona or self.default_persona
+        v3_persona_config, personas_v3, selected_default_persona = (
+            self._build_v3_data(self.personas, templates, selected_default_id)
+        )
         self.personas_v3 = personas_v3
         self.selected_default_persona_v3 = selected_default_persona
         self.persona_v3_config = v3_persona_config

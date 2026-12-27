@@ -196,8 +196,9 @@ class AgentResultDelivery:
                     + "\n</system_reminder>"
                 )
                 if active is not None:
-                    receipt = (
-                        active.steer(
+                    receipt = None
+                    if caller is not None:
+                        receipt = active.steer(
                             AgentInput(
                                 event=caller.event,
                                 permissions=caller.agent_context.permissions
@@ -207,9 +208,6 @@ class AgentResultDelivery:
                                 plugin_skills=caller.agent_context.plugin_skills,
                             )
                         )
-                        if caller is not None
-                        else None
-                    )
                     if receipt is not None and await receipt:
                         for agent, turn in records:
                             turn.delivery = DeliveryStage.COMMITTED

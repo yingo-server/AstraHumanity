@@ -275,11 +275,12 @@ class TelegramPlatformAdapter(Platform):
         self._polling_recovery_requested.clear()
 
     def _start_command_scheduler(self) -> None:
+        if not self.scheduler.running:
+            self.scheduler.start()
         if not self.enable_command_refresh or not self.enable_command_register:
             return
-        if self.scheduler.running:
+        if self.scheduler.get_job("telegram_command_register") is not None:
             return
-
         self.scheduler.add_job(
             self.register_commands,
             "interval",
@@ -287,7 +288,6 @@ class TelegramPlatformAdapter(Platform):
             id="telegram_command_register",
             misfire_grace_time=60,
         )
-        self.scheduler.start()
 
     @override
     async def send_by_session(

@@ -30,6 +30,19 @@ class _FakeACM:
         }
 
 
+class _ScopedTemplateACM(_FakeACM):
+    def __init__(self, umo_templates: dict[str, str]) -> None:
+        super().__init__(persona_id="p1")
+        self.umo_templates = umo_templates
+        self.default_conf = {"agent": {"runtime": "astrbot", "config": {"persona": {"persona_id": "p1"}}}}
+
+    def get_conf(self, umo=None):
+        conf = super().get_conf(umo)
+        if umo in self.umo_templates:
+            conf = {**conf, "newhuman": {"prompts": {"base": self.umo_templates[umo]}}}
+        return conf
+
+
 def _manager(tmp_path, acm=None):
     store = SQLitePersonaStore(str(tmp_path / "data_v4.db"))
     return NewPersonaManager(store=store, acm=acm)
@@ -277,3 +290,21 @@ async def test_none_persona_id_disables_persona(tmp_path):
     )
     assert persona_id == "[%None]"
     assert persona is None and is_special is False
+
+
+async def test_reload_umo_does_not_pollute_other_scope_prompt(tmp_path):
+    acm = _ScopedTemplateACM({"umo:A": "PROMPT_A", "umo:B": "PROMPT_B"})
+    mgr = _manager(tmp_path, acm=acm)
+    await mgr.initialize()
+    await mgr.create_persona("p1")
+
+    b = await mgr.get_default_persona_v3("umo:B")
+    assert "PROMPT_B" in b["prompt"]
+    assert mgr.get_persona_v3_by_id("p1", umo="umo:A") is not None
+    assert "PROMPT_A" not in (mgr.get_persona_v3_by_id("p1", umo="umo:A") or {})["prompt"]
+    awaited = await mgr.get_default_persona_v3("umo:A")
+    assert "PROMPT_A" in awaited["prompt"]
+    assert "PROMPT_B" not in awaited["prompt"]
+    # An unrelated scope reload must not overwrite the global default cache.
+    await mgr.reload("umo:B")
+    assert mgr.default_persona == "p1"
