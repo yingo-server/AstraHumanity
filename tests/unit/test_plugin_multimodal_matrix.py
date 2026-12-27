@@ -11,8 +11,8 @@ import pytest
 # Axis: permission type x caller role x group context -> permission filter
 # ---------------------------------------------------------------------------
 PERMISSION_CASES = [
-    ("everyone", False, False, True),
-    ("everyone", True, False, True),
+    ("member", False, False, True),
+    ("member", True, False, True),
     ("admin", False, False, False),
     ("admin", True, False, True),
     ("admin", True, True, True),
@@ -32,8 +32,8 @@ def _permission_event(*, admin: bool, group: str):
 
 
 @pytest.mark.parametrize(("permission", "is_admin", "in_group", "expected"), [
-    ("everyone", False, False, True),
-    ("everyone", True, True, True),
+    ("member", False, False, True),
+    ("member", True, True, True),
     ("admin", False, False, False),
     ("admin", True, False, True),
     ("admin", True, True, True),
@@ -133,6 +133,7 @@ def test_multimodal_content_contract_matrix(content_kind):
     from astrbot.core.agent.message import (
         AudioURLPart,
         ContentPart,
+        ImageURLPart,
         TextPart,
     )
 
@@ -140,11 +141,9 @@ def test_multimodal_content_contract_matrix(content_kind):
     if content_kind in {"text", "mixed"}:
         parts.append(TextPart(text="hello"))
     if content_kind in {"image", "mixed"}:
-        from astrbot.core.agent.message import ImageURLPart
-
-        parts.append(ImageURLPart(image_url=SimpleNamespace(url="data:image/png;base64,AAAA")))
+        parts.append(ImageURLPart(image_url=ImageURLPart.ImageURL(url="data:image/png;base64,AAAA")))
     if content_kind in {"audio", "mixed"}:
-        parts.append(AudioURLPart(audio_url=SimpleNamespace(url="data:audio/wav;base64,AAAA")))
+        parts.append(AudioURLPart(audio_url=AudioURLPart.AudioURL(url="data:audio/wav;base64,AAAA")))
     if content_kind == "empty":
         assert parts == []
     else:
