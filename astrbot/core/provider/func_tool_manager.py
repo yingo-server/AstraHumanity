@@ -313,6 +313,7 @@ class FunctionToolManager:
         self._timeout_warn_lock = threading.Lock()
         self._runtime_lock = asyncio.Lock()
         self._mcp_starting: set[str] = set()
+        self._mcp_pending_shutdown: set[str] = set()
         self._init_timeout_default = _resolve_timeout(
             timeout=None,
             env_name=MCP_INIT_TIMEOUT_ENV,
@@ -627,21 +628,35 @@ class FunctionToolManager:
         This method is idempotent. If the server is already running, the existing
         runtime is kept and the new config is ignored.
         """
-        async with self._runtime_lock:
-            if name in self._mcp_server_runtime or name in self._mcp_starting:
-                logger.warning(
-                    f"Connected to MCP server {name}, ignoring this startup request (timeout={timeout:g})."
-                )
-                self._log_safe_mcp_debug_config(cfg)
-                return
-            namespace = MCPTool.server_namespace(name)
-            for other in self._mcp_server_runtime.keys() | self._mcp_starting:
-                if MCPTool.server_namespace(other) == namespace:
-                    raise MCPInitError(
-                        f"MCP servers {name!r} and {other!r} share tool namespace "
-                        f"{namespace!r}. Rename one server."
+        while True:
+            stale_task: asyncio.Task | None = None
+            async with self._runtime_lock:
+                existing_runtime = self._mcp_server_runtime.get(name)
+                if existing_runtime is not None:
+                    if not existing_runtime.shutdown_event.is_set():
+                        logger.warning(
+                            f"Connected to MCP server {name}, ignoring this startup request (timeout={timeout:g})."
+                        )
+                        self._log_safe_mcp_debug_config(cfg)
+                        return
+                    stale_task = existing_runtime.lifecycle_task
+                elif name in self._mcp_starting:
+                    logger.warning(
+                        f"MCP server {name} is already starting, ignoring this startup request."
                     )
-            self._mcp_starting.add(name)
+                    return
+                else:
+                    namespace = MCPTool.server_namespace(name)
+                    for other in self._mcp_server_runtime.keys() | self._mcp_starting:
+                        if MCPTool.server_namespace(other) == namespace:
+                            raise MCPInitError(
+                                f"MCP servers {name!r} and {other!r} share tool namespace "
+                                f"{namespace!r}. Rename one server."
+                            )
+                    self._mcp_starting.add(name)
+                    break
+            if stale_task is not None:
+                await asyncio.gather(stale_task, return_exceptions=True)
 
         if shutdown_event is None:
             shutdown_event = asyncio.Event()
@@ -760,6 +775,7 @@ class FunctionToolManager:
             async with self._runtime_lock:
                 self._mcp_starting.discard(name)
                 self._mcp_server_runtime.pop(name, None)
+                self._mcp_pending_shutdown.discard(name)
             if isinstance(e, asyncio.TimeoutError):
                 raise MCPInitTimeoutError(
                     f"Connected to MCP server {name} timeout ({timeout:g} seconds)"
@@ -770,7 +786,13 @@ class FunctionToolManager:
             async with self._runtime_lock:
                 self._mcp_starting.discard(name)
                 self._mcp_server_runtime.pop(name, None)
+                self._mcp_pending_shutdown.discard(name)
             raise connect_error
+        async with self._runtime_lock:
+            shutdown_during_start = name in self._mcp_pending_shutdown
+            self._mcp_pending_shutdown.discard(name)
+        if shutdown_during_start:
+            shutdown_event.set()
 
     async def _shutdown_runtimes(
         self,
@@ -805,7 +827,15 @@ class FunctionToolManager:
             for task in lifecycle_tasks:
                 if not task.done():
                     task.cancel()
-            await asyncio.gather(*lifecycle_tasks, return_exceptions=True)
+            try:
+                await asyncio.wait_for(
+                    asyncio.gather(*lifecycle_tasks, return_exceptions=True),
+                    timeout=min(max(float(timeout), 0.1), 1.0),
+                )
+            except TimeoutError:
+                logger.warning(
+                    "MCP lifecycle tasks did not stop within the cancellation grace period"
+                )
             if strict:
                 raise MCPShutdownTimeoutError(pending_names, timeout)
             logger.warning(
@@ -937,6 +967,9 @@ class FunctionToolManager:
         if name:
             async with self._runtime_lock:
                 runtime = self._mcp_server_runtime.get(name)
+                if runtime is None and name in self._mcp_starting:
+                    self._mcp_pending_shutdown.add(name)
+                    return
             if runtime is None:
                 return
 

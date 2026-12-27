@@ -187,6 +187,43 @@ class ProviderAnthropic(Provider):
                 "type": "enabled",
             }
 
+    async def _materialize_context_images(self, context_query: list[dict]) -> None:
+        """Convert non-data image references in OpenAI-style history to base64."""
+        for message in context_query:
+            if not isinstance(message, dict) or message.get("role") != "user":
+                continue
+            content = message.get("content")
+            if not isinstance(content, list):
+                continue
+            converted = []
+            for part in content:
+                if isinstance(part, dict) and part.get("type") == "image_url":
+                    image_url_data = part.get("image_url") or {}
+                    url = image_url_data.get("url", "") if isinstance(image_url_data, dict) else ""
+                    if isinstance(url, str) and url and not url.startswith("data:"):
+                        try:
+                            image_data = await resolve_media_ref_to_base64_data(
+                                url, media_type="image"
+                            )
+                        except Exception:
+                            image_data = None
+                        if image_data is not None:
+                            part = {
+                                "type": "image",
+                                "source": {
+                                    "type": "base64",
+                                    "media_type": image_data.mime_type,
+                                    "data": image_data.base64_data,
+                                },
+                            }
+                        else:
+                            logger.warning(
+                                "Anthropic could not resolve image reference; keeping placeholder"
+                            )
+                            part = {"type": "text", "text": "[Image]"}
+                converted.append(part)
+            message["content"] = converted
+
     def _prepare_payload(self, messages: list[dict]):
         """准备 Anthropic API 的请求 payload
 
@@ -935,6 +972,7 @@ class ProviderAnthropic(Provider):
                 for tool_call_result in tool_calls_result:
                     context_query.extend(tool_call_result.to_openai_messages())
 
+        await self._materialize_context_images(context_query)
         system_prompt, new_messages = self._prepare_payload(context_query)
 
         model = model or self.get_model()
@@ -1012,6 +1050,7 @@ class ProviderAnthropic(Provider):
                 for tool_call_result in tool_calls_result:
                     context_query.extend(tool_call_result.to_openai_messages())
 
+        await self._materialize_context_images(context_query)
         system_prompt, new_messages = self._prepare_payload(context_query)
 
         model = model or self.get_model()

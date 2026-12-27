@@ -441,3 +441,30 @@ async def test_hook_repairs_style_refusal_instead_of_dropping_reply(tmp_path):
     assert result is not None and result.decision is Decision.REWRITE
     assert response.completion_text == "……有事就说，别废话。"
     assert provider.calls == 2
+
+
+@pytest.mark.asyncio
+async def test_long_reply_segment_refusal_gets_optimistic_repair(tmp_path):
+    service = await _service_with_persona(tmp_path)
+
+    class _SeqProvider:
+        def __init__(self) -> None:
+            self.calls = 0
+            self.replies = [
+                '{"decision": "refuse", "reason": "语气不符"}',
+                "太长的话就少说点。",
+            ]
+
+        async def text_chat(self, prompt=None, system_prompt=None, **_):
+            reply = self.replies[min(self.calls, len(self.replies) - 1)]
+            self.calls += 1
+            return SimpleNamespace(completion_text=reply)
+
+    provider = _SeqProvider()
+    long_text = ("第一段内容。" * 900) + "\n" + ("第二段内容。" * 900)
+    response = SimpleNamespace(completion_text=long_text, result_chain=None)
+
+    result = await postprocess_agent_response(_agent_ctx(service, provider), response)
+    assert result is not None and result.decision is Decision.REWRITE
+    assert response.completion_text == "太长的话就少说点。"
+    assert provider.calls == 2

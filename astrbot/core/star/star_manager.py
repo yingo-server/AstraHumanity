@@ -2128,7 +2128,34 @@ class PluginManager:
         delete_config: bool,
         delete_data: bool,
     ) -> None:
+        try:
+            inactive = await sp.global_get("inactivated_plugins", [])
+            if isinstance(inactive, list):
+                cleaned = [
+                    path
+                    for path in inactive
+                    if not (
+                        isinstance(path, str)
+                        and self._is_plugin_module_path(path, root_dir_name)
+                    )
+                ]
+                if cleaned != inactive:
+                    await sp.global_put("inactivated_plugins", cleaned)
+        except Exception as e:
+            logger.warning(
+                f"Failed to clear plugin inactivation state for {plugin_label}: {e!s}"
+            )
+
         if delete_config:
+            try:
+                alter_cmd = await sp.global_get("alter_cmd", {})
+                if isinstance(alter_cmd, dict) and plugin_label in alter_cmd:
+                    alter_cmd.pop(plugin_label, None)
+                    await sp.global_put("alter_cmd", alter_cmd)
+            except Exception as e:
+                logger.warning(
+                    f"Failed to clear plugin command overrides for {plugin_label}: {e!s}"
+                )
             config_file = os.path.join(
                 self.plugin_config_path,
                 f"{root_dir_name}_config.json",

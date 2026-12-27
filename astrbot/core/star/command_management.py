@@ -481,6 +481,17 @@ def _group_conflicts(
     return {k: v for k, v in conflicts.items() if len(v) > 1}
 
 
+def _refresh_group_command_names(group: CommandGroupFilter) -> None:
+    """Invalidate cached names and propagate the group's names to descendants."""
+    group._cmpl_cmd_names = None
+    parent_names = list(group.get_complete_command_names())
+    for sub in group.sub_command_filters:
+        if isinstance(sub, CommandFilter):
+            sub.parent_command_names = parent_names
+            sub._cmpl_cmd_names = None
+        elif isinstance(sub, CommandGroupFilter):
+            _refresh_group_command_names(sub)
+
 def _set_filter_fragment(
     filter_ref: CommandFilter | CommandGroupFilter,
     fragment: str,
@@ -492,7 +503,9 @@ def _set_filter_fragment(
     if fragment == current_value:
         return
     setattr(filter_ref, attr, fragment)
-    if hasattr(filter_ref, "_cmpl_cmd_names"):
+    if isinstance(filter_ref, CommandGroupFilter):
+        _refresh_group_command_names(filter_ref)
+    elif hasattr(filter_ref, "_cmpl_cmd_names"):
         filter_ref._cmpl_cmd_names = None
 
 
@@ -504,7 +517,9 @@ def _set_filter_aliases(
     if set(aliases) == current_aliases:
         return
     setattr(filter_ref, "alias", set(aliases))
-    if hasattr(filter_ref, "_cmpl_cmd_names"):
+    if isinstance(filter_ref, CommandGroupFilter):
+        _refresh_group_command_names(filter_ref)
+    elif hasattr(filter_ref, "_cmpl_cmd_names"):
         filter_ref._cmpl_cmd_names = None
 
 

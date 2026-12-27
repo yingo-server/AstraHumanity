@@ -1333,6 +1333,12 @@ class ToolLoopAgentRunner(BaseAgentRunner[TContext]):
             not self._message_parts and self._message_content is None
         ):
             return None
+        # When streaming deltas are suppressed for a buffered response guard,
+        # the raw partial chunks must never be published before review.
+        if self._message_content is None and getattr(
+            self, "_stream_buffered", False
+        ):
+            return None
         self._message_closed = True
         return MessageCompleted(
             message_id=self._message_id,
@@ -1390,6 +1396,11 @@ class ToolLoopAgentRunner(BaseAgentRunner[TContext]):
                             yield response
                     break
                 except _ModelInterruptedBySteering:
+                    if getattr(self, "_stream_buffered", False):
+                        # Partial streamed text has not passed the response
+                        # guard yet; do not publish it as a completed message.
+                        self._message_parts.clear()
+                        self._message_content = None
                     if message := self._finish_message():
                         yield message
             completed = True
@@ -1461,6 +1472,7 @@ class ToolLoopAgentRunner(BaseAgentRunner[TContext]):
         self._simple_print_message_role("[AftCompact]", self.run_context.messages)
 
         stream_deltas_allowed = not self._response_guard_requires_buffering()
+        self._stream_buffered = not stream_deltas_allowed
         async with aclosing(
             self._iter_llm_responses_with_fallback(trusted_token_usage=token_usage)
         ) as responses:

@@ -58,6 +58,8 @@ class botClient(Client):
         abm = await QQOfficialPlatformAdapter._parse_from_qqofficial(
             message,
             MessageType.GROUP_MESSAGE,
+            force_group_mention=True,
+            bot=self,
         )
         abm.group_id = message.channel_id
         abm.session_id = abm.group_id

@@ -445,14 +445,12 @@ async def postprocess_agent_response(
             reviewed_parts: list[str] = []
             changed = False
             reasons: list[str] = []
+            segment_refused: str | None = None
             for segment in segments:
                 seg_result = await review_with_retry(segment)
                 if seg_result.decision is Decision.REFUSE:
-                    return _refuse(
-                        llm_response,
-                        f"postprocess segment refused: {seg_result.reason}",
-                        event,
-                    )
+                    segment_refused = seg_result.reason
+                    break
                 if seg_result.decision is Decision.REWRITE:
                     changed = True
                     reviewed_parts.append(seg_result.text)
@@ -460,11 +458,19 @@ async def postprocess_agent_response(
                         reasons.append(seg_result.reason)
                 else:
                     reviewed_parts.append(segment)
-            result = PostprocessResult(
-                Decision.REWRITE if changed else Decision.PASS,
-                "".join(reviewed_parts) if changed else candidate,
-                "; ".join(reasons),
-            )
+            if segment_refused is not None:
+                result = PostprocessResult(
+                    Decision.REFUSE,
+                    "",
+                    f"postprocess segment refused: {segment_refused}",
+                    parsed=True,
+                )
+            else:
+                result = PostprocessResult(
+                    Decision.REWRITE if changed else Decision.PASS,
+                    "".join(reviewed_parts) if changed else candidate,
+                    "; ".join(reasons),
+                )
     except Exception:
         logger.warning("newhuman postprocess: review failed", exc_info=True)
         return _refuse(llm_response, "postprocess failure", event)
