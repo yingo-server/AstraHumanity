@@ -15,9 +15,9 @@ permissions:
 
 jobs:
   python-unit:
-    name: Python unit suite (all domains)
+    name: Python unit + persona + functional matrix
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -29,9 +29,62 @@ jobs:
           sudo apt-get install -y --no-install-recommends bubblewrap
           python -m pip install -q --upgrade pip
           python -m pip install -q -r requirements.txt
-          python -m pip install -q pytest pytest-asyncio
+          python -m pip install -q pytest pytest-asyncio pytest-cov
       - name: Run unit tests
         run: python -m pytest tests/unit tests/newhuman -q -p no:cacheprovider
+      - name: Run functional combination matrix
+        run: python -m pytest tests/unit/test_functional_matrix.py -q -p no:cacheprovider
+
+  platform-contracts:
+    name: Platform message transport contracts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install test dependencies
+        run: |
+          python -m pip install -q --upgrade pip
+          python -m pip install -q -r requirements.txt
+          python -m pip install -q pytest pytest-asyncio
+      - name: Run platform transport tests
+        run: python -m pytest tests/test_qqofficial_group_message_create.py tests/test_qqofficial_stream_buffer_copy.py tests/test_qqofficial_reconnect.py tests/test_telegram_adapter.py tests/test_webchat_queue_lifecycle.py tests/test_wecomai_long_connection.py tests/test_wecom_ai_buttons.py -q -p no:cacheprovider
+
+  plugin-and-skills:
+    name: Plugin, command and skill contracts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install test dependencies
+        run: |
+          python -m pip install -q --upgrade pip
+          python -m pip install -q -r requirements.txt
+          python -m pip install -q pytest pytest-asyncio
+      - name: Run plugin/skill tests
+        run: python -m pytest tests/test_plugin_manager.py tests/unit/test_command_permissions.py tests/unit/test_command_group_filter.py tests/unit/test_command_group_rename.py tests/unit/test_command_plugin_activation.py tests/test_skill_manager_listing.py tests/test_skill_manager_sandbox_cache.py -q -p no:cacheprovider
+
+  multimodal-and-providers:
+    name: Multimodal and provider adapters
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install test dependencies
+        run: |
+          python -m pip install -q --upgrade pip
+          python -m pip install -q -r requirements.txt
+          python -m pip install -q pytest pytest-asyncio
+      - name: Run multimodal/provider tests
+        run: python -m pytest tests/test_anthropic_kimi_code_provider.py tests/test_anthropic_source.py tests/test_openai_source.py tests/test_openai_responses_source.py tests/test_gemini_source.py tests/test_process_stage_images.py tests/unit/test_provider_custom_config.py tests/unit/test_func_tool_manager.py -q -p no:cacheprovider
 
   frontend-tests:
     name: Dashboard tests and typecheck
@@ -56,3 +109,16 @@ jobs:
         run: pnpm exec node --test tests/*.test.mjs
       - name: Typecheck
         run: pnpm run typecheck
+
+  gate:
+    name: Merge gate
+    runs-on: ubuntu-24.04
+    needs:
+      - python-unit
+      - platform-contracts
+      - plugin-and-skills
+      - multimodal-and-providers
+      - frontend-tests
+    steps:
+      - name: All required test teams passed
+        run: echo "All test-team gates passed"

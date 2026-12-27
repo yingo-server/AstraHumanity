@@ -50,11 +50,15 @@ def is_streaming_allowed(event: AstrMessageEvent) -> bool:
 
     Streaming is only allowed for a QQ Official bot private conversation;
     every other platform or a group session receives one buffered reply.
+    Platform metadata failures fail closed (buffered reply).
     """
-    return (
-        event.get_platform_name() in _STREAMING_PLATFORMS
-        and event.is_private_chat()
-    )
+    try:
+        return (
+            event.get_platform_name() in _STREAMING_PLATFORMS
+            and bool(event.is_private_chat())
+        )
+    except Exception:
+        return False
 
 
 class InternalAgentSubStage(Stage):
