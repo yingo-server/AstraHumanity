@@ -335,7 +335,7 @@ async def test_c2c_stream_break_closes_open_segment_with_empty_buffer() -> None:
         yield MessageChain().message("首段文本")
         yield MessageChain(type="break")
 
-    clock = _FakeClock(step=3.0)
+    clock = _FakeClock(step=0.5)
     event._stream_now = clock.time
     with patch.object(event, "_post_send", side_effect=fake_post_send):
         await event.send_streaming(gen())
