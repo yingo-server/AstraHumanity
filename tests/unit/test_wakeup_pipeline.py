@@ -680,6 +680,17 @@ async def test_waiting_hook_streaming_override_is_resolved_after_admission(
 
     monkeypatch.setattr(context_utils, "call_event_hook", hook)
     monkeypatch.setattr(native_builder, "build_main_agent", build)
+    monkeypatch.setattr(
+        runtime.context,
+        "get_platform_inst",
+        lambda _: SimpleNamespace(
+            meta=lambda: PlatformMetadata(
+                id="target",
+                name="qq_official",
+                description="QQ Official Bot",
+            )
+        ),
+    )
     await wake_main_agent(
         runtime.context,
         umo="target:FriendMessage:alice",

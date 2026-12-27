@@ -42,6 +42,19 @@ from ...follow_up import (
 )
 
 _MAX_PENDING_QUEUE_TURNS = 32
+_STREAMING_PLATFORMS = frozenset({"qq_official", "qq_official_webhook"})
+
+
+def is_streaming_allowed(event: AstrMessageEvent) -> bool:
+    """Return whether an input may use token streaming.
+
+    Streaming is only allowed for a QQ Official bot private conversation;
+    every other platform or a group session receives one buffered reply.
+    """
+    return (
+        event.get_platform_name() in _STREAMING_PLATFORMS
+        and event.is_private_chat()
+    )
 
 
 class InternalAgentSubStage(Stage):
@@ -137,13 +150,12 @@ class InternalAgentSubStage(Stage):
                     await event.send_typing()
                 except Exception:
                     logger.warning("send_typing failed", exc_info=True)
-            streaming = self.streaming_response
+            streaming_allowed = is_streaming_allowed(event)
+            streaming = self.streaming_response and streaming_allowed
             if event.get_extra("enable_streaming") is not None:
-                streaming = bool(event.get_extra("enable_streaming"))
-            # The WebChat panel displays a single coherent reply; token-level
-            # streaming there reads like one-character-at-a-time messages.
-            if event.get_platform_name() == "webchat":
-                streaming = False
+                streaming = streaming_allowed and bool(
+                    event.get_extra("enable_streaming")
+                )
             # A response guard runs after the final LLM response, so streamed
             # deltas could not be retracted. Ask registered guards whether the
             # response must be buffered before choosing the streaming path.
@@ -181,6 +193,7 @@ class InternalAgentSubStage(Stage):
             if (
                 event.get_extra("enable_streaming") is not None
                 and not streaming_locked_to_buffer
+                and streaming_allowed
             ):
                 streaming = bool(event.get_extra("enable_streaming"))
             input.streaming = streaming
