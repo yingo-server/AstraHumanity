@@ -150,7 +150,9 @@ def test_image_cache_rejects_path_traversal_call_id(tmp_path):
 
     from astrbot.core.agent.tool_image_cache import ToolImageCache
 
-    cache = ToolImageCache(str(tmp_path / "cache"))
+    cache = ToolImageCache()
+    cache._cache_dir = str(tmp_path / "cache")
+    cache._initialized = True
     png = base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"0" * 16).decode()
     ref = cache.save_image(png, "image/png", "../../../escape_id", index=0)
     assert ref.startswith(str(tmp_path / "cache"))

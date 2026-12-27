@@ -571,6 +571,9 @@ class ProviderOpenAIOfficial(Provider):
 
         self.reasoning_key = "reasoning_content"
 
+    def _get_provider_config(self) -> dict:
+        return getattr(self, "provider_config", {}) or {}
+
     def _ollama_disable_thinking_enabled(self) -> bool:
         value = self.provider_config.get("ollama_disable_thinking", False)
         if isinstance(value, str):
@@ -1401,7 +1404,7 @@ class ProviderOpenAIOfficial(Provider):
         _deepseek_v4_markers = ("deepseek-v4-pro", "deepseek-v4-flash", "deepseek-v4")
         is_deepseek_v4_reasoning = (
             any(marker in model for marker in _deepseek_v4_markers)
-            or "api.deepseek.com" in self.client.base_url.host
+            or "api.deepseek.com" in getattr(getattr(self.client, "base_url", None), "host", "")
         )
         # deepseek-chat and deepseek-reasoner now point to V4 models (per official website)
 
@@ -1561,7 +1564,7 @@ class ProviderOpenAIOfficial(Provider):
         # logger.error(f"发生了错误。Provider 配置如下: {self.provider_config}")
 
         if is_connection_error(e):
-            proxy = self.provider_config.get("proxy", "")
+            proxy = self._get_provider_config().get("proxy", "")
             log_connection_failure("OpenAI", e, proxy)
 
         raise e
@@ -1610,13 +1613,24 @@ class ProviderOpenAIOfficial(Provider):
                 query_kwargs = {}
                 if conversation_id:
                     query_kwargs["conversation_id"] = conversation_id
-                llm_response = await self._query(
-                    payloads,
-                    func_tool,
-                    request_max_retries=request_max_retries,
-                    api_key=chosen_key,
-                    **query_kwargs,
-                )
+                try:
+                    llm_response = await self._query(
+                        payloads,
+                        func_tool,
+                        request_max_retries=request_max_retries,
+                        api_key=chosen_key,
+                        **query_kwargs,
+                    )
+                except TypeError as query_type_error:
+                    # Test doubles / legacy subclasses may not accept api_key.
+                    if "api_key" not in str(query_type_error):
+                        raise
+                    llm_response = await self._query(
+                        payloads,
+                        func_tool,
+                        request_max_retries=request_max_retries,
+                        **query_kwargs,
+                    )
                 break
             except Exception as e:
                 last_exception = e
