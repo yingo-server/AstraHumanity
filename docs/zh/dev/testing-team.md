@@ -46,3 +46,15 @@
 - 不得依赖真实外部网络；使用 `httpx.MockTransport`、本地 fake provider 或 tmp_path。
 - 测试中的时间、随机数、文件系统写入必须可控，不允许真实睡眠或向仓库外写文件。
 - 需要本地进程隔离的测试在 CI 里通过 `bubblewrap` 提供，测试自身 Monkeypatch 沙箱状态时须显式声明。
+
+
+## 工作流现状（与 CI 一致）
+
+- PR / main 门禁：`AstraHumanity Full Verification`
+  - `lint`：`ruff format --check .` + `ruff check .`
+  - `python-unit`：`tests/unit` + `tests/newhuman`，带覆盖率门禁（`--cov-fail-under=15`）并上传 `coverage.xml`
+  - `platform-contracts`、`plugin-and-skills`、`multimodal-and-providers`：按分级测试文件清单执行
+  - `frontend-tests`：Dashboard node:test + typecheck
+  - `gate`：以上全部通过后才算通过
+- 发布门禁：`AstraHumanity Container Image` 先跑 `release-gate`，镜像本地构建 + smoke 通过后才 push registry
+- 回滚与线上验收：见 `docs/zh/dev/runbook.md` / `docs/en/dev/runbook.md`

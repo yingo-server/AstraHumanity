@@ -82,7 +82,7 @@ jobs:
           done <<< "$TAGS"
           docker buildx build \
             --platform linux/amd64 \
-            --output "type=registry,compression=zstd,compression-level=9,force-compression=true" \
+            --load \
             --cache-from type=gha \
             --cache-to type=gha,mode=max \
             --label "org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}" \
@@ -90,6 +90,7 @@ jobs:
             --label "org.opencontainers.image.title=AstraHumanity" \
             "${args[@]}" \
             .
+
 
       - name: Smoke test built image
         shell: bash
@@ -115,3 +116,10 @@ jobs:
             exit 1
           fi
           docker rm -f ah-smoke >/dev/null 2>&1 || true
+      - name: Push verified image
+        shell: bash
+        run: |
+          IMAGE="${{ steps.tags.outputs.smoke }}"
+          while IFS= read -r tag; do
+            if [ -n "$tag" ]; then docker tag "$IMAGE" "$tag" && docker push "$tag"; fi
+          done <<< "${{ steps.tags.outputs.tags }}"

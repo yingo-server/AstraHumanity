@@ -43,3 +43,15 @@ Matrix tests live in `tests/unit/test_functional_matrix.py`. New platforms or pe
 - No real external network: use `httpx.MockTransport`, local fake providers or `tmp_path`.
 - Time, randomness and filesystem writes must be deterministic and contained.
 - Tests needing local process isolation get `bubblewrap` in CI and must explicitly monkeypatch sandbox state.
+
+
+## Current workflow truth
+
+- PR / main gate: `AstraHumanity Full Verification`
+  - `lint`: `ruff format --check .` + `ruff check .`
+  - `python-unit`: `tests/unit` + `tests/newhuman`, coverage gate (`--cov-fail-under=15`) and uploads `coverage.xml`
+  - `platform-contracts`, `plugin-and-skills`, `multimodal-and-providers`: run the layered test file lists
+  - `frontend-tests`: Dashboard node:test + typecheck
+  - `gate`: required merge gate
+- Release gate: `AstraHumanity Container Image` runs `release-gate`, builds locally and smoke-tests before pushing to the registry
+- Rollback and post-deploy acceptance: see `docs/en/dev/runbook.md`

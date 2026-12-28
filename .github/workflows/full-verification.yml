@@ -23,6 +23,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
       - name: Install host dependencies
         run: |
           sudo apt-get update
@@ -30,8 +32,15 @@ jobs:
           python -m pip install -q --upgrade pip
           python -m pip install -q -r requirements.txt
           python -m pip install -q pytest pytest-asyncio pytest-cov
-      - name: Run unit tests
-        run: python -m pytest tests/unit tests/newhuman -q -p no:cacheprovider
+      - name: Run unit tests with coverage
+        run: python -m pytest tests/unit tests/newhuman -q -p no:cacheprovider --cov=astrbot --cov-report=xml --cov-report=term --cov-fail-under=15
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: python-coverage
+          path: coverage.xml
+          if-no-files-found: ignore
       - name: Run functional combination matrix
         run: python -m pytest tests/unit/test_functional_matrix.py -q -p no:cacheprovider
 
@@ -44,6 +53,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
       - name: Install test dependencies
         run: |
           python -m pip install -q --upgrade pip
@@ -61,6 +72,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
       - name: Install test dependencies
         run: |
           python -m pip install -q --upgrade pip
@@ -78,6 +91,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
       - name: Install test dependencies
         run: |
           python -m pip install -q --upgrade pip
@@ -85,6 +100,22 @@ jobs:
           python -m pip install -q pytest pytest-asyncio
       - name: Run multimodal/provider tests
         run: python -m pytest tests/test_anthropic_kimi_code_provider.py tests/test_anthropic_source.py tests/test_openai_source.py tests/test_openai_responses_source.py tests/test_gemini_source.py tests/test_process_stage_images.py tests/unit/test_provider_custom_config.py tests/unit/test_func_tool_manager.py -q -p no:cacheprovider
+
+  lint:
+    name: Ruff lint and format check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install ruff
+        run: python -m pip install -q ruff==0.15.22
+      - name: Run Ruff format check
+        run: ruff format --check .
+      - name: Run Ruff lint
+        run: ruff check .
 
   frontend-tests:
     name: Dashboard tests and typecheck
@@ -114,6 +145,7 @@ jobs:
     name: Merge gate
     runs-on: ubuntu-24.04
     needs:
+      - lint
       - python-unit
       - platform-contracts
       - plugin-and-skills
