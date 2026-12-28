@@ -144,7 +144,5 @@ def parse_postprocess_result(raw: object, candidate: str) -> PostprocessResult:
     raw_text = data.get("text")
     text = raw_text.strip() if isinstance(raw_text, str) else ""
     if not text:
-        return PostprocessResult(
-            Decision.REFUSE, "", reason or "rewrite without text"
-        )
+        return PostprocessResult(Decision.REFUSE, "", reason or "rewrite without text")
     return PostprocessResult(decision, text, reason)

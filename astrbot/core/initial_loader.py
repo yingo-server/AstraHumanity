@@ -124,7 +124,9 @@ class InitialLoader:
                 try:
                     await core_lifecycle.stop()
                 except BaseException:
-                    logger.warning("Cleanup after runtime failure raised", exc_info=True)
+                    logger.warning(
+                        "Cleanup after runtime failure raised", exc_info=True
+                    )
                 core_lifecycle.dashboard_shutdown_event.set()
                 with contextlib.suppress(BaseException):
                     await asyncio.wait({task}, timeout=DASHBOARD_SHUTDOWN_TIMEOUT)

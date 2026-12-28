@@ -12,7 +12,7 @@ from datetime import UTC, datetime, timedelta
 from functools import cmp_to_key
 from html.parser import HTMLParser
 from pathlib import Path
-from urllib.parse import urljoin, urlparse
+from urllib.parse import urljoin
 
 import aiohttp
 import psutil
@@ -61,9 +61,7 @@ def _validate_public_http_url(url: str | None, label: str) -> str:
     from astrbot.core.utils.security.url import UnsafeURLError, validate_public_url
 
     try:
-        return validate_public_url(
-            url, label=label, strip_trailing_slash=True
-        )
+        return validate_public_url(url, label=label, strip_trailing_slash=True)
     except UnsafeURLError as exc:
         if exc.reason == "required":
             raise StatServiceError(f"{label} is required") from exc
@@ -72,6 +70,7 @@ def _validate_public_http_url(url: str | None, label: str) -> str:
         if exc.reason == "resolve_failed":
             raise StatServiceError(f"{label} host cannot be resolved") from exc
         raise StatServiceError(f"{label} must point to a public host") from exc
+
 
 # Speed tests download real payloads, so these budgets stop a single click
 # from pulling tens of megabytes.
@@ -779,9 +778,7 @@ class StatService:
             if not normalized_url:
                 raise StatServiceError("index_url is required")
 
-            normalized_url = _validate_public_http_url(
-                normalized_url, "index_url"
-            )
+            normalized_url = _validate_public_http_url(normalized_url, "index_url")
 
             start_time = time.time()
             async with (
@@ -832,9 +829,7 @@ class StatService:
             if not normalized_url:
                 raise StatServiceError("index_url is required")
 
-            normalized_url = _validate_public_http_url(
-                normalized_url, "index_url"
-            )
+            normalized_url = _validate_public_http_url(normalized_url, "index_url")
 
             async with aiohttp.ClientSession() as session:
                 # pip ships a single platform independent wheel and every mirror

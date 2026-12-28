@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import base64
+import contextlib
 import json
 import os
 import re
@@ -169,9 +169,7 @@ class LiveChatService:
         if version is not None:
             try:
                 current_version = int(
-                    (self.config.get("dashboard", {}) or {}).get(
-                        "jwt_token_version", 0
-                    )
+                    (self.config.get("dashboard", {}) or {}).get("jwt_token_version", 0)
                     or 0
                 )
             except (TypeError, ValueError):

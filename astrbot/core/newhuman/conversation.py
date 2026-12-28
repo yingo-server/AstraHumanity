@@ -12,7 +12,6 @@ a requirement about how the persona should behave.  One round does:
 
 from __future__ import annotations
 
-import logging
 from collections.abc import Awaitable, Callable
 from typing import Any
 
@@ -20,7 +19,6 @@ from ._log import get_logger
 from .models import PersonaContext, PersonaObjective
 from .prompts import DEFAULT_OBJECTIVE_SUMMARY_PROMPT
 from .render import render_objective_summary_user_prompt
-from .service import fallback_objective
 
 logger = get_logger(__name__)
 
@@ -47,9 +45,7 @@ async def summarize_objective(
     """
     prompt = render_objective_summary_user_prompt(requirement_text, recent_context)
     try:
-        raw = await llm_call(
-            system_prompt or DEFAULT_OBJECTIVE_SUMMARY_PROMPT, prompt
-        )
+        raw = await llm_call(system_prompt or DEFAULT_OBJECTIVE_SUMMARY_PROMPT, prompt)
     except Exception as exc:
         logger.warning("newhuman objective summary failed", exc_info=True)
         raise PersonaConversationError("objective summary failed") from exc

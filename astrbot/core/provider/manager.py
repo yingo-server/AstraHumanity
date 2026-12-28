@@ -917,7 +917,9 @@ class ProviderManager:
                 await self.load_provider(provider_config)
 
             # 和配置文件保持同步
-            default_conf = self.acm.default_conf if hasattr(self, "acm") else astrbot_config
+            default_conf = (
+                self.acm.default_conf if hasattr(self, "acm") else astrbot_config
+            )
             self.providers_config = default_conf["provider"]
             self.provider_sources_config = default_conf.get("provider_sources", [])
             config_ids = [provider["id"] for provider in self.providers_config]

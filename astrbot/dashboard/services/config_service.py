@@ -623,7 +623,9 @@ def _contains_redacted_secret(value: Any) -> bool:
 
 def _dashboard_security_changed(current: dict, incoming: dict) -> bool:
     """Whether a config write touches dashboard credentials/2FA settings."""
-    if not isinstance(incoming, dict) or not isinstance(incoming.get("dashboard"), dict):
+    if not isinstance(incoming, dict) or not isinstance(
+        incoming.get("dashboard"), dict
+    ):
         return False
     return any(
         _get_nested_value(current, path) != _get_nested_value(incoming, path)
@@ -1050,7 +1052,9 @@ class ConfigProfileService:
         if confs is not None and config_id not in confs:
             raise ApiError(f"Config file {config_id} does not exist", status_code=404)
         if config_id == "default":
-            raise ApiError("The default config profile cannot be renamed", status_code=409)
+            raise ApiError(
+                "The default config profile cannot be renamed", status_code=409
+            )
         cleaned_name = str(name or "").strip()
         if not cleaned_name:
             raise ApiError("Config profile name cannot be empty", status_code=400)
@@ -1088,7 +1092,9 @@ class ConfigProfileService:
         if confs is not None and config_id not in confs:
             raise ApiError(f"Config file {config_id} does not exist", status_code=404)
         if config_id == "default":
-            raise ApiError("The default config profile cannot be deleted", status_code=409)
+            raise ApiError(
+                "The default config profile cannot be deleted", status_code=409
+            )
         try:
             deleted = await self.acm.delete_conf(config_id)
         except ValueError as exc:
@@ -1100,9 +1106,7 @@ class ConfigProfileService:
         if ucr is not None:
             mapping = getattr(ucr, "umop_to_conf_id", None)
             if isinstance(mapping, dict):
-                for key in [
-                    k for k, v in list(mapping.items()) if v == config_id
-                ]:
+                for key in [k for k, v in list(mapping.items()) if v == config_id]:
                     try:
                         await ucr.delete_route(key)
                     except Exception:
@@ -2061,7 +2065,7 @@ class ProviderConfigService:
                     if model_id in LLM_METADATAS
                 },
             }
-        except asyncio.TimeoutError as exc:
+        except TimeoutError as exc:
             raise ValueError("获取模型列表超时") from exc
         except Exception as exc:
             logger.warning("list_provider_source_models failed", exc_info=True)
@@ -2165,7 +2169,7 @@ class ProviderConfigService:
                 f"检测到 {provider_config.get('id', 'unknown')} 的嵌入向量维度为 {dim}",
             )
             return {"embedding_dimensions": dim}
-        except asyncio.TimeoutError as exc:
+        except TimeoutError as exc:
             raise ValueError("检测嵌入向量维度超时") from exc
         finally:
             terminate_fn = getattr(inst, "terminate", None)
@@ -2379,7 +2383,10 @@ class ProviderConfigService:
             try:
                 kbs = await kb_manager.list_kbs()
             except Exception:
-                logger.warning("Failed to inspect knowledge bases for provider references", exc_info=True)
+                logger.warning(
+                    "Failed to inspect knowledge bases for provider references",
+                    exc_info=True,
+                )
                 kbs = []
             for kb in kbs or []:
                 name = getattr(kb, "kb_name", None) or getattr(kb, "kb_id", None)

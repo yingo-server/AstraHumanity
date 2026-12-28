@@ -680,15 +680,12 @@ def _prefer_module_from_site_packages(
             loaded_file = getattr(loaded, "__file__", None)
             if loaded_file:
                 try:
-                    is_plugin_copy = (
-                        os.path.commonpath(
-                            [
-                                os.path.realpath(loaded_file),
-                                os.path.realpath(site_packages_path),
-                            ]
-                        )
-                        == os.path.realpath(site_packages_path)
-                    )
+                    is_plugin_copy = os.path.commonpath(
+                        [
+                            os.path.realpath(loaded_file),
+                            os.path.realpath(site_packages_path),
+                        ]
+                    ) == os.path.realpath(site_packages_path)
                 except ValueError:
                     is_plugin_copy = False
                 if not is_plugin_copy:

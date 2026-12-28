@@ -413,6 +413,7 @@ class PersonaRequirementRequest(BaseModel):
 
     text: str = Field(min_length=1, max_length=4000)
 
+
 class PersonaMoveRequest(BaseModel):
     persona_id: str
     folder_id: str | None = None

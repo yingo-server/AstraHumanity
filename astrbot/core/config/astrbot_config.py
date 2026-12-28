@@ -264,7 +264,9 @@ class AstrBotConfig(dict):
                 if isinstance(expected, bool):
                     type_ok = isinstance(actual, bool)
                 elif isinstance(expected, (int, float)):
-                    type_ok = isinstance(actual, (int, float)) and not isinstance(actual, bool)
+                    type_ok = isinstance(actual, (int, float)) and not isinstance(
+                        actual, bool
+                    )
                 elif isinstance(expected, str):
                     type_ok = isinstance(actual, str)
                 elif isinstance(expected, list):
@@ -274,7 +276,8 @@ class AstrBotConfig(dict):
                 else:
                     logger.warning(
                         "Config key %s has invalid type %s; restoring default",
-                        (path + "." + key if path else key), type(actual).__name__,
+                        (path + "." + key if path else key),
+                        type(actual).__name__,
                     )
                     new_conf[key] = copy.deepcopy(expected)
                     has_new = True

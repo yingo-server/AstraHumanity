@@ -69,9 +69,7 @@ class AgentPermissions:
         else:
             admin = role == "admin"
         admin = admin and (
-            getattr(event, "get_extra", lambda key: None)(
-                "_api_key_allow_admin_role"
-            )
+            getattr(event, "get_extra", lambda key: None)("_api_key_allow_admin_role")
             is not False
         )
         return cls(AgentRole.ADMIN if admin else AgentRole.MEMBER)

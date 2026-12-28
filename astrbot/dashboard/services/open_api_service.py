@@ -577,9 +577,7 @@ class OpenApiService:
             finally:
                 webchat_queue_mgr.remove_back_queue(message_id)
         if stream_error is not None:
-            await send_error(
-                "Failed to process message", "PROCESSING_ERROR"
-            )
+            await send_error("Failed to process message", "PROCESSING_ERROR")
 
     async def get_chat_sessions(
         self,

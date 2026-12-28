@@ -22,7 +22,6 @@ unparsable verdict) **refuses** the reply instead of releasing it unchecked.
 from __future__ import annotations
 
 import asyncio
-import logging
 from collections.abc import Awaitable, Callable
 from typing import Any
 
@@ -127,9 +126,7 @@ async def run_postprocess(
     except Exception:
         logger.warning("newhuman postprocess LLM call failed", exc_info=True)
         # Fail closed: an unavailable reviewer must not release unchecked text.
-        return PostprocessResult(
-            Decision.REFUSE, "", "postprocess error", parsed=False
-        )
+        return PostprocessResult(Decision.REFUSE, "", "postprocess error", parsed=False)
 
     result = parse_postprocess_result(raw or "", candidate)
     if not result.parsed:
@@ -225,8 +222,6 @@ def _refuse(llm_response: Any, reason: str, event: Any = None) -> PostprocessRes
     return result
 
 
-
-
 def postprocess_settings_for(star_ctx: Any, event: Any) -> dict[str, Any] | None:
     """Return effective postprocess settings when the dynamic layer is active.
 
@@ -241,7 +236,9 @@ def postprocess_settings_for(star_ctx: Any, event: Any) -> dict[str, Any] | None
         get_config = getattr(star_ctx, "get_config", None)
         if callable(get_config):
             config = get_config(
-                getattr(event, "unified_msg_origin", None) if event is not None else None
+                getattr(event, "unified_msg_origin", None)
+                if event is not None
+                else None
             )
     except Exception:
         config = None
@@ -391,7 +388,9 @@ async def postprocess_agent_response(
             raise RuntimeError("reviewer provider returned an error response")
         return getattr(response, "completion_text", "") or ""
 
-    configured_templates = getattr(getattr(persona_mgr, "service", None), "templates", None)
+    configured_templates = getattr(
+        getattr(persona_mgr, "service", None), "templates", None
+    )
     fallback_templates = configured_templates or PromptTemplates()
     templates = fallback_templates
     templates_for = getattr(persona_mgr, "templates_for", None)
@@ -415,9 +414,7 @@ async def postprocess_agent_response(
                     service, persona_id, text, llm_call, templates=templates
                 )
             except Exception:
-                logger.warning(
-                    "newhuman postprocess: review failed", exc_info=True
-                )
+                logger.warning("newhuman postprocess: review failed", exc_info=True)
                 last = PostprocessResult(
                     Decision.REFUSE, "", "postprocess failure", parsed=False
                 )
@@ -436,9 +433,7 @@ async def postprocess_agent_response(
             candidate, MAX_CANDIDATE_CHARS, pp_max_segments
         )
         if len(segments) > pp_max_segments:
-            return _refuse(
-                llm_response, "candidate reply too long to review", event
-            )
+            return _refuse(llm_response, "candidate reply too long to review", event)
         if len(segments) == 1:
             result = await review_with_retry(segments[0])
         else:
@@ -509,9 +504,7 @@ async def postprocess_agent_response(
                         "newhuman postprocess: refused reply could not be repaired",
                     )
         except Exception:
-            logger.warning(
-                "newhuman postprocess: repair attempt failed", exc_info=True
-            )
+            logger.warning("newhuman postprocess: repair attempt failed", exc_info=True)
 
     if result.decision is Decision.REWRITE:
         max_rewrite = max(

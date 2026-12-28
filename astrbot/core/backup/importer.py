@@ -651,10 +651,7 @@ class AstrBotImporter:
                 if progress_callback:
                     await progress_callback("config", 100, 100, "配置文件导入完成")
 
-                if (
-                    on_config_imported is not None
-                    and "config" in result.imported_files
-                ):
+                if on_config_imported is not None and "config" in result.imported_files:
                     import inspect
 
                     callback_result = on_config_imported()

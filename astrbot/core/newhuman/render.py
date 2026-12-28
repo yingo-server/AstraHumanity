@@ -131,9 +131,7 @@ def render_postprocess_user_prompt(
         items = list(objectives)
         note_lines: list[str] = []
         if len(items) > MAX_OBJECTIVES:
-            note_lines.append(
-                f"（较早的 {len(items) - MAX_OBJECTIVES} 条说明已省略）"
-            )
+            note_lines.append(f"（较早的 {len(items) - MAX_OBJECTIVES} 条说明已省略）")
             items = items[-MAX_OBJECTIVES:]
         note_lines.extend(
             f"{getattr(objective, 'round_index', 0) or index}. "
@@ -149,7 +147,9 @@ def render_postprocess_user_prompt(
         parts.append(
             "【群聊上下文】\n"
             + fenced(
-                nonce, "group_context", clip_text(group_context, MAX_GROUP_CONTEXT_CHARS)
+                nonce,
+                "group_context",
+                clip_text(group_context, MAX_GROUP_CONTEXT_CHARS),
             )
         )
     parts.append(
@@ -171,9 +171,7 @@ def render_repair_user_prompt(
         items = list(objectives)
         note_lines: list[str] = []
         if len(items) > MAX_OBJECTIVES:
-            note_lines.append(
-                f"（较早的 {len(items) - MAX_OBJECTIVES} 条说明已省略）"
-            )
+            note_lines.append(f"（较早的 {len(items) - MAX_OBJECTIVES} 条说明已省略）")
             items = items[-MAX_OBJECTIVES:]
         note_lines.extend(
             f"{getattr(objective, 'round_index', 0) or index}. "
@@ -189,7 +187,9 @@ def render_repair_user_prompt(
         parts.append(
             "【群聊上下文】\n"
             + fenced(
-                nonce, "group_context", clip_text(group_context, MAX_GROUP_CONTEXT_CHARS)
+                nonce,
+                "group_context",
+                clip_text(group_context, MAX_GROUP_CONTEXT_CHARS),
             )
         )
     parts.append(
@@ -216,6 +216,8 @@ def render_objective_summary_user_prompt(
         )
     parts.append(
         "【本轮要求】\n"
-        + fenced(nonce, "requirement", clip_text(requirement_text, MAX_REQUIREMENT_CHARS))
+        + fenced(
+            nonce, "requirement", clip_text(requirement_text, MAX_REQUIREMENT_CHARS)
+        )
     )
     return "\n\n".join(parts)

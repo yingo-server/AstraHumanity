@@ -199,7 +199,11 @@ class ProviderAnthropic(Provider):
             for part in content:
                 if isinstance(part, dict) and part.get("type") == "image_url":
                     image_url_data = part.get("image_url") or {}
-                    url = image_url_data.get("url", "") if isinstance(image_url_data, dict) else ""
+                    url = (
+                        image_url_data.get("url", "")
+                        if isinstance(image_url_data, dict)
+                        else ""
+                    )
                     if isinstance(url, str) and url and not url.startswith("data:"):
                         try:
                             image_data = await resolve_media_ref_to_base64_data(

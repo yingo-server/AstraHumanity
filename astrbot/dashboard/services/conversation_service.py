@@ -459,9 +459,7 @@ class ConversationService:
     @staticmethod
     def _normalize_history(history):
         if not isinstance(history, (list, str)):
-            raise ConversationServiceError(
-                "history 必须是有效的 JSON 字符串或数组"
-            )
+            raise ConversationServiceError("history 必须是有效的 JSON 字符串或数组")
         try:
             parsed = json.loads(history) if isinstance(history, str) else history
         except (json.JSONDecodeError, TypeError) as exc:

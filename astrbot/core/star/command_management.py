@@ -492,6 +492,7 @@ def _refresh_group_command_names(group: CommandGroupFilter) -> None:
         elif isinstance(sub, CommandGroupFilter):
             _refresh_group_command_names(sub)
 
+
 def _set_filter_fragment(
     filter_ref: CommandFilter | CommandGroupFilter,
     fragment: str,

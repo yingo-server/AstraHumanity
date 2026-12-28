@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 import asyncio
-import time
 import shutil
+import time
 import traceback
 import uuid
 from pathlib import Path
@@ -118,6 +118,7 @@ class KnowledgeBaseService:
                 )
             if task_id is not None:
                 self._task_created_at_map().pop(task_id, None)
+
         task.add_done_callback(_finalize)
         return task
 
@@ -548,7 +549,9 @@ class KnowledgeBaseService:
         if "rerank_provider_id" in provided_updates:
             rr_id = provided_updates.get("rerank_provider_id")
             if rr_id:
-                rr_provider = await kb_manager.provider_manager.get_provider_by_id(rr_id)
+                rr_provider = await kb_manager.provider_manager.get_provider_by_id(
+                    rr_id
+                )
                 if not isinstance(rr_provider, RerankProvider):
                     raise KnowledgeBaseServiceError("重排序模型不存在")
         current = current_kb.kb

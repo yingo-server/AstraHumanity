@@ -16,7 +16,7 @@ from astrbot.dashboard.schemas import (
 from astrbot.dashboard.services.auth_service import MCP_EXEC_SCOPE
 from astrbot.dashboard.services.tools_service import ToolsService, ToolsServiceError
 
-from .auth import AuthContext, ScopeDependency, require_dashboard_user, require_scope
+from .auth import AuthContext, ScopeDependency, require_dashboard_user
 
 router = APIRouter(tags=["Extension Components"])
 legacy_router = APIRouter(
@@ -31,7 +31,6 @@ async def get_service(request: Request) -> ToolsService:
 
 
 require_tool_scope = ScopeDependency("tool")
-
 
 
 require_mcp_scope = ScopeDependency("mcp")

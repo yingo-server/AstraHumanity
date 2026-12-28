@@ -1402,9 +1402,10 @@ class ProviderOpenAIOfficial(Provider):
         model = payloads.get("model", "").lower()
         is_gemini = "gemini" in model
         _deepseek_v4_markers = ("deepseek-v4-pro", "deepseek-v4-flash", "deepseek-v4")
-        is_deepseek_v4_reasoning = (
-            any(marker in model for marker in _deepseek_v4_markers)
-            or "api.deepseek.com" in getattr(getattr(self.client, "base_url", None), "host", "")
+        is_deepseek_v4_reasoning = any(
+            marker in model for marker in _deepseek_v4_markers
+        ) or "api.deepseek.com" in getattr(
+            getattr(self.client, "base_url", None), "host", ""
         )
         # deepseek-chat and deepseek-reasoner now point to V4 models (per official website)
 

@@ -17,9 +17,9 @@ A guard object provides the following optional methods:
 
 from __future__ import annotations
 
+import weakref
 from dataclasses import dataclass
 from typing import Any
-import weakref
 
 
 @dataclass(frozen=True)
@@ -31,7 +31,7 @@ class ResponseGuardOutcome:
 
 
 _RESPONSE_GUARDS: list[Any] = []
-_RESPONSE_GUARD_OUTCOMES: weakref.WeakKeyDictionary[Any, "ResponseGuardOutcome"] = (
+_RESPONSE_GUARD_OUTCOMES: weakref.WeakKeyDictionary[Any, ResponseGuardOutcome] = (
     weakref.WeakKeyDictionary()
 )
 _RESPONSE_GUARD_PROVIDER_KEY = "response_guard_provider"
@@ -49,9 +49,12 @@ def unregister_response_guard(guard: Any) -> None:
     """Remove a previously registered guard (used by tests/backends)."""
     _RESPONSE_GUARDS[:] = [item for item in _RESPONSE_GUARDS if item is not guard]
 
+
 def _agent_parts(agent_context: Any) -> tuple[Any, Any]:
     """Extract ``(star_context, event)`` from an AstrAgentContext-like object."""
-    return getattr(agent_context, "context", None), getattr(agent_context, "event", None)
+    return getattr(agent_context, "context", None), getattr(
+        agent_context, "event", None
+    )
 
 
 def bind_active_provider(agent_context: Any, provider: Any) -> None:
@@ -74,6 +77,7 @@ def bind_active_provider(agent_context: Any, provider: Any) -> None:
     except Exception:
         pass
 
+
 def get_active_provider(agent_context: Any) -> Any:
     """Return the provider bound to ``agent_context`` by the current run."""
     extra = getattr(agent_context, "extra", None)
@@ -89,12 +93,14 @@ def get_active_provider(agent_context: Any) -> Any:
         return None
     return None
 
+
 def _cached_outcome(llm_response: Any) -> ResponseGuardOutcome | None:
     try:
         return _RESPONSE_GUARD_OUTCOMES.get(llm_response)
     except TypeError:
         existing = getattr(llm_response, "_response_guard_outcome", None)
         return existing if isinstance(existing, ResponseGuardOutcome) else None
+
 
 def _cache_outcome(llm_response: Any, outcome: ResponseGuardOutcome) -> None:
     try:
@@ -104,6 +110,7 @@ def _cache_outcome(llm_response: Any, outcome: ResponseGuardOutcome) -> None:
             llm_response._response_guard_outcome = outcome
         except Exception:
             pass
+
 
 def _guard_is_active(guard: Any, star_context: Any, event: Any) -> bool:
     """Return whether ``guard`` opts into this run (defaults to active)."""
@@ -133,7 +140,9 @@ def requires_buffered_output(agent_context: Any) -> bool:
     return requires_buffered_output_for(star_context, event)
 
 
-async def process_response_guards(agent_context: Any, llm_response: Any) -> ResponseGuardOutcome:
+async def process_response_guards(
+    agent_context: Any, llm_response: Any
+) -> ResponseGuardOutcome:
     """Run every registered guard on ``llm_response`` once, in registration order."""
     existing = _cached_outcome(llm_response)
     if existing is not None:

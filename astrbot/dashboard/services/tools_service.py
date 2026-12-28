@@ -669,7 +669,9 @@ class ToolsService:
                 ):
                     restored[key] = old_dict[key]
                 elif key in _MCP_CONTAINER_SECRET_KEYS and isinstance(value, dict):
-                    old_container = old_dict.get(key) if isinstance(old_dict.get(key), dict) else {}
+                    old_container = (
+                        old_dict.get(key) if isinstance(old_dict.get(key), dict) else {}
+                    )
                     restored[key] = {
                         env_key: (
                             old_container[env_key]
@@ -681,7 +683,9 @@ class ToolsService:
                         for env_key, env_value in value.items()
                     }
                 else:
-                    restored[key] = ToolsService._restore_masked_mcp_config(value, old_dict.get(key))
+                    restored[key] = ToolsService._restore_masked_mcp_config(
+                        value, old_dict.get(key)
+                    )
             return restored
         if isinstance(new_config, list):
             old_list = old_config if isinstance(old_config, list) else []

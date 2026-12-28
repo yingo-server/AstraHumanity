@@ -134,9 +134,7 @@ async def update_overrides(
                 overrides.pop(path, None)
         for path, value in changes.items():
             if value is None or (
-                path in PERSONA_PATHS
-                and isinstance(value, str)
-                and not value.strip()
+                path in PERSONA_PATHS and isinstance(value, str) and not value.strip()
             ):
                 overrides.pop(path, None)
             else:

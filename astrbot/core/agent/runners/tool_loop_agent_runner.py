@@ -250,9 +250,7 @@ class ToolLoopAgentRunner(BaseAgentRunner[TContext]):
             logger.error(f"Error in on_llm_response hook: {e}", exc_info=True)
             clear_llm_response(llm_resp)
         try:
-            outcome = await process_response_guards(
-                self.run_context.context, llm_resp
-            )
+            outcome = await process_response_guards(self.run_context.context, llm_resp)
             if outcome.blocked:
                 clear_llm_response(llm_resp)
                 clear_response_reasoning(self.run_context.context.event)
@@ -1335,9 +1333,7 @@ class ToolLoopAgentRunner(BaseAgentRunner[TContext]):
             return None
         # When streaming deltas are suppressed for a buffered response guard,
         # the raw partial chunks must never be published before review.
-        if self._message_content is None and getattr(
-            self, "_stream_buffered", False
-        ):
+        if self._message_content is None and getattr(self, "_stream_buffered", False):
             return None
         self._message_closed = True
         return MessageCompleted(
@@ -1577,9 +1573,7 @@ class ToolLoopAgentRunner(BaseAgentRunner[TContext]):
                     self.run_context.context, llm_resp
                 )
             except Exception as e:
-                logger.error(
-                    f"response guard error (tool text): {e}", exc_info=True
-                )
+                logger.error(f"response guard error (tool text): {e}", exc_info=True)
                 clear_llm_response(llm_resp)
                 clear_response_reasoning(self.run_context.context.event)
                 self._drop_tool_calls(llm_resp)
@@ -1650,9 +1644,7 @@ class ToolLoopAgentRunner(BaseAgentRunner[TContext]):
                         requery_resp.tools_call_extra_content
                     )
                     llm_resp.reasoning_content = requery_resp.reasoning_content
-                    llm_resp.reasoning_signature = (
-                        requery_resp.reasoning_signature
-                    )
+                    llm_resp.reasoning_signature = requery_resp.reasoning_signature
                     if not await self._review_tool_message_arguments(llm_resp):
                         self._drop_tool_calls(llm_resp)
                         self._message_content = ()
@@ -1688,9 +1680,7 @@ class ToolLoopAgentRunner(BaseAgentRunner[TContext]):
                     async for result in tool_results:
                         if result.kind == "tool_call_result_blocks":
                             if result.tool_call_result_blocks is not None:
-                                tool_call_result_blocks = (
-                                    result.tool_call_result_blocks
-                                )
+                                tool_call_result_blocks = result.tool_call_result_blocks
                         elif result.image_parts:
                             image_parts.extend(result.image_parts)
             except _ToolExecutionInterrupted:
@@ -2194,7 +2184,10 @@ class ToolLoopAgentRunner(BaseAgentRunner[TContext]):
                         if isinstance(resp, CallToolResult):
                             res = resp
                             _final_resp = resp
-                            inline_result, cached_images = await self.prepare_tool_result(
+                            (
+                                inline_result,
+                                cached_images,
+                            ) = await self.prepare_tool_result(
                                 result=res,
                                 tool_call_id=func_tool_id,
                                 tool_name=func_tool_name,

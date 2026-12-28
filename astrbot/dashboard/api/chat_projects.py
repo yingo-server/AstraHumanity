@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import os
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import FileResponse, JSONResponse
 
 from astrbot.dashboard.async_utils import run_maybe_async
@@ -44,7 +44,11 @@ def _model_dict(payload) -> dict:
 
 def _project_error_status(message: str) -> int:
     lowered = str(message or "").lower()
-    if "permission" in lowered or "owned by another" in lowered or "forbidden" in lowered:
+    if (
+        "permission" in lowered
+        or "owned by another" in lowered
+        or "forbidden" in lowered
+    ):
         return 403
     if "not found" in lowered or "does not exist" in lowered:
         return 404
@@ -56,7 +60,9 @@ async def _run(operation):
         result = await run_maybe_async(operation)
         return ok(result)
     except ChatUIProjectServiceError as exc:
-        return JSONResponse(error(str(exc)), status_code=_project_error_status(str(exc)))
+        return JSONResponse(
+            error(str(exc)), status_code=_project_error_status(str(exc))
+        )
 
 
 @router.get("/chat/projects")

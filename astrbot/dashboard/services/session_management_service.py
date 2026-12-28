@@ -393,7 +393,9 @@ class SessionManagementService:
                 else next((item for item in profiles if item["id"] == profile_id), None)
             )
             if profile is None:
-                raise SessionManagementServiceError("Unknown configuration profile", 404)
+                raise SessionManagementServiceError(
+                    "Unknown configuration profile", 404
+                )
         if profile is None:
             raise SessionManagementServiceError("Unknown configuration profile", 404)
         base = acm.confs.get(profile["id"], acm.default_conf)
@@ -503,9 +505,7 @@ class SessionManagementService:
             return {"message": f"规则 {rule_key} 已删除", "umo": umo}
 
         await self.core_lifecycle.astrbot_config_mgr.ucr.delete_route(umo)
-        await update_overrides(
-            umo, {}, clear_overrides=True, update_profile=False
-        )
+        await update_overrides(umo, {}, clear_overrides=True, update_profile=False)
         return {"message": "所有规则已删除", "umo": umo}
 
     async def delete_session_rules(self, data: object) -> dict:

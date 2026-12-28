@@ -18,7 +18,7 @@ from astrbot.core.astr_agent_runtime.response_guard import (
 from .postprocess import Decision
 from .postprocess_hook import is_postprocess_enabled, postprocess_agent_response
 
-_guard_instance: "PersonaResponseGuard | None" = None
+_guard_instance: PersonaResponseGuard | None = None
 
 
 class PersonaResponseGuard:
@@ -30,7 +30,9 @@ class PersonaResponseGuard:
     def is_active(star_context: Any, event: Any) -> bool:
         return is_postprocess_enabled(star_context, event)
 
-    async def process_response(self, agent_context: Any, llm_response: Any) -> ResponseGuardOutcome:
+    async def process_response(
+        self, agent_context: Any, llm_response: Any
+    ) -> ResponseGuardOutcome:
         result = await postprocess_agent_response(agent_context, llm_response)
         if result is not None and getattr(result, "decision", None) is Decision.REFUSE:
             return ResponseGuardOutcome(blocked=True, reason="postprocess refused")

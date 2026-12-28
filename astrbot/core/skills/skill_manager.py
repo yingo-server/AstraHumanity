@@ -940,7 +940,10 @@ class SkillManager:
                 raise ValueError("Skill archive is too large.")
             if any(info.file_size > 10 * 1024 * 1024 for info in infos):
                 raise ValueError("A file inside the skill archive is too large.")
-            if total_uncompressed > 200 * 1024 * 1024 and total_uncompressed > total_compressed * 100:
+            if (
+                total_uncompressed > 200 * 1024 * 1024
+                and total_uncompressed > total_compressed * 100
+            ):
                 raise ValueError("Skill archive compression ratio is unsafe.")
 
             has_root_skill_md = any(

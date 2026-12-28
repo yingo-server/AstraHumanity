@@ -26,7 +26,7 @@ class PipelineScheduler:
     def __init__(self, context: PipelineContext) -> None:
         ensure_builtin_stages_registered()
         self._stage_classes = sorted(
-            list(registered_stages),
+            registered_stages,
             key=lambda x: (
                 STAGES_ORDER.index(x.__name__)
                 if x.__name__ in STAGES_ORDER

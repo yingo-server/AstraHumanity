@@ -20,7 +20,7 @@ from astrbot.dashboard.services.knowledge_base_service import (
     KnowledgeBaseServiceError,
 )
 
-from .auth import AuthContext, ScopeDependency, require_dashboard_user, require_scope
+from .auth import AuthContext, ScopeDependency, require_dashboard_user
 from .multipart import multipart_parts
 
 router = APIRouter(tags=["Knowledge Bases"])

@@ -226,9 +226,11 @@ async def chat_sessions(
             return _open_api_error(str(exc), getattr(exc, "status_code", 400) or 400)
 
     requested_username = request.query_params.get("username")
-    if requested_username and not (
-        "*" in auth.scopes or CHAT_ADMIN_SCOPE in auth.scopes
-    ) and requested_username != auth.username:
+    if (
+        requested_username
+        and not ("*" in auth.scopes or CHAT_ADMIN_SCOPE in auth.scopes)
+        and requested_username != auth.username
+    ):
         return _open_api_error("Insufficient API key scope", 403)
     try:
         return ok(

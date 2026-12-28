@@ -47,6 +47,7 @@ def _validate_update_proxy(value: object) -> str | None:
             return None
         raise UpdateServiceError("代理地址不允许指向内网或回环地址") from exc
 
+
 @dataclass
 class UpdateServiceResult:
     data: Any = None
@@ -260,7 +261,7 @@ class UpdateService:
                     requirements_path="requirements.txt",
                     bypass_core_constraints=True,
                 )
-            except Exception as exc:
+            except Exception:
                 logger.error("Failed to update dependencies", exc_info=True)
                 self._set_update_stage(
                     progress_id,

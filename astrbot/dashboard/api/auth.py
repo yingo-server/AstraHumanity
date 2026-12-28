@@ -1,9 +1,7 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
 import logging
-
-logger = logging.getLogger(__name__)
+from dataclasses import dataclass
 
 import jwt
 from fastapi import APIRouter, Depends, Request
@@ -22,13 +20,14 @@ from astrbot.dashboard.services.auth_service import (
     ALL_OPEN_API_SCOPES,
     DASHBOARD_JWT_COOKIE_MAX_AGE,
     DASHBOARD_JWT_COOKIE_NAME,
-    DEFAULT_OPEN_API_SCOPES,
     OPEN_API_SCOPE_INCLUDES,
     TOTP_TRUSTED_DEVICE_COOKIE_NAME,
     TOTP_TRUSTED_DEVICE_MAX_AGE,
     AuthService,
     AuthServiceResult,
 )
+
+logger = logging.getLogger(__name__)
 
 DESKTOP_SESSION_HEADER = "X-AstrBot-Desktop-Session"
 
@@ -359,7 +358,6 @@ def _has_auth_credentials(request: Request) -> bool:
 
 async def require_system_scope(request: Request) -> AuthContext:
     return await require_scope(request, "system")
-
 
 
 async def optional_system_auth(request: Request) -> AuthContext | None:

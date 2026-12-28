@@ -17,13 +17,11 @@ Public API
 from __future__ import annotations
 
 from . import brand
-from .brand import (
-    NAME as BRAND_NAME,
-    REPO_URL as BRAND_REPO_URL,
-    TAGLINE as BRAND_TAGLINE,
-    LICENSE as BRAND_LICENSE,
-    dashboard_title,
-)
+from .brand import LICENSE as BRAND_LICENSE
+from .brand import NAME as BRAND_NAME
+from .brand import REPO_URL as BRAND_REPO_URL
+from .brand import TAGLINE as BRAND_TAGLINE
+from .brand import dashboard_title
 from .models import (
     ROLE_ASSISTANT,
     ROLE_USER,

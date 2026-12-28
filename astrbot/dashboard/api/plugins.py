@@ -38,8 +38,8 @@ from astrbot.dashboard.schemas import (
 )
 from astrbot.dashboard.services.config_service import (
     ConfigDisplayService,
-    redact_provider_secrets,
     ConfigFileService,
+    redact_provider_secrets,
 )
 from astrbot.dashboard.services.plugin_page_service import (
     PLUGIN_PAGE_ASSET_TOKEN_TYPE,
@@ -62,7 +62,9 @@ legacy_router = APIRouter(tags=["Dashboard Plugins"], include_in_schema=False)
 
 
 require_plugin_scope = ScopeDependency("plugin")
-require_plugin_install_scope = ScopeDependency("plugin", effective_scope="plugin:install")
+require_plugin_install_scope = ScopeDependency(
+    "plugin", effective_scope="plugin:install"
+)
 
 
 async def require_plugin_view_token(request: Request) -> str:

@@ -8,7 +8,7 @@ from fastapi.responses import FileResponse
 
 from astrbot.core import logger
 from astrbot.dashboard.async_utils import run_maybe_async
-from astrbot.dashboard.responses import ApiError, error, ok
+from astrbot.dashboard.responses import ApiError, ok
 from astrbot.dashboard.schemas import (
     BackupImportRequest,
     BackupRenameRequest,
@@ -79,7 +79,10 @@ async def _json_or_empty(request: Request) -> dict:
 
 def _backup_error_status(exc: Exception) -> int:
     message = str(exc)
-    if any(token in message for token in ("不存在", "找不到", "未找到", "not found", "Not found")):
+    if any(
+        token in message
+        for token in ("不存在", "找不到", "未找到", "not found", "Not found")
+    ):
         return 404
     return 400
 

@@ -27,10 +27,11 @@ model itself (``begin_dialogs``, ``tools``, ``skills``, ``custom_error_message``
 from __future__ import annotations
 
 import asyncio
-import logging
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
+
+from astrbot.core.persona_contract import PersonaProviderUnavailableError
 
 from ._log import get_logger
 from .models import PersonaContext
@@ -43,7 +44,6 @@ from .prompts import (
 )
 from .service import DEFAULT_PERSONA_ID, PersonaContextService, PersonaNotFoundError
 from .settings import int_setting, newhuman_settings
-from astrbot.core.persona_contract import PersonaProviderUnavailableError
 from .sqlite_store import SQLitePersonaStore, default_data_v4_path, open_default_store
 
 logger = get_logger(__name__)
@@ -51,10 +51,10 @@ logger = get_logger(__name__)
 SYSTEM_DEFAULT_PERSONA_ID = DEFAULT_PERSONA_ID
 
 
-
 def is_dynamic_persona_manager(persona_manager: Any) -> bool:
     """True when the host persona manager is backed by the dynamic layer."""
     return getattr(persona_manager, "service", None) is not None
+
 
 DEFAULT_SYSTEM_PROMPT = "You are a helpful and friendly assistant."
 
@@ -166,7 +166,7 @@ class _LegacyDbFacade:
     Non-persona methods (persona folders, etc.) are delegated to the host db.
     """
 
-    def __init__(self, raw_db: Any, manager: "NewPersonaManager") -> None:
+    def __init__(self, raw_db: Any, manager: NewPersonaManager) -> None:
         self._raw_db = raw_db
         self._manager = manager
 
@@ -235,13 +235,9 @@ class _LegacyDbFacade:
     async def get_personas_by_folder(self, folder_id: str | None = None):
         return await self._manager.get_personas_by_folder(folder_id)
 
-    async def move_persona_to_folder(
-        self, persona_id: str, folder_id: str | None
-    ):
+    async def move_persona_to_folder(self, persona_id: str, folder_id: str | None):
         try:
-            return await self._manager.move_persona_to_folder(
-                persona_id, folder_id
-            )
+            return await self._manager.move_persona_to_folder(persona_id, folder_id)
         except ValueError:
             return None
 
@@ -262,8 +258,10 @@ class NewPersonaManager:
         templates: Any = None,
     ) -> None:
         # Legacy signature: PersonaManager(db_helper, acm)
-        if store is not None and not isinstance(store, SQLitePersonaStore) and hasattr(
-            store, "db_path"
+        if (
+            store is not None
+            and not isinstance(store, SQLitePersonaStore)
+            and hasattr(store, "db_path")
         ):
             db_helper = db_helper or store
             store = SQLitePersonaStore(
@@ -299,7 +297,11 @@ class NewPersonaManager:
     def _configured_default_persona(self, umo: Any = None) -> str:
         conf = self._config_for(umo)
         if not isinstance(conf, dict) or not conf:
-            conf = getattr(self.acm, "default_conf", None) if self.acm is not None else None
+            conf = (
+                getattr(self.acm, "default_conf", None)
+                if self.acm is not None
+                else None
+            )
         if not isinstance(conf, dict):
             return SYSTEM_DEFAULT_PERSONA_ID
         agent_runner = conf.get("agent")
@@ -315,7 +317,10 @@ class NewPersonaManager:
             else:
                 value = SYSTEM_DEFAULT_PERSONA_ID
             return value or SYSTEM_DEFAULT_PERSONA_ID
-        return runner_config.get("persona_id", SYSTEM_DEFAULT_PERSONA_ID) or SYSTEM_DEFAULT_PERSONA_ID
+        return (
+            runner_config.get("persona_id", SYSTEM_DEFAULT_PERSONA_ID)
+            or SYSTEM_DEFAULT_PERSONA_ID
+        )
 
     # ---- lifecycle -------------------------------------------------------
 
@@ -343,7 +348,9 @@ class NewPersonaManager:
                 )
             except Exception:
                 failures += 1
-                logger.warning("legacy persona import failed for %s", pid, exc_info=True)
+                logger.warning(
+                    "legacy persona import failed for %s", pid, exc_info=True
+                )
         marker = getattr(self.store, "mark_legacy_personas_migrated", None)
         if failures:
             logger.error(
@@ -354,7 +361,9 @@ class NewPersonaManager:
         if callable(marker):
             await marker()
         if imported:
-            logger.info("Imported %s legacy personas into the dynamic layer.", len(imported))
+            logger.info(
+                "Imported %s legacy personas into the dynamic layer.", len(imported)
+            )
         return len(imported)
 
     def _config_for(self, umo: Any = None) -> Any:
@@ -372,9 +381,12 @@ class NewPersonaManager:
 
     def _load_prompt_templates(self, umo: Any = None) -> PromptTemplates:
         prompts = newhuman_settings(self._config_for(umo)).get("prompts", {})
+
         def pick(key: str, default: str) -> str:
             value = prompts.get(key) if isinstance(prompts, dict) else None
-            return value.strip() if isinstance(value, str) and value.strip() else default
+            return (
+                value.strip() if isinstance(value, str) and value.strip() else default
+            )
 
         return PromptTemplates(
             base=pick("base", DEFAULT_BASE_PROMPT),
@@ -437,7 +449,9 @@ class NewPersonaManager:
 
     # ---- mapping to legacy record ---------------------------------------
 
-    def _to_record(self, persona: PersonaContext, templates: Any = None) -> PersonaRecord:
+    def _to_record(
+        self, persona: PersonaContext, templates: Any = None
+    ) -> PersonaRecord:
         template_set = templates or self.service.templates
         extra = dict(persona.extra or {})
         base = (
@@ -540,7 +554,9 @@ class NewPersonaManager:
             try:
                 await self.service.delete_persona(persona_id)
             except Exception:
-                logger.warning("Failed to roll back persona %s", persona_id, exc_info=True)
+                logger.warning(
+                    "Failed to roll back persona %s", persona_id, exc_info=True
+                )
             raise
         self._invalidate_cache()
         await self.reload()
@@ -581,6 +597,7 @@ class NewPersonaManager:
             extra["skills"] = skills
         if custom_error_message is not NOT_GIVEN:
             extra["custom_error_message"] = custom_error_message
+
         def _prompt_value(value: Any, provided: bool) -> str | None:
             if not provided:
                 return None
@@ -676,14 +693,18 @@ class NewPersonaManager:
                     maximum=600,
                 )
             )
-            summary_limit = timeout or float(
-                int_setting(
-                    summary_cfg.get("timeout_seconds"),
-                    0,
-                    minimum=0,
-                    maximum=600,
+            summary_limit = (
+                timeout
+                or float(
+                    int_setting(
+                        summary_cfg.get("timeout_seconds"),
+                        0,
+                        minimum=0,
+                        maximum=600,
+                    )
                 )
-            ) or limit
+                or limit
+            )
 
             async def resolve_provider(provider_id: Any, call_timeout: float):
                 if isinstance(provider_id, str) and provider_id.strip():
@@ -704,9 +725,7 @@ class NewPersonaManager:
                                 "configured provider lookup failed; falling back",
                                 exc_info=True,
                             )
-                provider = await asyncio.wait_for(
-                    getter(umo), timeout=call_timeout
-                )
+                provider = await asyncio.wait_for(getter(umo), timeout=call_timeout)
                 if provider is None:
                     raise PersonaProviderUnavailableError(
                         "no LLM provider available for persona conversation"
@@ -731,7 +750,9 @@ class NewPersonaManager:
             llm_call = make_call(creation_provider, limit)
             summary_provider_id = summary_cfg.get("provider_id")
             if isinstance(summary_provider_id, str) and summary_provider_id.strip():
-                summary_provider = await resolve_provider(summary_provider_id, summary_limit)
+                summary_provider = await resolve_provider(
+                    summary_provider_id, summary_limit
+                )
                 summary_llm_call = make_call(summary_provider, summary_limit)
             else:
                 summary_llm_call = make_call(creation_provider, summary_limit)
@@ -751,7 +772,9 @@ class NewPersonaManager:
         try:
             await self.reload()
         except Exception:
-            logger.warning("persona cache reload failed after requirement round", exc_info=True)
+            logger.warning(
+                "persona cache reload failed after requirement round", exc_info=True
+            )
         return persona, objective
 
     async def append_requirement(
@@ -827,7 +850,11 @@ class NewPersonaManager:
         # Fall back to the stored system default persona (as get_v3_persona_data
         # does), and only then to the blank built-in default.
         persona = next(
-            (item for item in personas_snapshot if item["name"] == SYSTEM_DEFAULT_PERSONA_ID),
+            (
+                item
+                for item in personas_snapshot
+                if item["name"] == SYSTEM_DEFAULT_PERSONA_ID
+            ),
             None,
         )
         if persona is not None:
@@ -863,13 +890,15 @@ class NewPersonaManager:
         persona_path = "agent.config.persona.persona_id"
         legacy_path = "agent.config.persona_id"
         persona_cfg = runner_config.get("persona")
-        nested = persona_cfg.get("persona_id") if isinstance(persona_cfg, dict) else None
+        nested = (
+            persona_cfg.get("persona_id") if isinstance(persona_cfg, dict) else None
+        )
         flat = runner_config.get("persona_id")
         if agent_runner.get("runtime") == "astrbot":
-            preferred, alternate = persona_path, legacy_path
+            preferred = persona_path
             primary, fallback = nested, flat
         else:
-            preferred, alternate = legacy_path, persona_path
+            preferred = legacy_path
             primary, fallback = flat, nested
         # Only the path that the current runtime actually reads is authoritative;
         # reading the other runtime's legacy path here would make review/listing
@@ -956,16 +985,22 @@ class NewPersonaManager:
             personas_v3.append(selected_default_persona)
         return v3_persona_config, personas_v3, selected_default_persona
 
-    def get_v3_persona_data(self, templates: Any = None, default_persona: str | None = None):
+    def get_v3_persona_data(
+        self, templates: Any = None, default_persona: str | None = None
+    ):
         selected_default_id = default_persona or self.default_persona
-        v3_persona_config, personas_v3, selected_default_persona = (
-            self._build_v3_data(self.personas, templates, selected_default_id)
+        v3_persona_config, personas_v3, selected_default_persona = self._build_v3_data(
+            self.personas, templates, selected_default_id
         )
         self.personas_v3 = personas_v3
         self.selected_default_persona_v3 = selected_default_persona
         self.persona_v3_config = v3_persona_config
         self.selected_default_persona = next(
-            (p for p in self.personas if p.persona_id == selected_default_persona["name"]),
+            (
+                p
+                for p in self.personas
+                if p.persona_id == selected_default_persona["name"]
+            ),
             None,
         )
         return v3_persona_config, personas_v3, selected_default_persona

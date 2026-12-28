@@ -6,15 +6,15 @@ from astrbot import __version__
 from astrbot.core.astr_agent_runtime.computer.booters.cua_defaults import (
     CUA_DEFAULT_CONFIG,
 )
-from astrbot.core.utils.astrbot_path import get_astrbot_data_path
-
-from .agent import get_runtime_config_default
 from astrbot.core.persona_defaults import (
     DEFAULT_BASE_PROMPT,
     DEFAULT_CHAT_PREFIX_PROMPT,
     DEFAULT_OBJECTIVE_SUMMARY_PROMPT,
     DEFAULT_POSTPROCESS_PROMPT,
 )
+from astrbot.core.utils.astrbot_path import get_astrbot_data_path
+
+from .agent import get_runtime_config_default
 
 PLUGIN_DEFAULT_REGISTRY_URL = "https://cloud.astrbot.app/api/v1/market/plugins.json"
 

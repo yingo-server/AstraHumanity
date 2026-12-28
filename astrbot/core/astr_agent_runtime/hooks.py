@@ -1,8 +1,5 @@
 import logging
-
 from typing import TYPE_CHECKING, Any
-
-logger = logging.getLogger(__name__)
 
 from mcp.types import CallToolResult
 
@@ -18,6 +15,8 @@ from astrbot.core.astr_agent_runtime.response_guard import (
 )
 from astrbot.core.pipeline.context_utils import call_event_hook
 from astrbot.core.star.star_handler import EventType
+
+logger = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
     from astrbot.core.provider.entities import ProviderRequest

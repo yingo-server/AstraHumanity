@@ -15,10 +15,17 @@ anything is written, so a failing summariser cannot leave A and O out of step.
 from __future__ import annotations
 
 import asyncio
-import logging
 import time
 from collections.abc import Awaitable, Callable
 from typing import Any
+
+from astrbot.core.persona_contract import (
+    DEFAULT_PERSONA_ID,
+    MAX_OBJECTIVE_CHARS,
+    MAX_REPLY_CHARS,
+    MAX_REQUIREMENT_CHARS,
+    PersonaNotFoundError,
+)
 
 from ._log import get_logger
 from .models import (
@@ -36,13 +43,6 @@ from .render import (
     render_postprocess_user_prompt,
 )
 from .store import PersonaStore
-from astrbot.core.persona_contract import (
-    DEFAULT_PERSONA_ID,
-    MAX_OBJECTIVE_CHARS,
-    MAX_REPLY_CHARS,
-    MAX_REQUIREMENT_CHARS,
-    PersonaNotFoundError,
-)
 
 logger = get_logger(__name__)
 
@@ -65,7 +65,6 @@ def fallback_objective(requirement_text: str, limit: int = 200) -> str:
     if len(text) > limit:
         text = text[:limit].rstrip() + "…"
     return f"（未生成摘要）{text}"
-
 
 
 class PersonaContextService:
@@ -321,13 +320,13 @@ class PersonaContextService:
             try:
                 resolved = await self.summarizer(summarise_for, requirement_text)
             except Exception:
-                logger.warning(
-                    "newhuman objective summariser failed", exc_info=True
-                )
+                logger.warning("newhuman objective summariser failed", exc_info=True)
                 resolved = None
         if not isinstance(resolved, str):
             if resolved is not None:
-                logger.warning("newhuman objective summariser returned non-text; falling back")
+                logger.warning(
+                    "newhuman objective summariser returned non-text; falling back"
+                )
             resolved = ""
         resolved = resolved.strip()
         if len(resolved) > MAX_OBJECTIVE_CHARS:

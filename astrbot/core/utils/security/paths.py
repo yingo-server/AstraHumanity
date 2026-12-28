@@ -5,8 +5,10 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+
 class PathBoundaryError(ValueError):
     """A path would escape the directory that owns it."""
+
 
 def validate_leaf_name(name: object) -> str:
     """Validate a single file name (no separators, NUL, dot segments)."""
@@ -22,7 +24,10 @@ def validate_leaf_name(name: object) -> str:
         raise PathBoundaryError("invalid leaf filename")
     return text
 
-def resolve_within(base: str | os.PathLike[str], *parts: str | os.PathLike[str]) -> Path:
+
+def resolve_within(
+    base: str | os.PathLike[str], *parts: str | os.PathLike[str]
+) -> Path:
     """Resolve ``parts`` under ``base`` and reject escapes/symlink traversal."""
     base_path = Path(base).resolve(strict=False)
     candidate = base_path.joinpath(*parts).resolve(strict=False)
@@ -31,7 +36,12 @@ def resolve_within(base: str | os.PathLike[str], *parts: str | os.PathLike[str])
     return candidate
 
 
-def is_path_within(target: str | os.PathLike[str], base: str | os.PathLike[str], *, allow_equal: bool = True) -> bool:
+def is_path_within(
+    target: str | os.PathLike[str],
+    base: str | os.PathLike[str],
+    *,
+    allow_equal: bool = True,
+) -> bool:
     """Return whether ``target`` resolves inside ``base`` (symlink-safe)."""
     base_path = Path(base).resolve(strict=False)
     target_path = Path(target).resolve(strict=False)

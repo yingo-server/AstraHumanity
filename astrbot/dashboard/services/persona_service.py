@@ -1,9 +1,8 @@
 from __future__ import annotations
 
-from typing import Any
-
 import inspect
 import logging
+from typing import Any
 
 from astrbot.core.core_lifecycle import AstrBotCoreLifecycle
 from astrbot.core.persona_contract import (
@@ -24,6 +23,7 @@ class PersonaServiceError(Exception):
         super().__init__(message)
         self.status_code = status_code
 
+
 _OPTIONAL_BACKEND_FIELD_DEFAULTS = {
     "folder_id": None,
     "sort_order": 0,
@@ -32,6 +32,7 @@ _OPTIONAL_BACKEND_FIELD_DEFAULTS = {
     "messages": None,
     "objectives": None,
 }
+
 
 def _prepare_backend_kwargs(method: Any, kwargs: dict[str, Any]) -> dict[str, Any]:
     """Filter harmless defaults and reject unsupported meaningful fields."""
@@ -44,9 +45,7 @@ def _prepare_backend_kwargs(method: Any, kwargs: dict[str, Any]) -> dict[str, An
         for parameter in signature.parameters.values()
     ):
         return kwargs
-    unsupported = [
-        key for key in kwargs if key not in signature.parameters
-    ]
+    unsupported = [key for key in kwargs if key not in signature.parameters]
     for key in unsupported:
         value = kwargs[key]
         if (
@@ -55,9 +54,7 @@ def _prepare_backend_kwargs(method: Any, kwargs: dict[str, Any]) -> dict[str, An
         ):
             kwargs.pop(key)
             continue
-        raise PersonaServiceError(
-            f"当前人格后端不支持字段: {key}", 501
-        )
+        raise PersonaServiceError(f"当前人格后端不支持字段: {key}", 501)
     return kwargs
 
 
@@ -136,11 +133,11 @@ class PersonaService:
             raise PersonaServiceError(
                 f"要求内容不能超过 {MAX_REQUIREMENT_CHARS} 字", 400
             )
-        append_requirement = getattr(self.persona_mgr, "append_requirement_with_llm", None)
+        append_requirement = getattr(
+            self.persona_mgr, "append_requirement_with_llm", None
+        )
         if not callable(append_requirement):
-            raise PersonaServiceError(
-                "当前人格后端不支持人格创建对话", 501
-            )
+            raise PersonaServiceError("当前人格后端不支持人格创建对话", 501)
         try:
             await append_requirement(persona_id, text)
         except PersonaNotFoundError as exc:
@@ -150,7 +147,9 @@ class PersonaService:
             raise PersonaServiceError("人格对话服务暂不可用，请稍后重试", 503) from exc
         except ValueError as exc:
             raise PersonaServiceError(str(exc) or "请求参数无效", 400) from exc
-        except Exception as exc:  # provider/model failure, already logged by conversation
+        except (
+            Exception
+        ) as exc:  # provider/model failure, already logged by conversation
             logger.warning("persona requirement round failed", exc_info=True)
             raise PersonaServiceError("人格对话失败，请稍后重试", 502) from exc
         try:

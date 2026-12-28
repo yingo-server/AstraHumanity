@@ -1137,7 +1137,11 @@ class QQOfficialPlatformAdapter(Platform):
                 ]
                 bot_mention_ids = [str(mention.id) for mention in bot_mentions]
                 if not bot_mention_ids:
-                    if force_group_mention and mentions and getattr(mentions[0], "id", None) is not None:
+                    if (
+                        force_group_mention
+                        and mentions
+                        and getattr(mentions[0], "id", None) is not None
+                    ):
                         bot_mention_ids = [str(mentions[0].id)]
                     elif bot is not None:
                         try:
@@ -1229,17 +1233,13 @@ class QQOfficialPlatformAdapter(Platform):
             )
             if isinstance(message, botpy.message.Message):
                 mention_names = {
-                    str(mention.id): str(
-                        getattr(mention, "username", "") or ""
-                    )
+                    str(mention.id): str(getattr(mention, "username", "") or "")
                     for mention in mentions
                     if getattr(mention, "id", None) is not None
                 }
                 if force_group_mention or bot_mentions:
-                    components = (
-                        QQOfficialPlatformAdapter._parse_ordered_mentions(
-                            message.content or "", mention_names
-                        )
+                    components = QQOfficialPlatformAdapter._parse_ordered_mentions(
+                        message.content or "", mention_names
                     )
                     if not any(
                         isinstance(component, At) and component.qq == abm.self_id

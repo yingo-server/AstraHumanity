@@ -25,6 +25,7 @@ from astrbot.core.persona_defaults import (
     DEFAULT_POSTPROCESS_PROMPT,
 )
 
+
 @dataclass(frozen=True)
 class PromptTemplates:
     """Global defaults for the three static prompts + objective summariser."""
@@ -33,6 +34,7 @@ class PromptTemplates:
     chat_prefix: str = DEFAULT_CHAT_PREFIX_PROMPT
     postprocess: str = DEFAULT_POSTPROCESS_PROMPT
     objective_summary: str = DEFAULT_OBJECTIVE_SUMMARY_PROMPT
+
 
 def resolve_prompt(override: str | None, default: str) -> str:
     """Return the per-persona override when set (non-blank), else ``default``."""

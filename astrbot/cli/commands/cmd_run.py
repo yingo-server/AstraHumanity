@@ -29,7 +29,9 @@ async def run_astrbot(astrbot_root: Path) -> None:
 
 
 @click.option("--reload", "-r", is_flag=True, help="Auto-reload plugins")
-@click.option("--port", "-p", help="AstraHumanity Dashboard port", required=False, type=str)
+@click.option(
+    "--port", "-p", help="AstraHumanity Dashboard port", required=False, type=str
+)
 @click.option(
     "--reset-password",
     is_flag=True,

@@ -380,7 +380,6 @@ class WecomAIBotAdapter(Platform):
                 self._stream_plain_cache.pop(stream_id, None)
                 self._stream_locks.pop(stream_id, None)
 
-
     async def _process_event_callback(
         self, message_data: dict, callback_params: dict, session_id: str
     ):
@@ -449,7 +448,6 @@ class WecomAIBotAdapter(Platform):
                     callback_params["nonce"],
                     callback_params["timestamp"],
                 )
-
 
     async def _process_long_connection_payload(
         self,

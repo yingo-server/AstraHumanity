@@ -1,10 +1,10 @@
 from __future__ import annotations
 
 import asyncio
-import uuid
-import time
 import datetime
 import os
+import time
+import uuid
 from dataclasses import dataclass
 
 import jwt
@@ -334,7 +334,9 @@ class AuthService:
         if not login_verified:
             await asyncio.sleep(3)
             if req_password == "astrbot":
-                return self.error(DEFAULT_PASSWORD_LOGIN_FAILURE_MESSAGE, status_code=401)
+                return self.error(
+                    DEFAULT_PASSWORD_LOGIN_FAILURE_MESSAGE, status_code=401
+                )
             if is_md5_dashboard_password(password):
                 return self.error(MD5_PASSWORD_LOGIN_FAILURE_MESSAGE, status_code=401)
             return self.error("用户名或密码错误", status_code=401)

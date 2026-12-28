@@ -53,9 +53,8 @@ def is_streaming_allowed(event: AstrMessageEvent) -> bool:
     Platform metadata failures fail closed (buffered reply).
     """
     try:
-        return (
-            event.get_platform_name() in _STREAMING_PLATFORMS
-            and bool(event.is_private_chat())
+        return event.get_platform_name() in _STREAMING_PLATFORMS and bool(
+            event.is_private_chat()
         )
     except Exception:
         return False
@@ -169,9 +168,7 @@ class InternalAgentSubStage(Stage):
                     requires_buffered_output_for,
                 )
 
-                if requires_buffered_output_for(
-                    self.ctx.plugin_manager.context, event
-                ):
+                if requires_buffered_output_for(self.ctx.plugin_manager.context, event):
                     streaming = False
                     streaming_locked_to_buffer = True
             except Exception:

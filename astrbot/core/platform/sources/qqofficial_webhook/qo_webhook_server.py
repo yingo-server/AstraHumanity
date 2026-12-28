@@ -181,7 +181,9 @@ class QQOfficialWebhook:
         return entry[0] if isinstance(entry, tuple) else entry
 
     def _prune_extra_data_cache(self, now: float, ttl: float = 300.0) -> None:
-        expired = [key for key, (_, ts) in self._extra_data_cache.items() if now - ts > ttl]
+        expired = [
+            key for key, (_, ts) in self._extra_data_cache.items() if now - ts > ttl
+        ]
         for key in expired:
             self._extra_data_cache.pop(key, None)
 
@@ -208,7 +210,9 @@ class QQOfficialWebhook:
             return {"error": "Invalid JSON"}, 400
 
         logger.debug(
-            "收到 qq_official_webhook 回调: event=%r opcode=%r", msg.get("t"), msg.get("op")
+            "收到 qq_official_webhook 回调: event=%r opcode=%r",
+            msg.get("t"),
+            msg.get("op"),
         )
 
         event = msg.get("t")

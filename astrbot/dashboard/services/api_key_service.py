@@ -10,13 +10,12 @@ from astrbot.core.utils.datetime_utils import normalize_datetime_utc
 
 from .auth_service import (
     ALL_OPEN_API_SCOPES,
-    DEFAULT_API_KEY_SCOPES,
-    MCP_EXEC_SCOPE,
-    PLUGIN_INSTALL_SCOPE,
     CHAT_ADMIN_SCOPE,
     CONFIG_EDIT_ADMIN_SCOPE,
-    DEFAULT_OPEN_API_SCOPES,
+    DEFAULT_API_KEY_SCOPES,
+    MCP_EXEC_SCOPE,
     OPEN_API_SCOPE_INCLUDES,
+    PLUGIN_INSTALL_SCOPE,
 )
 
 
@@ -89,7 +88,9 @@ class ApiKeyService:
         if CHAT_ADMIN_SCOPE in scopes and "chat" not in scopes:
             raise ApiKeyServiceError(f"{CHAT_ADMIN_SCOPE} requires the chat scope")
         if PLUGIN_INSTALL_SCOPE in scopes and "plugin" not in scopes:
-            raise ApiKeyServiceError(f"{PLUGIN_INSTALL_SCOPE} requires the plugin scope")
+            raise ApiKeyServiceError(
+                f"{PLUGIN_INSTALL_SCOPE} requires the plugin scope"
+            )
         if MCP_EXEC_SCOPE in scopes and "mcp" not in scopes:
             raise ApiKeyServiceError(f"{MCP_EXEC_SCOPE} requires the mcp scope")
         for scope in tuple(scopes):

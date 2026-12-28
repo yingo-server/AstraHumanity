@@ -13,7 +13,6 @@ from packaging.version import InvalidVersion, Version
 
 from astrbot.core.utils.astrbot_path import get_astrbot_site_packages_path
 from astrbot.core.utils.runtime_env import (
-    is_packaged_desktop_runtime,
     persist_plugin_dependencies_in_data,
 )
 

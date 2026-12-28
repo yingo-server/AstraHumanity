@@ -9,6 +9,7 @@ from urllib.parse import urlsplit
 LOCAL_HOSTNAMES = {"localhost", "metadata.google.internal"}
 DEFAULT_SCHEMES = ("http", "https")
 
+
 class UnsafeURLError(ValueError):
     """A URL failed validation; ``reason`` allows callers to localize text."""
 
@@ -17,8 +18,10 @@ class UnsafeURLError(ValueError):
         self.reason = reason
         self.label = label
 
+
 def _normalize_host(raw: str) -> str:
     return raw.lower().strip("[]").rstrip(".")
+
 
 def ensure_public_host(
     host: str, *, label: str = "URL", allow_unresolved: bool = False
@@ -49,6 +52,7 @@ def ensure_public_host(
     if any(not address.is_global for address in addresses):
         raise UnsafeURLError("non_public", label=label)
 
+
 def validate_public_url(
     value: object,
     *,
@@ -66,7 +70,5 @@ def validate_public_url(
     parsed = urlsplit(text)
     if parsed.scheme.lower() not in schemes or not parsed.hostname:
         raise UnsafeURLError("invalid", label=label)
-    ensure_public_host(
-        parsed.hostname, label=label, allow_unresolved=allow_unresolved
-    )
+    ensure_public_host(parsed.hostname, label=label, allow_unresolved=allow_unresolved)
     return text

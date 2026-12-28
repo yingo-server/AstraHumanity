@@ -162,7 +162,9 @@ class PlatformManager:
                     return
 
             if platform_config["type"] == "webchat" and "webchat" in self._inst_map:
-                logger.info("Built-in WebChat adapter is already running; skipping duplicate config entry.")
+                logger.info(
+                    "Built-in WebChat adapter is already running; skipping duplicate config entry."
+                )
                 return
             logger.info(
                 "Loading IM platform adapter %s(%s) ...",
@@ -255,9 +257,7 @@ class PlatformManager:
             logger.error(
                 f"Platform adapter not found: {platform_config['type']}({platform_config['id']}).",
             )
-            raise RuntimeError(
-                f"Platform adapter not found: {platform_config['type']}"
-            )
+            raise RuntimeError(f"Platform adapter not found: {platform_config['type']}")
         cls_type = platform_cls_map[platform_config["type"]]
         try:
             inst: Platform = cls_type(platform_config, self.settings, self.event_queue)
@@ -269,7 +269,9 @@ class PlatformManager:
                 exc,
                 exc_info=True,
             )
-            raise RuntimeError(f"Failed to instantiate platform adapter: {exc}") from exc
+            raise RuntimeError(
+                f"Failed to instantiate platform adapter: {exc}"
+            ) from exc
         self._inst_map[platform_config["id"]] = {
             "inst": inst,
             "client_id": inst.client_self_id,

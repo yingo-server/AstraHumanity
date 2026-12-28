@@ -528,7 +528,6 @@ class PluginService:
 
     @staticmethod
     def _translate_url_error(exc: Exception, *, label: str, proxy: bool = False) -> str:
-        from astrbot.core.utils.security.url import UnsafeURLError
 
         reason = getattr(exc, "reason", "")
         if proxy:
@@ -1898,9 +1897,7 @@ class PluginService:
 
         repo_url = self.validate_repo_location(repo_url)
         if download_url:
-            download_url = self.validate_remote_url(
-                download_url, label="插件下载地址"
-            )
+            download_url = self.validate_remote_url(download_url, label="插件下载地址")
         proxy: str | None = payload.get("proxy", None)
         if proxy:
             proxy = self.validate_proxy_url(proxy)
@@ -2019,7 +2016,11 @@ class PluginService:
         upload_file,
     ) -> tuple[dict, str]:
         self._ensure_not_demo()
-        safe_log_name = str(upload_file.filename or "plugin.zip").replace("\n", " ").replace("\r", " ")[:200]
+        safe_log_name = (
+            str(upload_file.filename or "plugin.zip")
+            .replace("\n", " ")
+            .replace("\r", " ")[:200]
+        )
         logger.info("Installing uploaded plugin %s", safe_log_name)
         temp_root = Path(get_astrbot_temp_path())
         temp_root.mkdir(parents=True, exist_ok=True)
@@ -2031,9 +2032,7 @@ class PluginService:
                 from astrbot.core.utils.upload import UploadTooLargeError
 
                 try:
-                    await upload_file.save(
-                        file_path, max_bytes=50 * 1024 * 1024
-                    )
+                    await upload_file.save(file_path, max_bytes=50 * 1024 * 1024)
                 except UploadTooLargeError as exc:
                     raise PluginServiceError(
                         "插件安装包超过大小限制",
@@ -2137,9 +2136,7 @@ class PluginService:
 
         if not isinstance(plugin_names, list) or not plugin_names:
             raise PluginServiceError("插件列表不能为空")
-        if any(
-            not isinstance(name, str) or not name.strip() for name in plugin_names
-        ):
+        if any(not isinstance(name, str) or not name.strip() for name in plugin_names):
             raise PluginServiceError("插件名称必须是字符串")
         plugin_names = list(dict.fromkeys(name.strip() for name in plugin_names))
         if proxy:
@@ -2358,14 +2355,14 @@ class PluginService:
     def _custom_sources_from_payload(payload: dict[str, Any]) -> list:
         sources = payload.get("sources", [])
         if not isinstance(sources, list) or len(sources) > 50:
-            raise PluginServiceError("sources fields must be a list of at most 50 items")
+            raise PluginServiceError(
+                "sources fields must be a list of at most 50 items"
+            )
         cleaned: list = []
         for item in sources:
             if not isinstance(item, dict):
                 raise PluginServiceError("Invalid plugin source entry")
-            url = PluginService.validate_remote_url(
-                item.get("url"), label="插件源地址"
-            )
+            url = PluginService.validate_remote_url(item.get("url"), label="插件源地址")
             cleaned.append({**item, "url": url})
         return cleaned
 

@@ -4,6 +4,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, Query, Request
 
+from astrbot.core.persona_contract import PersonaNotFoundError
 from astrbot.dashboard.async_utils import run_maybe_async
 from astrbot.dashboard.responses import ApiError, ok
 from astrbot.dashboard.schemas import (
@@ -14,7 +15,6 @@ from astrbot.dashboard.schemas import (
     PersonaRequest,
     PersonaRequirementRequest,
 )
-from astrbot.core.persona_contract import PersonaNotFoundError
 from astrbot.dashboard.services.persona_service import (
     PersonaService,
     PersonaServiceError,
@@ -194,6 +194,7 @@ def _requirement_text(body: dict[str, Any]) -> Any:
             return body[key]
     return ""
 
+
 @router.post("/personas/{persona_id:path}/requirements")
 async def add_persona_requirement(
     persona_id: str,
@@ -201,9 +202,8 @@ async def add_persona_requirement(
     _auth: AuthContext = Depends(require_persona_scope),
     service: PersonaService = Depends(get_service),
 ):
-    return await _run(
-        lambda: service.add_persona_requirement(persona_id, payload.text)
-    )
+    return await _run(lambda: service.add_persona_requirement(persona_id, payload.text))
+
 
 @router.get("/personas/{persona_id:path}")
 async def get_persona(

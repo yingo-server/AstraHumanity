@@ -466,13 +466,23 @@ class AstrBotDashboard:
         current_request: Request,
         path: str,
     ) -> JSONResponse | None:
-        is_config_write = current_request.method in {"POST", "PUT", "PATCH", "DELETE"} and (
-            path in {"/api/v1/system-config", "/api/config/astrbot/update", "/api/config/abconf/new", "/api/config/abconf/update"}
+        is_config_write = current_request.method in {
+            "POST",
+            "PUT",
+            "PATCH",
+            "DELETE",
+        } and (
+            path
+            in {
+                "/api/v1/system-config",
+                "/api/config/astrbot/update",
+                "/api/config/abconf/new",
+                "/api/config/abconf/update",
+            }
             or path.startswith("/api/v1/config-profiles")
         )
-        if (
-            os.environ.get("ASTRBOT_TEST_MODE") != "true"
-            and (path in _RATE_LIMITED_ENDPOINTS or is_config_write)
+        if os.environ.get("ASTRBOT_TEST_MODE") != "true" and (
+            path in _RATE_LIMITED_ENDPOINTS or is_config_write
         ):
             rl_config = self.config.get("dashboard", {}).get("auth_rate_limit", {})
             rl_enabled = rl_config.get("enable", True)
@@ -493,7 +503,9 @@ class AstrBotDashboard:
                         error("验证尝试过于频繁，系统可能正在遭受暴力破解")
                     )
                     r.status_code = 429
-                    r.headers["Retry-After"] = str(max(1, int(average_interval + 0.999)))
+                    r.headers["Retry-After"] = str(
+                        max(1, int(average_interval + 0.999))
+                    )
                     return r
         return None
 

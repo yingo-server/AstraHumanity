@@ -19,10 +19,10 @@ from __future__ import annotations
 
 import asyncio
 import json
-import logging
 import os
 import time
 from contextlib import asynccontextmanager
+from typing import Any
 
 import aiosqlite
 
@@ -79,9 +79,9 @@ CREATE TABLE IF NOT EXISTS nh_meta (
 def _normalise_seqs(items: list) -> list[int]:
     """Keep provided positive unique seqs; otherwise number 1..n."""
     seqs = [getattr(item, "seq", 0) for item in items]
-    if all(isinstance(seq, int) and seq > 0 for seq in seqs) and len(
-        set(seqs)
-    ) == len(seqs):
+    if all(isinstance(seq, int) and seq > 0 for seq in seqs) and len(set(seqs)) == len(
+        seqs
+    ):
         return seqs
     return list(range(1, len(items) + 1))
 
@@ -109,7 +109,9 @@ def _load_extra(row: aiosqlite.Row) -> dict:
     try:
         data = json.loads(raw)
     except (ValueError, TypeError):
-        logger.warning("newhuman store: ignored corrupt extra_json for %s", row["persona_id"])
+        logger.warning(
+            "newhuman store: ignored corrupt extra_json for %s", row["persona_id"]
+        )
         return {}
     return data if isinstance(data, dict) else {}
 
@@ -294,7 +296,10 @@ class SQLitePersonaStore:
                     parsed = loads(raw[key])
                     if parsed is not None:
                         extra[key] = parsed
-            if "custom_error_message" in keys and raw["custom_error_message"] is not None:
+            if (
+                "custom_error_message" in keys
+                and raw["custom_error_message"] is not None
+            ):
                 extra["custom_error_message"] = raw["custom_error_message"]
             if "folder_id" in keys and raw["folder_id"] is not None:
                 extra["folder_id"] = raw["folder_id"]
@@ -438,9 +443,7 @@ class SQLitePersonaStore:
             params.append(None if clear_postprocess_prompt else postprocess_prompt)
         if extra:
             try:
-                extra_json = json.dumps(
-                    extra, ensure_ascii=False, allow_nan=False
-                )
+                extra_json = json.dumps(extra, ensure_ascii=False, allow_nan=False)
             except (TypeError, ValueError) as exc:
                 raise ValueError(
                     f"persona extra for {persona_id!r} is not JSON-serialisable"
@@ -473,13 +476,9 @@ class SQLitePersonaStore:
         created = persona.created_at or _stamp()
         updated = persona.updated_at or created
         if not isinstance(persona.extra, dict):
-            raise ValueError(
-                f"persona extra for {persona.persona_id!r} must be a dict"
-            )
+            raise ValueError(f"persona extra for {persona.persona_id!r} must be a dict")
         try:
-            extra_json = json.dumps(
-                persona.extra, ensure_ascii=False, allow_nan=False
-            )
+            extra_json = json.dumps(persona.extra, ensure_ascii=False, allow_nan=False)
         except (TypeError, ValueError) as exc:
             raise ValueError(
                 f"persona extra for {persona.persona_id!r} is not JSON-serialisable"

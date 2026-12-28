@@ -140,9 +140,7 @@ async def update_bot_by_id(
             fallback_id=bot_id, inject_default_enabled=False
         )
         if _auth.via == "api_key":
-            config = restore_provider_secrets(
-                config, service.get_bot(bot_id)["bot"]
-            )
+            config = restore_provider_secrets(config, service.get_bot(bot_id)["bot"])
         await service.update_bot(bot_id, config)
     except ValueError as exc:
         raise _bot_api_error(exc) from exc
@@ -240,9 +238,7 @@ async def update_bot(
             fallback_id=bot_id, inject_default_enabled=False
         )
         if _auth.via == "api_key":
-            config = restore_provider_secrets(
-                config, service.get_bot(bot_id)["bot"]
-            )
+            config = restore_provider_secrets(config, service.get_bot(bot_id)["bot"])
         await service.update_bot(bot_id, config)
     except ValueError as exc:
         raise _bot_api_error(exc) from exc

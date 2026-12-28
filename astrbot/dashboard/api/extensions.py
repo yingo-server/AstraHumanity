@@ -14,7 +14,7 @@ from astrbot.dashboard.services.command_service import (
     CommandServiceError,
 )
 
-from .auth import AuthContext, ScopeDependency, require_dashboard_user, require_scope
+from .auth import AuthContext, ScopeDependency, require_dashboard_user
 
 router = APIRouter(tags=["Extension Components"])
 legacy_router = APIRouter(

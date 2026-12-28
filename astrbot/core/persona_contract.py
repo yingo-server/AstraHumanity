@@ -9,11 +9,14 @@ MAX_REQUIREMENT_CHARS = 4000
 MAX_REPLY_CHARS = 8000
 MAX_OBJECTIVE_CHARS = 2000
 
+
 class PersonaNotFoundError(LookupError):
     """Raised when a persona id does not exist."""
 
+
 class PersonaProviderUnavailableError(RuntimeError):
     """No LLM provider is configured/available for persona conversations."""
+
 
 __all__ = [
     "DEFAULT_PERSONA_ID",

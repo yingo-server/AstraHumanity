@@ -575,7 +575,9 @@ class BackupService:
                 if inspect.isawaitable(initialized):
                     await initialized
             except Exception:
-                logger.warning("Failed to reload config profiles after restore", exc_info=True)
+                logger.warning(
+                    "Failed to reload config profiles after restore", exc_info=True
+                )
         default_conf = getattr(self.core_lifecycle, "astrbot_config", None)
         if default_conf is not None:
             try:
@@ -584,7 +586,9 @@ class BackupService:
                 default_conf.clear()
                 default_conf.update(restored)
             except Exception:
-                logger.warning("Failed to reload default config after restore", exc_info=True)
+                logger.warning(
+                    "Failed to reload default config after restore", exc_info=True
+                )
 
     async def _reload_mcp_after_import(self) -> None:
         """Restart MCP runtimes from the restored mcp_server.json."""
@@ -659,17 +663,17 @@ class BackupService:
         from astrbot.dashboard.services.auth_service import AuthService
 
         jti = payload.get("jti")
-        if isinstance(jti, str) and jti and AuthService.is_jti_revoked(
-            self.config, jti
+        if (
+            isinstance(jti, str)
+            and jti
+            and AuthService.is_jti_revoked(self.config, jti)
         ):
             raise BackupServiceError("Token 无效")
         version = payload.get("token_version")
         if version is not None:
             try:
                 current = int(
-                    (self.config.get("dashboard", {}) or {}).get(
-                        "jwt_token_version", 0
-                    )
+                    (self.config.get("dashboard", {}) or {}).get("jwt_token_version", 0)
                     or 0
                 )
             except (TypeError, ValueError):

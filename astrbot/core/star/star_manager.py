@@ -1529,7 +1529,9 @@ class PluginManager:
                     finally:
                         if not backup_complete or (
                             specified_module_path in star_map
-                            or not self.failed_plugin_dict.get(plugin_root.name if plugin_root else "")
+                            or not self.failed_plugin_dict.get(
+                                plugin_root.name if plugin_root else ""
+                            )
                         ):
                             try:
                                 remove_dir(str(backup_dir))

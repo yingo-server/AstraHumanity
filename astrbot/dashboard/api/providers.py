@@ -295,11 +295,7 @@ async def get_provider_by_id(
     _auth: AuthContext = Depends(require_provider_scope),
     service: ProviderConfigService = Depends(get_service),
 ):
-    return ok(
-        redact_provider_secrets(
-            service.get_provider(provider_id, merged=merged)
-        )
-    )
+    return ok(redact_provider_secrets(service.get_provider(provider_id, merged=merged)))
 
 
 @router.put("/providers/by-id")
@@ -407,11 +403,7 @@ async def get_provider(
     _auth: AuthContext = Depends(require_provider_scope),
     service: ProviderConfigService = Depends(get_service),
 ):
-    return ok(
-        redact_provider_secrets(
-            service.get_provider(provider_id, merged=merged)
-        )
-    )
+    return ok(redact_provider_secrets(service.get_provider(provider_id, merged=merged)))
 
 
 @router.put("/providers/{provider_id:path}")

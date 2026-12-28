@@ -1,8 +1,8 @@
 import aiohttp
 
-from astrbot.core import brand as _brand
 from astrbot.api import star
 from astrbot.api.event import AstrMessageEvent, MessageEventResult
+from astrbot.core import brand as _brand
 from astrbot.core.config.default import VERSION
 from astrbot.core.dashboard_assets import get_dashboard_version
 from astrbot.core.star import command_management
