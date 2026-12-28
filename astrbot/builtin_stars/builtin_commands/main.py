@@ -6,6 +6,7 @@ from .commands import (
     AdminCommands,
     ConversationCommands,
     HelpCommand,
+    MetaCommands,
     NameCommand,
     ProviderCommands,
     SandboxCommand,
@@ -21,6 +22,7 @@ class Main(star.Star):
         self.admin_c = AdminCommands(self.context)
         self.conversation_c = ConversationCommands(self.context)
         self.help_c = HelpCommand(self.context)
+        self.meta_c = MetaCommands(self.context)
         self.name_c = NameCommand(self.context)
         self.provider_c = ProviderCommands(self.context)
         self.sandbox_c = SandboxCommand(self.context)
@@ -31,6 +33,16 @@ class Main(star.Star):
     async def help(self, event: AstrMessageEvent) -> None:
         """Show help message"""
         await self.help_c.help(event)
+
+    @filter.command("version")
+    async def version(self, event: AstrMessageEvent) -> None:
+        """Show service version, copyright and license"""
+        await self.meta_c.version(event)
+
+    @filter.command("status")
+    async def status(self, event: AstrMessageEvent) -> None:
+        """Show service status summary"""
+        await self.meta_c.status(event)
 
     @filter.command("sid")
     async def sid(self, event: AstrMessageEvent) -> None:

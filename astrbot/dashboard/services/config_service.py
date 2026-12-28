@@ -2449,7 +2449,7 @@ class ProviderConfigService:
         except Exception as exc:
             from astrbot.core.utils.error_redaction import safe_error
 
-            result["error"] = safe_error(exc)
+            result["error"] = safe_error("", exc)
         return result
 
     async def test_provider_from_dashboard_args(self, args) -> dict:

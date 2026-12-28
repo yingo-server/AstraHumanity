@@ -105,7 +105,20 @@ class HelpCommand:
         )
 
         msg_parts = [
-            f"{_brand.NAME} v{VERSION}(WebUI: {dashboard_version})",
+            translate(
+                "version_line",
+                locale,
+                name=_brand.NAME,
+                version=VERSION,
+                dashboard=dashboard_version,
+            ),
+            translate("copyright_line", locale, name=_brand.NAME),
+            translate(
+                "license_line",
+                locale,
+                license=_brand.LICENSE,
+                url=_brand.LICENSE_URL,
+            ),
             commands_section,
         ]
         if notice:
