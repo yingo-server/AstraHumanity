@@ -296,5 +296,38 @@
     "history": "History · kept by default",
     "selectAll": "Select all",
     "deselectAll": "Deselect all"
+  },
+  "capabilityTest": {
+    "button": "Capability Test",
+    "title": "Bot Capability Test",
+    "subtitle": "Probe what this bot can actually do right now (QQ Official exposes no permission-query API).",
+    "running": "Testing…",
+    "refresh": "Run Again",
+    "close": "Close",
+    "checkName": {
+      "configured": "Configuration present",
+      "enabled": "Enabled",
+      "running": "Running",
+      "qq_credentials_configured": "QQ AppID/Secret configured",
+      "qq_access_token": "QQ access token request",
+      "qq_gateway": "QQ gateway reachable"
+    },
+    "capabilities": {
+      "title": "Capabilities",
+      "streaming_message": "Streaming messages",
+      "proactive_message": "Proactive messages",
+      "group_c2c": "Group / C2C chat",
+      "guild_direct_message": "Guild direct messages",
+      "group_proactive_send": "Group proactive send"
+    },
+    "result": {
+      "ok": "Pass",
+      "fail": "Fail",
+      "unknown": "Unknown",
+      "lastError": "Last error",
+      "noLastError": "None",
+      "errorCount": "Errors: {count}",
+      "requestFailed": "Capability test failed: {error}"
+    }
   }
 }

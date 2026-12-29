@@ -296,5 +296,38 @@
     "history": "历史数据 · 默认保留",
     "selectAll": "全选",
     "deselectAll": "取消全选"
+  },
+  "capabilityTest": {
+    "button": "能力测试",
+    "title": "机器人能力测试",
+    "subtitle": "通过真实探测确认该机器人当前可用的能力（QQ 官方不提供权限查询 API）。",
+    "running": "正在测试…",
+    "refresh": "重新测试",
+    "close": "关闭",
+    "checkName": {
+      "configured": "配置存在",
+      "enabled": "已启用",
+      "running": "运行中",
+      "qq_credentials_configured": "QQ AppID/Secret 已配置",
+      "qq_access_token": "QQ Access Token 获取",
+      "qq_gateway": "QQ 网关可达"
+    },
+    "capabilities": {
+      "title": "能力",
+      "streaming_message": "流式消息",
+      "proactive_message": "主动消息",
+      "group_c2c": "群聊 / 私聊",
+      "guild_direct_message": "频道私信",
+      "group_proactive_send": "群聊主动发言"
+    },
+    "result": {
+      "ok": "通过",
+      "fail": "未通过",
+      "unknown": "未知",
+      "lastError": "最近错误",
+      "noLastError": "无",
+      "errorCount": "错误数: {count}",
+      "requestFailed": "能力测试失败: {error}"
+    }
   }
 }

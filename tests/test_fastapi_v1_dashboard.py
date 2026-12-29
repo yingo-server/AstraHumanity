@@ -2331,7 +2331,11 @@ async def test_v1_safe_bot_routes_accept_slash_ids(
     assert fake_core_lifecycle.platform_reload_configs[-1]["id"] == bot_id
     assert fake_core_lifecycle.platform_reload_configs[-1]["enable"] is False
     assert test_response.status_code == 200
-    assert test_response.json()["data"] == {"id": bot_id, "status": "unsupported"}
+    capability_body = test_response.json()["data"]
+    assert capability_body["id"] == bot_id
+    assert capability_body["configured"] is True
+    assert "checks" in capability_body
+    assert "capabilities" in capability_body
     assert delete_response.status_code == 200
     assert fake_core_lifecycle.terminated_platform_ids == [bot_id]
 

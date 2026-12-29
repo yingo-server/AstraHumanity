@@ -156,6 +156,7 @@
               @show-error="showErrorDetails(selectedPlatform)"
               @show-qr="openPlatformQrDialog(selectedPlatform.id)"
               @show-webhook="openWebhookDialog"
+              @test-capabilities="runCapabilityTest(selectedPlatform)"
             />
 
             <div v-else class="platform-empty-state">
@@ -323,6 +324,81 @@
     >
       {{ snackbar.message }}
     </v-snackbar>
+
+    <v-dialog v-model="showCapabilityDialog" max-width="640">
+      <v-card>
+        <v-card-title class="text-h3 pa-4 pb-0 pl-6 d-flex align-center">
+          <v-icon class="me-2" color="primary">mdi-shield-check-outline</v-icon>
+          {{ tm("capabilityTest.title") }}
+        </v-card-title>
+        <v-card-text class="px-4 pb-2">
+          <p class="text-body-2 text-medium-emphasis mb-3">
+            {{ tm("capabilityTest.subtitle") }}
+          </p>
+          <div v-if="capabilityLoading" class="text-body-2 pa-2">
+            {{ tm("capabilityTest.running") }}
+          </div>
+          <div v-else-if="capabilityError" class="text-body-2 text-error pa-2">
+            {{ tm("capabilityTest.result.requestFailed", { error: capabilityError }) }}
+          </div>
+          <template v-else-if="capabilityReport">
+            <div class="text-subtitle-2 mb-2">
+              {{ tm("capabilityTest.capabilities.title") }} · {{ capabilityReport.id }}
+            </div>
+            <v-chip
+              v-for="(value, key) in capabilityReport.capabilities || {}"
+              :key="key"
+              class="me-2 mb-2"
+              size="small"
+              :color="value ? 'success' : 'grey'"
+              variant="tonal"
+            >
+              {{ capabilityLabel(key) }}: {{ value ? tm("capabilityTest.result.ok") : tm("capabilityTest.result.fail") }}
+            </v-chip>
+            <v-divider class="my-3" />
+            <v-list density="compact">
+              <v-list-item
+                v-for="check in capabilityReport.checks || []"
+                :key="check.name"
+              >
+                <v-list-item-title>{{ checkLabel(check.name) }}</v-list-item-title>
+                <v-list-item-subtitle v-if="check.detail">
+                  {{ check.detail }}
+                </v-list-item-subtitle>
+                <template #append>
+                  <v-chip
+                    size="small"
+                    :color="check.ok === true ? 'success' : check.ok === false ? 'error' : 'default'"
+                    variant="tonal"
+                  >
+                    {{
+                      check.ok === true
+                        ? tm("capabilityTest.result.ok")
+                        : check.ok === false
+                          ? tm("capabilityTest.result.fail")
+                          : tm("capabilityTest.result.unknown")
+                    }}
+                  </v-chip>
+                </template>
+              </v-list-item>
+            </v-list>
+            <div class="text-body-2 mt-2">
+              {{ tm("capabilityTest.result.lastError") }}:
+              {{ capabilityReport.last_error?.message || tm("capabilityTest.result.noLastError") }}
+            </div>
+          </template>
+        </v-card-text>
+        <v-card-actions class="pa-4 pt-0">
+          <v-btn variant="tonal" @click="runCapabilityTest(selectedPlatform)">
+            {{ tm("capabilityTest.refresh") }}
+          </v-btn>
+          <v-spacer />
+          <v-btn variant="tonal" color="primary" @click="showCapabilityDialog = false">
+            {{ tm("capabilityTest.close") }}
+          </v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
   </div>
 </template>
 
@@ -358,6 +434,10 @@ const currentQrPlatformId = ref("");
 const submittingCode = ref(false);
 const qrStat = computed(() => getPlatformQrLoginStat(currentQrPlatformId.value));
 const showErrorDialog = ref(false);
+const showCapabilityDialog = ref(false);
+const capabilityLoading = ref(false);
+const capabilityError = ref("");
+const capabilityReport = ref(null);
 const currentErrorPlatform = ref(null);
 const snackbar = ref({ show: false, message: "", color: "success" });
 let statsRefreshInterval = null;
@@ -544,6 +624,36 @@ async function submitQrCode(code) {
 function openPlatformQrDialog(platformId) {
   currentQrPlatformId.value = platformId;
   showQrDialog.value = true;
+}
+
+function capabilityLabel(key) {
+  const label = tm(`capabilityTest.capabilities.${key}`);
+  return label === `capabilityTest.capabilities.${key}` ? key : label;
+}
+
+function checkLabel(name) {
+  const label = tm(`capabilityTest.checkName.${name}`);
+  return label === `capabilityTest.checkName.${name}` ? name : label;
+}
+
+async function runCapabilityTest(platform) {
+  if (!platform?.id) return;
+  showCapabilityDialog.value = true;
+  capabilityLoading.value = true;
+  capabilityError.value = "";
+  capabilityReport.value = null;
+  try {
+    const response = await botApi.testCapabilities(platform.id);
+    if (response.data.status !== "ok") {
+      capabilityError.value = response.data.message || "error";
+      return;
+    }
+    capabilityReport.value = response.data.data;
+  } catch (error) {
+    capabilityError.value = resolveErrorMessage(error);
+  } finally {
+    capabilityLoading.value = false;
+  }
 }
 
 function showErrorDetails(platform) {

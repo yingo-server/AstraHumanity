@@ -71,7 +71,10 @@ async def test_version_includes_service_copyright_and_license(monkeypatch):
     assert brand.NAME in text
     assert brand.LICENSE in text
     assert "1.2.3" in text
-    assert ("保留所有权利" in text) or ("All rights reserved" in text)
+    assert "All rights reserved" in text
+    assert "Copyright ©" in text
+    assert "License:" in text
+    assert "Upstream:" in text
 
 
 @pytest.mark.asyncio

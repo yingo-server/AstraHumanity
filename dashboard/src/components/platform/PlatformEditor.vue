@@ -44,6 +44,14 @@
           {{ tm("viewWebhook") }}
         </v-btn>
         <v-btn
+          prepend-icon="mdi-shield-check-outline"
+          variant="text"
+          rounded="xl"
+          @click="$emit('test-capabilities')"
+        >
+          {{ tm("capabilityTest.button") }}
+        </v-btn>
+        <v-btn
           color="primary"
           prepend-icon="mdi-content-save-outline"
           variant="tonal"
@@ -439,6 +447,7 @@ const emit = defineEmits([
   "show-error",
   "show-qr",
   "show-webhook",
+  "test-capabilities",
 ]);
 
 const { tm } = useModuleI18n("features/platform");

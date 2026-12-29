@@ -179,6 +179,7 @@ async def set_bot_enabled_by_id(
 
 @router.post("/bots/test")
 async def test_bot_by_id(
+    request: Request,
     payload: BotConfigRequest,
     _auth: AuthContext = Depends(require_bot_scope),
 ):
@@ -186,7 +187,14 @@ async def test_bot_by_id(
         bot_id = _required_text(payload.bot_id, "bot_id")
     except ValueError as exc:
         raise _bot_api_error(exc) from exc
-    return ok({"id": bot_id, "status": "unsupported"})
+    platform_service = request.app.state.services.platforms
+    try:
+        return ok(await platform_service.test_platform_capabilities(bot_id))
+    except Exception as exc:
+        status_code = getattr(exc, "status_code", 500)
+        raise ApiError(
+            str(exc) or "Bot capability test failed", status_code=status_code
+        ) from exc
 
 
 @router.patch("/bots/{bot_id:path}/enabled")
@@ -206,9 +214,17 @@ async def set_bot_enabled(
 @router.post("/bots/{bot_id:path}/test")
 async def test_bot(
     bot_id: str,
+    request: Request,
     _auth: AuthContext = Depends(require_bot_scope),
 ):
-    return ok({"id": bot_id, "status": "unsupported"})
+    platform_service = request.app.state.services.platforms
+    try:
+        return ok(await platform_service.test_platform_capabilities(bot_id))
+    except Exception as exc:
+        status_code = getattr(exc, "status_code", 500)
+        raise ApiError(
+            str(exc) or "Bot capability test failed", status_code=status_code
+        ) from exc
 
 
 @router.get("/bots/{bot_id:path}")

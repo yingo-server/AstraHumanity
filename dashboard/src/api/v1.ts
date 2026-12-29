@@ -119,6 +119,25 @@ export interface ProviderEmbeddingDimensionData {
   [key: string]: unknown;
 }
 
+export interface BotCapabilityCheck {
+  name: string;
+  ok: boolean | null;
+  detail?: string;
+}
+
+export interface BotCapabilityReport {
+  id: string;
+  type?: string;
+  configured?: boolean;
+  enabled?: boolean;
+  running?: boolean;
+  status?: string | null;
+  capabilities?: Record<string, boolean | string | null>;
+  checks?: BotCapabilityCheck[];
+  error_count?: number;
+  last_error?: { message?: string; timestamp?: string | null } | null;
+}
+
 export interface VersionData {
   version?: string;
   dashboard_version?: string;
@@ -497,6 +516,11 @@ export const botApi = {
         query: { bot_id: botId, cleanup },
         paramsSerializer: { indexes: null },
       }),
+    );
+  },
+  testCapabilities(botId: string) {
+    return typed<BotCapabilityReport>(
+      openApiV1.testBot({ path: { bot_id: botId } }),
     );
   },
 };

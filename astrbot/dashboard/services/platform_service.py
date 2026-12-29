@@ -40,6 +40,7 @@ def random_platform_id_suffix() -> str:
 
 class PlatformService:
     def __init__(self, core_lifecycle: AstrBotCoreLifecycle) -> None:
+        self.core_lifecycle = core_lifecycle
         self.platform_manager = core_lifecycle.platform_manager
         self._weixin_logins: dict[str, WeixinOCLoginRegistration] = {}
 
@@ -68,6 +69,155 @@ class PlatformService:
                 if platform.unified_webhook():
                     return platform
         return None
+
+    async def test_platform_capabilities(self, platform_id: str) -> dict:
+        """Probe one bot's real capabilities.
+
+        QQ Official exposes no permission-query API, so capabilities are
+        derived from the saved configuration, the live runtime instance and a
+        real credential/gateway probe.
+        """
+        platform_id = str(platform_id or "").strip()
+        if not platform_id:
+            raise PlatformServiceError("Missing key: bot_id", 400)
+
+        configs = getattr(self.platform_manager, "platforms_config", None)
+        if configs is None:
+            astrbot_config = getattr(self.core_lifecycle, "astrbot_config", None) or {}
+            try:
+                configs = astrbot_config.get("platform", [])
+            except Exception:
+                configs = []
+        configs = list(configs or [])
+        config = next(
+            (
+                item
+                for item in configs
+                if isinstance(item, dict) and item.get("id") == platform_id
+            ),
+            None,
+        )
+
+        instance: Platform | None = None
+        for candidate in list(
+            getattr(self.platform_manager, "platform_insts", []) or []
+        ):
+            try:
+                meta = candidate.meta()
+            except Exception:
+                meta = None
+            if getattr(meta, "id", None) == platform_id:
+                instance = candidate
+                break
+
+        checks: list[dict] = []
+
+        def add_check(name: str, ok: bool | None, detail: str = "") -> None:
+            checks.append({"name": name, "ok": ok, "detail": detail})
+
+        configured = config is not None or instance is not None
+        add_check(
+            "configured",
+            configured,
+            platform_id if configured else "platform config not found",
+        )
+
+        enabled = bool(config.get("enable")) if isinstance(config, dict) else False
+        add_check("enabled", enabled, "enable=true" if enabled else "platform disabled")
+
+        status_value = None
+        if instance is not None:
+            raw_status = getattr(instance, "status", None)
+            status_value = getattr(raw_status, "value", raw_status)
+        running = status_value == "running"
+        add_check(
+            "running",
+            running,
+            f"status={status_value}" if status_value else "no live instance",
+        )
+
+        meta_obj = None
+        if instance is not None:
+            try:
+                meta_obj = instance.meta()
+            except Exception:
+                meta_obj = None
+
+        platform_type = (
+            (config or {}).get("type")
+            or getattr(meta_obj, "name", None)
+            or getattr(instance, "platform_type", None)
+            or ""
+        )
+
+        capabilities: dict[str, object] = {
+            "streaming_message": bool(
+                getattr(meta_obj, "support_streaming_message", False)
+            ),
+            "proactive_message": bool(
+                getattr(meta_obj, "support_proactive_message", False)
+            ),
+        }
+
+        if platform_type in {"qq_official", "qq_official_webhook"} and isinstance(
+            config, dict
+        ):
+            capabilities["group_c2c"] = bool(config.get("enable_group_c2c"))
+            capabilities["guild_direct_message"] = bool(
+                config.get("enable_guild_direct_message")
+            )
+            allow_group_proactive = True
+            if instance is not None:
+                allow_group_proactive = bool(
+                    getattr(instance, "_allow_group_proactive_send", True)
+                )
+            capabilities["group_proactive_send"] = allow_group_proactive
+
+            appid = str(config.get("appid") or "").strip()
+            secret = str(config.get("secret") or "").strip()
+            add_check("qq_credentials_configured", bool(appid and secret), "")
+
+            if appid and secret:
+                (
+                    token_ok,
+                    token_detail,
+                    access_token,
+                ) = await _probe_qq_official_access_token(appid, secret)
+                add_check("qq_access_token", token_ok, token_detail)
+                if token_ok and access_token:
+                    gateway_ok, gateway_detail = await _probe_qq_official_gateway(
+                        access_token
+                    )
+                    add_check("qq_gateway", gateway_ok, gateway_detail)
+
+        last_error = None
+        error_count = 0
+        if instance is not None:
+            try:
+                error_count = len(getattr(instance, "errors", []) or [])
+                err = getattr(instance, "last_error", None)
+                if err is not None:
+                    last_error = {
+                        "message": str(getattr(err, "message", "") or ""),
+                        "timestamp": getattr(
+                            getattr(err, "timestamp", None), "isoformat", lambda: None
+                        )(),
+                    }
+            except Exception:
+                last_error = None
+
+        return {
+            "id": platform_id,
+            "type": platform_type,
+            "configured": configured,
+            "enabled": enabled,
+            "running": running,
+            "status": status_value,
+            "capabilities": capabilities,
+            "checks": checks,
+            "error_count": error_count,
+            "last_error": last_error,
+        }
 
     def get_platform_stats(self):
         try:
@@ -308,3 +458,43 @@ class PlatformService:
             return result
 
         raise PlatformServiceError(f"Unsupported action: {action}", 400)
+
+
+async def _probe_qq_official_access_token(
+    appid: str, secret: str
+) -> tuple[bool, str, str]:
+    """Ask QQ for an app access token to verify the configured credentials."""
+    import aiohttp
+
+    url = "https://bots.qq.com/app/getAppAccessToken"
+    try:
+        timeout = aiohttp.ClientTimeout(total=8)
+        async with aiohttp.ClientSession(timeout=timeout) as session:
+            async with session.post(
+                url, json={"appId": appid, "clientSecret": secret}
+            ) as response:
+                data = await response.json(content_type=None)
+    except Exception as exc:  # noqa: BLE001 - probe failures are reported, not raised
+        return False, f"request failed: {type(exc).__name__}", ""
+    if isinstance(data, dict) and data.get("access_token"):
+        return True, "access token issued", str(data["access_token"])
+    detail = ""
+    if isinstance(data, dict):
+        detail = str(data.get("message") or data.get("code") or "")
+    return False, detail or "access token rejected", ""
+
+
+async def _probe_qq_official_gateway(access_token: str) -> tuple[bool, str]:
+    """Verify the QQ bot gateway endpoint is reachable with the bot token."""
+    import aiohttp
+
+    url = "https://api.sgroup.qq.com/gateway/bot"
+    headers = {"Authorization": f"QQBot {access_token}"}
+    try:
+        timeout = aiohttp.ClientTimeout(total=8)
+        async with aiohttp.ClientSession(timeout=timeout) as session:
+            async with session.get(url, headers=headers) as response:
+                ok = response.status == 200
+                return ok, f"http={response.status}"
+    except Exception as exc:  # noqa: BLE001
+        return False, f"request failed: {type(exc).__name__}"
