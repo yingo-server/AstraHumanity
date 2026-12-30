@@ -222,6 +222,29 @@ def _refuse(llm_response: Any, reason: str, event: Any = None) -> PostprocessRes
     return result
 
 
+def _on_error_policy(pp_settings: dict[str, Any]) -> str:
+    """Failure policy when the reviewer itself cannot judge: pass | refuse."""
+    policy = str(pp_settings.get("on_error") or "pass").strip().lower()
+    return "refuse" if policy == "refuse" else "pass"
+
+
+def _reviewer_unavailable(
+    pp_settings: dict[str, Any],
+    llm_response: Any,
+    candidate: str,
+    reason: str,
+    event: Any = None,
+) -> PostprocessResult:
+    """Degrade or refuse when the review could not be completed."""
+    if _on_error_policy(pp_settings) == "refuse":
+        return _refuse(llm_response, reason, event)
+    logger.warning(
+        "newhuman postprocess degraded to pass (%s); reply sent unchanged",
+        _safe_reason(reason),
+    )
+    return PostprocessResult(Decision.PASS, candidate, reason, parsed=False)
+
+
 def postprocess_settings_for(star_ctx: Any, event: Any) -> dict[str, Any] | None:
     """Return effective postprocess settings when the dynamic layer is active.
 
@@ -320,7 +343,9 @@ async def postprocess_agent_response(
         )
     except Exception:
         logger.warning("newhuman postprocess: persona resolution failed", exc_info=True)
-        return _refuse(llm_response, "persona resolution failed", event)
+        return _reviewer_unavailable(
+            pp_settings, llm_response, candidate, "persona resolution failed", event
+        )
     if persona_id == "[%None]":
         # Persona explicitly disabled for this session: generation injects no
         # persona, so there is no persona objective to review against.
@@ -334,7 +359,9 @@ async def postprocess_agent_response(
                 return None
         except Exception:
             logger.warning("newhuman postprocess: persona lookup failed", exc_info=True)
-            return _refuse(llm_response, "persona lookup failed", event)
+            return _reviewer_unavailable(
+                pp_settings, llm_response, candidate, "persona lookup failed", event
+            )
 
     provider = None
     configured_provider_id = pp_settings.get("provider_id")
@@ -375,9 +402,13 @@ async def postprocess_agent_response(
             logger.warning(
                 "newhuman postprocess: provider lookup failed", exc_info=True
             )
-            return _refuse(llm_response, "provider lookup failed", event)
+            return _reviewer_unavailable(
+                pp_settings, llm_response, candidate, "provider lookup failed", event
+            )
     if provider is None:
-        return _refuse(llm_response, "provider unavailable", event)
+        return _reviewer_unavailable(
+            pp_settings, llm_response, candidate, "provider unavailable", event
+        )
 
     async def llm_call(system: str, prompt: str) -> str:
         response = await asyncio.wait_for(
@@ -468,7 +499,20 @@ async def postprocess_agent_response(
                 )
     except Exception:
         logger.warning("newhuman postprocess: review failed", exc_info=True)
-        return _refuse(llm_response, "postprocess failure", event)
+        return _reviewer_unavailable(
+            pp_settings, llm_response, candidate, "postprocess failure", event
+        )
+
+    if result.decision is Decision.REFUSE and not result.parsed:
+        # The reviewer failed (error / unparsable) rather than judging the
+        # persona: apply the configured failure policy.
+        return _reviewer_unavailable(
+            pp_settings,
+            llm_response,
+            candidate,
+            result.reason or "postprocess failure",
+            event,
+        )
 
     if result.decision is Decision.REFUSE and result.parsed:
         # A persona-mismatch refusal should not leave the user with no reply:

@@ -20,12 +20,19 @@ DEFAULT_NEWHUMAN_SETTINGS: dict[str, Any] = {
         "timeout_seconds": 20,
         "max_attempts": 2,
         "max_review_segments": 8,
+        # Failure policy when the reviewer itself cannot answer (timeout,
+        # provider error, unparsable verdict): "pass" degrades to sending the
+        # candidate unchanged; "refuse" keeps the strict fail-closed behaviour.
+        "on_error": "pass",
     },
     "prompts": {
         "base": "",
         "chat_prefix": "",
         "postprocess": "",
         "objective_summary": "",
+    },
+    "memory": {
+        "external_enabled": True,
     },
 }
 

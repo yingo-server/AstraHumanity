@@ -255,6 +255,16 @@
           "provider_id": {
             "description": "Persona Review Model",
             "hint": "Used to review replies against persona requirements; leave blank to follow the session chat model."
+          },
+          "on_error": {
+            "description": "What to do when review fails",
+            "hint": "When the reviewer times out or errors: pass sends the reply unchanged, refuse drops it (strict mode)."
+          }
+        },
+        "memory": {
+          "external_enabled": {
+            "description": "Allow external long-term memory injection",
+            "hint": "Allow external memory blocks such as \"【长期记忆】\" (e.g. from group-memory plugins). Disable to keep the persona fully controlled by AstraHumanity."
           }
         }
       }
@@ -296,6 +306,10 @@
           "max_review_segments": {
             "description": "Max Segments for Long Replies",
             "hint": "Long replies are reviewed in segments; replies exceeding this limit are refused."
+          },
+          "on_error": {
+            "description": "What to do when review fails",
+            "hint": "When the reviewer times out or errors: pass sends the reply unchanged, refuse drops it (strict mode)."
           }
         },
         "creation": {
@@ -326,6 +340,12 @@
           "objective_summary": {
             "description": "Requirement Summary Prompt",
             "hint": "Prompt used to summarize each requirement into an objective note; leave blank for the built-in default."
+          }
+        },
+        "memory": {
+          "external_enabled": {
+            "description": "Allow external long-term memory injection",
+            "hint": "Allow external memory blocks such as \"【长期记忆】\" (e.g. from group-memory plugins). Disable to keep the persona fully controlled by AstraHumanity."
           }
         }
       }

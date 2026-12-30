@@ -84,6 +84,42 @@ class MainAgentBuildResult:
     conversation_events: "ConversationEventWriter | None" = None
 
 
+_EXTERNAL_MEMORY_PREFIXES = ("【长期记忆】",)
+
+
+def _external_memory_enabled(plugin_context: Context, event: AstrMessageEvent) -> bool:
+    """Whether externally injected long-term memory may stay in the prompt."""
+    try:
+        cfg = plugin_context.get_config(getattr(event, "unified_msg_origin", None))
+        section = cfg.get("newhuman") if hasattr(cfg, "get") else None
+        memory = (section or {}).get("memory") if isinstance(section, dict) else None
+        if isinstance(memory, dict):
+            return bool(memory.get("external_enabled", True))
+    except Exception:
+        logger.debug("newhuman memory config lookup failed", exc_info=True)
+    return True
+
+
+def _strip_external_memory_parts(req: ProviderRequest) -> None:
+    """Drop plugin-injected long-term memory text parts when disabled."""
+    parts = getattr(req, "extra_user_content_parts", None)
+    if not parts:
+        return
+    kept = []
+    for part in parts:
+        text = getattr(part, "text", None)
+        if isinstance(text, str) and text.lstrip().startswith(
+            _EXTERNAL_MEMORY_PREFIXES
+        ):
+            logger.info(
+                "newhuman: external long-term memory injection disabled; dropped one block"
+            )
+            continue
+        kept.append(part)
+    if len(kept) != len(parts):
+        req.extra_user_content_parts = kept
+
+
 async def build_main_agent(
     *,
     event: AstrMessageEvent,
@@ -249,6 +285,8 @@ async def build_main_agent(
             prepared=prepared.images,
             supports_image=providers.supports_modality(provider, "image"),
         )
+    if not _external_memory_enabled(plugin_context, event):
+        _strip_external_memory_parts(req)
 
     from astrbot.core.astr_agent_runtime.execution import create_native_runner
 

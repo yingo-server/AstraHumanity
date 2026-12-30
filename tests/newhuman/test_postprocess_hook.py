@@ -8,7 +8,10 @@ import pytest
 
 from astrbot.core.newhuman import PersonaContextService
 from astrbot.core.newhuman.postprocess import Decision
-from astrbot.core.newhuman.postprocess_hook import postprocess_agent_response, run_postprocess
+from astrbot.core.newhuman.postprocess_hook import (
+    postprocess_agent_response,
+    run_postprocess,
+)
 from astrbot.core.newhuman.sqlite_store import SQLitePersonaStore
 
 pytestmark = pytest.mark.asyncio
@@ -67,7 +70,9 @@ async def test_unparsable_output_refuses(tmp_path):
     assert no_text.decision is Decision.REFUSE
 
     # A usable decision fenced / surrounded by prose is still honoured.
-    ok = parse_postprocess_result('好的：\n```json\n{"decision": "rewrite", "text": "嗯"}\n```', "原文")
+    ok = parse_postprocess_result(
+        '好的：\n```json\n{"decision": "rewrite", "text": "嗯"}\n```', "原文"
+    )
     assert ok.decision is Decision.REWRITE and ok.text == "嗯"
     # Free text around a verdict is not trusted: only whole JSON / fenced JSON.
     prose = parse_postprocess_result('I think {"decision": "pass"}', "原文")
@@ -200,15 +205,16 @@ async def test_rewrite_replaces_chained_text_and_clears_reasoning():
     assert resp2.reasoning_content is None
 
 
-def _ctx_with(mgr, provider_getter):
+def _ctx_with(mgr, provider_getter, postprocess=None):
+    pp = {"enable": True}
+    if postprocess:
+        pp.update(postprocess)
     star = SimpleNamespace(
         persona_manager=mgr,
         get_using_provider_async=provider_getter,
-        get_config=lambda umo=None: {"newhuman": {"postprocess": {"enable": True}}},
+        get_config=lambda umo=None: {"newhuman": {"postprocess": pp}},
     )
-    event = SimpleNamespace(
-        unified_msg_origin="q:g:1", get_platform_name=lambda: "qq"
-    )
+    event = SimpleNamespace(unified_msg_origin="q:g:1", get_platform_name=lambda: "qq")
     return SimpleNamespace(context=star, event=event)
 
 
@@ -225,6 +231,7 @@ async def _raises_provider():
 
 
 async def test_fail_closed_paths(tmp_path):
+    """With on_error=refuse, every reviewer-infrastructure failure holds the reply."""
     service = await _service_with_persona(tmp_path)
     await service.ensure_default()
 
@@ -244,11 +251,15 @@ async def test_fail_closed_paths(tmp_path):
     async def getter(umo):
         return provider
 
+    strict = {"on_error": "refuse"}
+
     # 1) event missing
     star = SimpleNamespace(
         persona_manager=_Mgr(service),
         get_using_provider_async=getter,
-        get_config=lambda umo=None: {"newhuman": {"postprocess": {"enable": True}}},
+        get_config=lambda umo=None: {
+            "newhuman": {"postprocess": {"enable": True, **strict}}
+        },
     )
     resp = SimpleNamespace(completion_text="原文", result_chain=None)
     res = await postprocess_agent_response(
@@ -260,7 +271,7 @@ async def test_fail_closed_paths(tmp_path):
     # 2) resolve raises
     resp2 = SimpleNamespace(completion_text="原文", result_chain=None)
     res2 = await postprocess_agent_response(
-        _ctx_with(_RaiseMgr(service), getter), resp2
+        _ctx_with(_RaiseMgr(service), getter, strict), resp2
     )
     assert res2 is not None and res2.decision is Decision.REFUSE
     assert resp2.completion_text == ""
@@ -268,7 +279,7 @@ async def test_fail_closed_paths(tmp_path):
     # 3) provider lookup raises
     resp3 = SimpleNamespace(completion_text="原文", result_chain=None)
     res3 = await postprocess_agent_response(
-        _ctx_with(_Mgr(service), _raises_provider), resp3
+        _ctx_with(_Mgr(service), _raises_provider, strict), resp3
     )
     assert res3 is not None and res3.decision is Decision.REFUSE
     assert resp3.completion_text == ""
@@ -276,11 +287,36 @@ async def test_fail_closed_paths(tmp_path):
     # 4) provider None
     resp4 = SimpleNamespace(completion_text="原文", result_chain=None)
     res4 = await postprocess_agent_response(
-        _ctx_with(_Mgr(service), _none_provider), resp4
+        _ctx_with(_Mgr(service), _none_provider, strict), resp4
     )
     assert res4 is not None and res4.decision is Decision.REFUSE
     assert resp4.completion_text == ""
     assert provider.calls == 0
+
+
+async def test_on_error_default_degrades_to_pass(tmp_path):
+    """By default a reviewer outage must not swallow the reply."""
+    service = await _service_with_persona(tmp_path)
+    await service.ensure_default()
+
+    class _Mgr:
+        def __init__(self, svc):
+            self.service = svc
+
+        async def resolve_selected_persona(self, *, umo, platform_name):
+            return "p1", {"name": "p1", "prompt": ""}, False
+
+    provider = _FakeProvider('{"decision": "pass"}')
+
+    async def getter(umo):
+        return provider
+
+    resp = SimpleNamespace(completion_text="原文", result_chain=None)
+    res = await postprocess_agent_response(
+        _ctx_with(_Mgr(service), _none_provider), resp
+    )
+    assert res is not None and res.decision is Decision.PASS
+    assert resp.completion_text == "原文"
 
 
 async def test_unknown_persona_id_falls_back_to_default(tmp_path):
@@ -337,9 +373,7 @@ async def test_long_candidate_is_reviewed_in_segments_not_refused(tmp_path):
     long_text = ("第一段内容。" * 900) + "\n" + ("第二段内容。" * 900)
     assert len(long_text) > 8000
     response = SimpleNamespace(completion_text=long_text, result_chain=None)
-    result = await postprocess_agent_response(
-        _agent_ctx(service, provider), response
-    )
+    result = await postprocess_agent_response(_agent_ctx(service, provider), response)
     assert result is not None and result.decision is Decision.PASS
     assert response.completion_text == long_text
     assert provider.calls >= 2
@@ -359,9 +393,7 @@ async def test_unparsable_reviewer_output_is_retried_once(tmp_path):
 
     provider = _FlakyProvider()
     response = SimpleNamespace(completion_text="原文", result_chain=None)
-    result = await postprocess_agent_response(
-        _agent_ctx(service, provider), response
-    )
+    result = await postprocess_agent_response(_agent_ctx(service, provider), response)
     assert result is not None and result.decision is Decision.PASS
     assert response.completion_text == "原文"
     assert provider.calls == 2
@@ -414,6 +446,7 @@ async def test_postprocess_disabled_by_default(tmp_path):
 def _return_provider(provider):
     async def getter(umo):
         return provider
+
     return getter
 
 
@@ -435,7 +468,9 @@ async def test_hook_repairs_style_refusal_instead_of_dropping_reply(tmp_path):
             return SimpleNamespace(completion_text=reply)
 
     provider = _SequenceProvider()
-    response = SimpleNamespace(completion_text="有什么我可以帮你的吗！", result_chain=None)
+    response = SimpleNamespace(
+        completion_text="有什么我可以帮你的吗！", result_chain=None
+    )
 
     result = await postprocess_agent_response(_agent_ctx(service, provider), response)
     assert result is not None and result.decision is Decision.REWRITE

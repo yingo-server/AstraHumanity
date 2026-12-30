@@ -48,6 +48,8 @@ The dynamic persona layer is configured like any native AstrBot feature in
   `newhuman.postprocess.provider_id` (reviewer). Empty = follow the chat model.
   Timeouts, retries, segment limits and the post-processor enable switch live in
   the same group.
+* **Reviewer failure policy** (native setting): `newhuman.postprocess.on_error` = `pass` (default; reviewer timeout/error sends the reply unchanged) or `refuse` (strict fail-closed). 
+* **External long-term memory** (native setting): `newhuman.memory.external_enabled` (default `true`) — when `false`, plugin-injected `【长期记忆】` blocks are dropped before the model call so the persona stays authoritative.
 * **Global prompts**: `newhuman.prompts.{base,chat_prefix,postprocess,objective_summary}`;
   each persona can override `chat_prefix_prompt` / `postprocess_prompt` in its form.
 * **Default persona**: set from the persona card menu ("设为默认") or

@@ -157,6 +157,7 @@ DEFAULT_CONFIG = {
             "timeout_seconds": 20,
             "max_attempts": 2,
             "max_review_segments": 8,
+            "on_error": "pass",
         },
         "prompts": {
             "base": DEFAULT_BASE_PROMPT,
@@ -164,6 +165,7 @@ DEFAULT_CONFIG = {
             "postprocess": DEFAULT_POSTPROCESS_PROMPT,
             "objective_summary": DEFAULT_OBJECTIVE_SUMMARY_PROMPT,
         },
+        "memory": {"external_enabled": True},
     },
     "provider_settings": {
         "enable": True,
@@ -3952,6 +3954,20 @@ CONFIG_METADATA_3 = {
                         "condition": {
                             "newhuman.postprocess.enable": True,
                         },
+                    },
+                    "newhuman.postprocess.on_error": {
+                        "description": "审查失败时的处理方式",
+                        "type": "string",
+                        "options": ["pass", "refuse"],
+                        "hint": "审查模型超时或报错时：pass 照常发送原回复，refuse 拒发（保持严格模式）。",
+                        "condition": {
+                            "newhuman.postprocess.enable": True,
+                        },
+                    },
+                    "newhuman.memory.external_enabled": {
+                        "description": "允许外部长期记忆注入",
+                        "type": "bool",
+                        "hint": "允许使用「【长期记忆】」等外部记忆块（例如群聊记忆插件）。关闭后人格由 AstraHumanity 自身设定掌控。",
                     },
                     "newhuman.prompts.base": {
                         "description": "人格基础提示词",

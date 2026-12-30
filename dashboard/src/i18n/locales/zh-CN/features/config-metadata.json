@@ -255,6 +255,16 @@
           "provider_id": {
             "description": "人格审查模型",
             "hint": "用于聊天时审查回复是否符合人格；留空跟随当前会话的对话模型。"
+          },
+          "on_error": {
+            "description": "审查失败时的处理方式",
+            "hint": "审查模型超时或报错时：pass 照常发送原回复，refuse 拒发（保持严格模式）。"
+          }
+        },
+        "memory": {
+          "external_enabled": {
+            "description": "允许外部长期记忆注入",
+            "hint": "允许使用「【长期记忆】」等外部记忆块（例如群聊记忆插件）。关闭后人格由 AstraHumanity 自身设定掌控。"
           }
         }
       }
@@ -296,6 +306,10 @@
           "max_review_segments": {
             "description": "长回复最多分段数",
             "hint": "超长回复会分段审查，超过该分段数将拒绝发送。"
+          },
+          "on_error": {
+            "description": "审查失败时的处理方式",
+            "hint": "审查模型超时或报错时：pass 照常发送原回复，refuse 拒发（保持严格模式）。"
           }
         },
         "creation": {
@@ -326,6 +340,12 @@
           "objective_summary": {
             "description": "要求摘要提示词",
             "hint": "把每轮人格要求总结成客观要点的提示词；留空使用内置默认。"
+          }
+        },
+        "memory": {
+          "external_enabled": {
+            "description": "允许外部长期记忆注入",
+            "hint": "允许使用「【长期记忆】」等外部记忆块（例如群聊记忆插件）。关闭后人格由 AstraHumanity 自身设定掌控。"
           }
         }
       }
