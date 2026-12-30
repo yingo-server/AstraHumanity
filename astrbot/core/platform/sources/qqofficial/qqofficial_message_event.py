@@ -4,7 +4,6 @@ import copy
 import json
 import logging
 import os
-import random
 import re
 from pathlib import Path
 from typing import Any, cast
@@ -141,6 +140,8 @@ class QQOfficialMessageEvent(AstrMessageEvent):
         super().__init__(message_str, message_obj, platform_meta, session_id)
         self.bot = bot
         self.send_buffer = None
+        self._stream_buffer = None
+        self._msg_seq_counter = 0
         source = getattr(message_obj, "raw_message", None)
         if isinstance(source, (botpy.message.C2CMessage, botpy.message.GroupMessage)):
             avatar = getattr(source.author, "avatar", None)
@@ -286,18 +287,22 @@ class QQOfficialMessageEvent(AstrMessageEvent):
         否则客户端等不到结束帧，最终只显示首包几个字。
         """
         stream_payload["state"] = 10
-        has_content = self.send_buffer is not None and any(
+        buffer = self._stream_buffer
+        has_content = buffer is not None and any(
             (isinstance(c, Plain) and c.text) or not isinstance(c, Plain)
-            for c in self.send_buffer.chain
+            for c in buffer.chain
         )
+        if stream_payload.get("id") is None:
+            # 从未发出任何分片：无需收尾帧，按普通消息发送积压内容即可
+            if not has_content:
+                self._stream_buffer = None
+                return None
+            return await self._post_send(use_stream_buffer=True)
         if not has_content:
             # 只有空 Plain 的 buffer 也算空：_post_send_one 会拒掉空文本，
             # 收尾帧照样缺席（#10069 review）
-            if stream_payload.get("id") is None:
-                # 从未发出任何分片，无流可收
-                return None
-            self.send_buffer = MessageChain(chain=[Plain(text="\n")])
-        return await self._post_send(stream=stream_payload)
+            self._stream_buffer = MessageChain(chain=[Plain(text="\n")])
+        return await self._post_send(stream=stream_payload, use_stream_buffer=True)
 
     @staticmethod
     def _extract_self_ref_idx(message: object) -> str:
@@ -386,7 +391,7 @@ class QQOfficialMessageEvent(AstrMessageEvent):
 
                 # tool_call break 信号：工具开始执行，先把已有 buffer 以 state=10 结束当前流式段
                 if chain.type == "break":
-                    if (self.send_buffer and self.send_buffer.chain) or (
+                    if (self._stream_buffer and self._stream_buffer.chain) or (
                         stream_payload.get("id") is not None
                     ):
                         ret = await self._close_stream_segment(stream_payload)
@@ -411,27 +416,32 @@ class QQOfficialMessageEvent(AstrMessageEvent):
                 if current_time - last_edit_time >= throttle_interval:
                     ret = cast(
                         message.Message,
-                        await self._post_send(stream=stream_payload),
+                        await self._post_send(
+                            stream=stream_payload, use_stream_buffer=True
+                        ),
                     )
                     stream_payload["index"] += 1
                     ret_id = self._extract_response_message_id(ret)
                     if ret_id is not None:
                         stream_payload["id"] = ret_id
                     last_edit_time = self._stream_now()
-                    self.send_buffer = None  # 清空已发送的分片，避免下次重复发送旧内容
+                    self._stream_buffer = (
+                        None  # 清空已发送的分片，避免下次重复发送旧内容
+                    )
 
             if isinstance(source, botpy.message.C2CMessage):
                 # 结束流式对话，发送 buffer 中剩余内容（空尾也要补收尾帧）
                 ret = await self._close_stream_segment(stream_payload)
             else:
-                ret = await self._post_send()
+                ret = await self._post_send(use_stream_buffer=True)
 
         except Exception as e:
             logger.error(f"Error sending streaming message: {e}", exc_info=True)
             raise
         finally:
-            # Clear accumulated buffer to prevent replaying an already-posted prefix
-            self.send_buffer = None
+            # Clear accumulated stream buffer to prevent replaying an
+            # already-posted prefix; a concurrent plugin `send()` keeps its own.
+            self._stream_buffer = None
 
         return None
 
@@ -445,8 +455,8 @@ class QQOfficialMessageEvent(AstrMessageEvent):
         when upstream reuses/mutates the same chain between yields. Non-Plain
         components are deep-copied for the same reason.
         """
-        if not self.send_buffer:
-            self.send_buffer = MessageChain(
+        if not self._stream_buffer:
+            self._stream_buffer = MessageChain(
                 use_t2i_=chain.use_t2i_,
                 use_markdown_=chain.use_markdown_,
                 type=chain.type,
@@ -454,9 +464,9 @@ class QQOfficialMessageEvent(AstrMessageEvent):
         for comp in chain.chain:
             if isinstance(comp, Plain):
                 # Preserve original text value (do not coerce falsy with `or ""`).
-                self.send_buffer.chain.append(Plain(text=comp.text))
+                self._stream_buffer.chain.append(Plain(text=comp.text))
             else:
-                self.send_buffer.chain.append(copy.deepcopy(comp))
+                self._stream_buffer.chain.append(copy.deepcopy(comp))
 
     @staticmethod
     def _extract_response_message_id(ret) -> str | None:
@@ -490,20 +500,40 @@ class QQOfficialMessageEvent(AstrMessageEvent):
 
         return chunks
 
-    async def _post_send(self, stream: dict | None = None):
-        buffer = self.send_buffer
+    async def _post_send(
+        self,
+        stream: dict | None = None,
+        *,
+        use_stream_buffer: bool = False,
+    ):
+        buffer = self._stream_buffer if use_stream_buffer else self.send_buffer
         if not buffer:
             return None
 
         message_chains = self._split_message_chain_by_media(buffer)
-        stream_for_chain = stream if len(message_chains) == 1 else None
+        has_media = any(
+            isinstance(c, Image | Record | Video | File) for c in buffer.chain
+        )
+        streamed = stream is not None and len(message_chains) == 1 and not has_media
 
         ret = None
         try:
-            for message_chain in message_chains:
-                ret = await self._post_send_one(message_chain, stream_for_chain)
+            if streamed:
+                ret = await self._post_send_one(message_chains[0], stream)
+            else:
+                for message_chain in message_chains:
+                    ret = await self._post_send_one(message_chain, None)
+                if stream is not None and stream.get("state") == 10:
+                    # Media tails cannot travel inside a stream frame, but the
+                    # stream still needs its state=10 closing frame (#10066).
+                    closing = MessageChain(chain=[Plain(text="\n")])
+                    closed = await self._post_send_one(closing, stream)
+                    ret = closed or ret
         finally:
-            if self.send_buffer is buffer:
+            if use_stream_buffer:
+                if self._stream_buffer is buffer:
+                    self._stream_buffer = None
+            elif self.send_buffer is buffer:
                 self.send_buffer = None
 
         return ret
@@ -618,7 +648,8 @@ class QQOfficialMessageEvent(AstrMessageEvent):
             source,
             botpy.message.Message | botpy.message.DirectMessage,
         ) and not (isinstance(source, Interaction) and source.scene == "guild"):
-            payload["msg_seq"] = random.randint(1, 10000)
+            self._msg_seq_counter += 1
+            payload["msg_seq"] = self._msg_seq_counter
 
         # 出站引用回复：消息链里存在 Reply 组件时填 message_reference。
         # 注意 botpy 在同时传 message_reference 与 file_image 时会主动去除前者（SDK 限制）。

@@ -28,6 +28,7 @@ from astrbot.core.platform.sources.qqofficial.qqofficial_message_event import (
     QQOfficialMessageEvent,
 )
 
+
 class _FakeClock:
     """Monotonic clock that advances only when the test asks it to."""
 
@@ -134,7 +135,7 @@ def test_append_stream_delta_copies_plain_and_survives_source_mutation() -> None
     shared.chain[0].text = "罕"
     event._append_stream_delta(shared)
 
-    texts = [c.text for c in event.send_buffer.chain if isinstance(c, Plain)]
+    texts = [c.text for c in event._stream_buffer.chain if isinstance(c, Plain)]
     assert texts == ["不", "稀", "罕"]
     assert "".join(texts) == "不稀罕"
 
@@ -251,15 +252,15 @@ async def test_c2c_stream_append_keeps_first_char_before_throttle_flush() -> Non
     event = _make_c2c_event()
     sent_texts: list[str] = []
 
-    async def fake_post_send(stream=None):
+    async def fake_post_send(stream=None, **kwargs):
         # Capture buffer text at send time (before _post_send clears it).
         parts = []
-        if event.send_buffer:
-            for c in event.send_buffer.chain:
+        if event._stream_buffer:
+            for c in event._stream_buffer.chain:
                 if isinstance(c, Plain) and c.text:
                     parts.append(c.text)
         sent_texts.append("".join(parts))
-        event.send_buffer = None
+        event._stream_buffer = None
         return {"id": f"stream-{len(sent_texts)}"}
 
     shared = MessageChain(chain=[Plain("不")])
@@ -289,14 +290,14 @@ async def test_c2c_stream_closes_with_state10_when_tail_buffer_empty() -> None:
     event = _make_c2c_event()
     frames: list[tuple[int | None, str]] = []
 
-    async def fake_post_send(stream=None):
+    async def fake_post_send(stream=None, **kwargs):
         parts = []
-        if event.send_buffer:
-            for c in event.send_buffer.chain:
+        if event._stream_buffer:
+            for c in event._stream_buffer.chain:
                 if isinstance(c, Plain) and c.text:
                     parts.append(c.text)
         frames.append((stream.get("state") if stream else None, "".join(parts)))
-        event.send_buffer = None
+        event._stream_buffer = None
         return {"id": "stream-1"}
 
     async def gen():
@@ -321,14 +322,14 @@ async def test_c2c_stream_break_closes_open_segment_with_empty_buffer() -> None:
     event = _make_c2c_event()
     frames: list[tuple[int | None, str]] = []
 
-    async def fake_post_send(stream=None):
+    async def fake_post_send(stream=None, **kwargs):
         parts = []
-        if event.send_buffer:
-            for c in event.send_buffer.chain:
+        if event._stream_buffer:
+            for c in event._stream_buffer.chain:
                 if isinstance(c, Plain) and c.text:
                     parts.append(c.text)
         frames.append((stream.get("state") if stream else None, "".join(parts)))
-        event.send_buffer = None
+        event._stream_buffer = None
         return {"id": "stream-1"}
 
     async def gen():
@@ -376,14 +377,14 @@ async def test_c2c_stream_closes_when_tail_is_empty_plain() -> None:
     event = _make_c2c_event()
     frames: list[tuple[int | None, str]] = []
 
-    async def fake_post_send(stream=None):
+    async def fake_post_send(stream=None, **kwargs):
         parts = []
-        if event.send_buffer:
-            for c in event.send_buffer.chain:
+        if event._stream_buffer:
+            for c in event._stream_buffer.chain:
                 if isinstance(c, Plain) and c.text:
                     parts.append(c.text)
         frames.append((stream.get("state") if stream else None, "".join(parts)))
-        event.send_buffer = None
+        event._stream_buffer = None
         return {"id": "stream-1"}
 
     async def gen():
@@ -399,3 +400,58 @@ async def test_c2c_stream_closes_when_tail_is_empty_plain() -> None:
     # 中间分片带走全文，空 Plain 尾也照样补 state=10 最小收尾帧
     assert frames[0] == (1, "不稀")
     assert frames[-1] == (10, "\n")
+
+
+@pytest.mark.asyncio
+async def test_c2c_stream_media_tail_still_sends_closing_state10() -> None:
+    """Media cannot travel inside a stream frame, but state=10 must still be sent."""
+    from astrbot.api.message_components import Image
+
+    event = _make_c2c_event()
+    sent: list[tuple[int | None, str, bool]] = []
+
+    async def fake_post_send_one(chain, stream=None):
+        text = "".join(c.text for c in chain.chain if isinstance(c, Plain))
+        has_media = any(isinstance(c, Image) for c in chain.chain)
+        sent.append((stream.get("state") if stream else None, text, has_media))
+        return {"id": "stream-1"}
+
+    async def gen():
+        yield MessageChain().message("hello")
+        yield MessageChain(chain=[Image(file="x.png")])
+
+    # Advance the clock so the first delta opens the stream (id assigned) and
+    # the media tail lands in the unsent buffer without a second throttle flush.
+    clock = _FakeClock(step=0.0)
+    clock.now = 1.5
+    event._stream_now = clock.time
+    with patch.object(event, "_post_send_one", side_effect=fake_post_send_one):
+        await event.send_streaming(gen())
+
+    assert sent[0] == (1, "hello", False)
+    assert sent[1] == (None, "", True)
+    assert sent[-1] == (10, "\n", False)
+
+
+@pytest.mark.asyncio
+async def test_plugin_send_during_stream_keeps_accumulated_buffer() -> None:
+    """A plugin calling event.send() mid-stream must not wipe stream deltas."""
+    event = _make_c2c_event()
+    sent: list[str] = []
+
+    async def fake_post_send_one(chain, stream=None):
+        text = "".join(c.text for c in chain.chain if isinstance(c, Plain))
+        sent.append(text)
+        return {"id": "stream-1"}
+
+    async def gen():
+        yield MessageChain().message("前半")
+        await event.send(MessageChain().message("插件消息"))
+        yield MessageChain().message("后半")
+
+    event._stream_now = _FakeClock().time
+    with patch.object(event, "_post_send_one", side_effect=fake_post_send_one):
+        await event.send_streaming(gen())
+
+    assert "插件消息" in sent
+    assert "前半后半" in sent

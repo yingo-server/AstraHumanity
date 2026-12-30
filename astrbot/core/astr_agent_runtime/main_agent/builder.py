@@ -1,7 +1,7 @@
 """The single entry point for building a ready-to-run main agent."""
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from astrbot.core import logger
 from astrbot.core.agent.tool import ToolSet
@@ -87,6 +87,21 @@ class MainAgentBuildResult:
 _EXTERNAL_MEMORY_PREFIXES = ("【长期记忆】",)
 
 
+def _coerce_bool(value: Any, default: bool = True) -> bool:
+    """Parse boolean-ish profile values (``"false"``/``0``/``off`` ...)."""
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)):
+        return value != 0
+    if isinstance(value, str):
+        normalized = value.strip().lower()
+        if normalized in ("1", "true", "yes", "on"):
+            return True
+        if normalized in ("0", "false", "no", "off", ""):
+            return False
+    return default
+
+
 def _external_memory_enabled(plugin_context: Context, event: AstrMessageEvent) -> bool:
     """Whether externally injected long-term memory may stay in the prompt."""
     try:
@@ -94,9 +109,27 @@ def _external_memory_enabled(plugin_context: Context, event: AstrMessageEvent) -
         section = cfg.get("newhuman") if hasattr(cfg, "get") else None
         memory = (section or {}).get("memory") if isinstance(section, dict) else None
         if isinstance(memory, dict):
-            return bool(memory.get("external_enabled", True))
+            raw = memory.get("external_enabled", True)
+            parsed = _coerce_bool(raw)
+            if isinstance(raw, str) and raw.strip().lower() not in (
+                "1",
+                "true",
+                "yes",
+                "on",
+                "0",
+                "false",
+                "no",
+                "off",
+                "",
+            ):
+                logger.warning(
+                    "newhuman memory: invalid external_enabled value %r; using %s",
+                    raw,
+                    parsed,
+                )
+            return parsed
     except Exception:
-        logger.debug("newhuman memory config lookup failed", exc_info=True)
+        logger.warning("newhuman memory config lookup failed", exc_info=True)
     return True
 
 

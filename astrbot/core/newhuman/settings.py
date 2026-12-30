@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import logging
 from copy import deepcopy
 from typing import Any
+
+logger = logging.getLogger(__name__)
 
 DEFAULT_NEWHUMAN_SETTINGS: dict[str, Any] = {
     "creation": {
@@ -46,8 +49,13 @@ def _merge(base: dict[str, Any], override: Any) -> dict[str, Any]:
         if isinstance(current, dict):
             if isinstance(value, dict):
                 merged[key] = _merge(current, value)
-            # Non-dict overrides of structured sections are ignored; the
-            # built-in defaults keep the expected shape.
+            else:
+                # Non-dict overrides of structured sections are ignored; the
+                # built-in defaults keep the expected shape.
+                logger.warning(
+                    "newhuman settings: ignored non-dict override for section %s",
+                    key,
+                )
             continue
         merged[key] = deepcopy(value)
     return merged

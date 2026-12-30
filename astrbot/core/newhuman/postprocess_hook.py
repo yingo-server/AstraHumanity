@@ -14,9 +14,11 @@ can be tested without AstrBot; :func:`postprocess_agent_response` is the thin
 adapter called from ``MainAgentHooks.on_llm_response`` (and from the runner for
 tool-call intermediate text).
 
-Failure policy: once the dynamic persona layer is active, any error in the
-review path (persona resolution, provider lookup, reviewer timeout/exception,
-unparsable verdict) **refuses** the reply instead of releasing it unchecked.
+Failure policy: once the dynamic persona layer is active, errors in the review
+path (reviewer timeout/exception, unparsable verdict, unverifiable reply) are
+governed by ``newhuman.postprocess.on_error``: ``pass`` (default) degrades to
+sending the candidate unchanged, ``refuse`` keeps the reply blocked.
+Explicit ``refuse`` verdicts from a *successful* review are unaffected.
 """
 
 from __future__ import annotations
@@ -224,8 +226,15 @@ def _refuse(llm_response: Any, reason: str, event: Any = None) -> PostprocessRes
 
 def _on_error_policy(pp_settings: dict[str, Any]) -> str:
     """Failure policy when the reviewer itself cannot judge: pass | refuse."""
-    policy = str(pp_settings.get("on_error") or "pass").strip().lower()
-    return "refuse" if policy == "refuse" else "pass"
+    raw = pp_settings.get("on_error")
+    policy = str(raw if raw is not None else "pass").strip().lower()
+    if policy in ("pass", "refuse"):
+        return policy
+    if policy not in ("", "none"):
+        logger.warning(
+            "newhuman postprocess: unknown on_error policy %r; using pass", raw
+        )
+    return "pass"
 
 
 def _reviewer_unavailable(
@@ -464,7 +473,13 @@ async def postprocess_agent_response(
             candidate, MAX_CANDIDATE_CHARS, pp_max_segments
         )
         if len(segments) > pp_max_segments:
-            return _refuse(llm_response, "candidate reply too long to review", event)
+            return _reviewer_unavailable(
+                pp_settings,
+                llm_response,
+                candidate,
+                "candidate reply too long to review",
+                event,
+            )
         if len(segments) == 1:
             result = await review_with_retry(segments[0])
         else:
@@ -472,8 +487,12 @@ async def postprocess_agent_response(
             changed = False
             reasons: list[str] = []
             segment_refused: str | None = None
+            segment_failed: str | None = None
             for segment in segments:
                 seg_result = await review_with_retry(segment)
+                if not seg_result.parsed:
+                    segment_failed = seg_result.reason or "postprocess failure"
+                    break
                 if seg_result.decision is Decision.REFUSE:
                     segment_refused = seg_result.reason
                     break
@@ -484,7 +503,14 @@ async def postprocess_agent_response(
                         reasons.append(seg_result.reason)
                 else:
                     reviewed_parts.append(segment)
-            if segment_refused is not None:
+            if segment_failed is not None:
+                result = PostprocessResult(
+                    Decision.REFUSE,
+                    "",
+                    segment_failed,
+                    parsed=False,
+                )
+            elif segment_refused is not None:
                 result = PostprocessResult(
                     Decision.REFUSE,
                     "",
@@ -517,18 +543,38 @@ async def postprocess_agent_response(
     if result.decision is Decision.REFUSE and result.parsed:
         # A persona-mismatch refusal should not leave the user with no reply:
         # ask the configured reviewer model for a persona-compliant rewrite.
+        # Oversized replies are repaired segment by segment so the clipped
+        # repair prompt never silently drops the tail.
         try:
             persona = await service.get_persona(persona_id)
             if persona is not None and persona.objectives:
-                repair_prompt = render_repair_user_prompt(
-                    persona.objectives,
-                    candidate,
-                )
-                repaired_raw = await asyncio.wait_for(
-                    llm_call(REPAIR_SYSTEM_PROMPT, repair_prompt),
-                    timeout=pp_timeout,
-                )
-                repaired = _clean_repaired_text(repaired_raw)
+
+                async def _repair_text(text: str) -> str:
+                    repair_prompt = render_repair_user_prompt(
+                        persona.objectives,
+                        text,
+                    )
+                    repaired_raw = await asyncio.wait_for(
+                        llm_call(REPAIR_SYSTEM_PROMPT, repair_prompt),
+                        timeout=pp_timeout,
+                    )
+                    return _clean_repaired_text(repaired_raw)
+
+                repaired = ""
+                if len(candidate) > MAX_CANDIDATE_CHARS:
+                    repaired_parts: list[str] = []
+                    for segment in _split_review_segments(
+                        candidate, MAX_CANDIDATE_CHARS, pp_max_segments
+                    ):
+                        part = await _repair_text(segment)
+                        if not part:
+                            repaired_parts = []
+                            break
+                        repaired_parts.append(part)
+                    repaired = "".join(repaired_parts)
+                else:
+                    repaired = await _repair_text(candidate)
+
                 max_repair = max(
                     min(len(candidate) * 2, MAX_CANDIDATE_CHARS * pp_max_segments),
                     2000,

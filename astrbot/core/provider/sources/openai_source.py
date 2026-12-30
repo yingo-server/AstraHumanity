@@ -1078,7 +1078,19 @@ class ProviderOpenAIOfficial(Provider):
                 if _y or (delta and delta.tool_calls):
                     request.mark_first_token()
                 if _y:
-                    yield llm_response
+                    # Yield an immutable-per-chunk snapshot: consumers may keep
+                    # chunks in a list/queue, and a shared object would be
+                    # overwritten by the next chunk.
+                    yield LLMResponse(
+                        role="assistant",
+                        completion_text=llm_response.completion_text,
+                        result_chain=llm_response.result_chain,
+                        reasoning_content=llm_response.reasoning_content,
+                        reasoning_signature=llm_response.reasoning_signature,
+                        is_chunk=True,
+                        id=llm_response.id,
+                        usage=llm_response.usage,
+                    )
 
         try:
             final_completion = state.get_final_completion()
@@ -1482,9 +1494,20 @@ class ProviderOpenAIOfficial(Provider):
     ) -> tuple:
         """处理API错误并尝试恢复"""
         # An overflow message can mention tool support or token counts containing "429".
-        if "context length" in str(e).lower():
+        message_lower = str(e).lower()
+        if "context length" in message_lower:
             raise e
-        if "429" in str(e):
+        status_code = getattr(e, "status_code", None)
+        if status_code is None:
+            status_code = getattr(e, "status", None)
+        if isinstance(status_code, str) and status_code.isdigit():
+            status_code = int(status_code)
+        rate_limited = status_code == 429 or (
+            status_code is None
+            and "429" in message_lower
+            and "token" not in message_lower
+        )
+        if rate_limited:
             logger.warning(
                 f"API 调用过于频繁，尝试使用其他 Key 重试。当前 Key: {chosen_key[:12]}",
             )
@@ -1701,6 +1724,7 @@ class ProviderOpenAIOfficial(Provider):
 
         last_exception = None
         retry_cnt = 0
+        succeeded = False
         for retry_cnt in range(max_retries):
             stream_emitted = False
             try:
@@ -1719,6 +1743,7 @@ class ProviderOpenAIOfficial(Provider):
                     async for response in responses:
                         stream_emitted = True
                         yield response
+                succeeded = True
                 break
             except Exception as e:
                 last_exception = e
@@ -1749,7 +1774,7 @@ class ProviderOpenAIOfficial(Provider):
                 if success:
                     break
 
-        if retry_cnt == max_retries - 1:
+        if not succeeded:
             logger.error(f"API 调用失败，重试 {max_retries} 次仍然失败。")
             if last_exception is None:
                 raise Exception("未知错误")

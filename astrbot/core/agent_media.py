@@ -114,11 +114,13 @@ async def caption_request_images(
             plugin_context,
             montage_refs=montage_refs,
         )
-        if caption:
+        if caption and caption.strip():
             req.extra_user_content_parts.append(
                 TextPart(text=f"<image_caption>{caption}</image_caption>")
             )
             return image_refs
+        logger.warning("Image captioning returned an empty description")
+        req.extra_user_content_parts.append(TextPart(text="[Image Captioning Failed]"))
     except Exception as exc:  # noqa: BLE001
         logger.error("Image captioning failed: %s", exc)
         req.extra_user_content_parts.append(TextPart(text="[Image Captioning Failed]"))

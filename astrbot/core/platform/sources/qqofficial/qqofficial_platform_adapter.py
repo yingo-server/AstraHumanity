@@ -3,7 +3,6 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
-import random
 import time
 from pathlib import Path
 from types import SimpleNamespace
@@ -74,6 +73,17 @@ def _set_raw_message_fields(message: Any, data: dict[str, Any]) -> None:
     message.message_type = data.get("message_type")
     msg_elements = data.get("msg_elements")
     message.msg_elements = msg_elements if isinstance(msg_elements, list) else []
+
+
+def _next_msg_seq(owner: Any) -> int:
+    """Return a strictly increasing passive-reply sequence number.
+
+    Works for both adapters because the webhook adapter reuses
+    ``QQOfficialPlatformAdapter._send_by_session_common`` unbound.
+    """
+    seq = int(getattr(owner, "_msg_seq_counter", 0)) + 1
+    owner._msg_seq_counter = seq
+    return seq
 
 
 class PatchedMessage(botpy.message.Message):
@@ -402,6 +412,7 @@ class QQOfficialPlatformAdapter(Platform):
         self._session_last_message_id: dict[str, str] = {}
         self._session_scene: dict[str, str] = {}
         self._allow_group_proactive_send = True
+        self._msg_seq_counter = 0
 
         self.test_mode = os.environ.get("TEST_MODE", "off") == "on"
 
@@ -525,7 +536,7 @@ class QQOfficialPlatformAdapter(Platform):
 
         if session.message_type == MessageType.GROUP_MESSAGE:
             if scene == "group":
-                payload["msg_seq"] = random.randint(1, 10000)
+                payload["msg_seq"] = _next_msg_seq(self)
                 if image_base64:
                     media = await QQOfficialMessageEvent.upload_group_and_c2c_image(
                         send_helper,  # type: ignore
@@ -602,7 +613,7 @@ class QQOfficialPlatformAdapter(Platform):
             # 参考 https://bot.q.qq.com/wiki/develop/pythonsdk/api/message/post_message.html
             # msg_id 缺失时认为是主动推送，而似乎至少在私聊上主动推送是没有被限制的，这里直接移除 msg_id 可以避免越权或 msg_id 不可用的bug
             payload.pop("msg_id", None)
-            payload["msg_seq"] = random.randint(1, 10000)
+            payload["msg_seq"] = _next_msg_seq(self)
             if image_base64:
                 media = await QQOfficialMessageEvent.upload_group_and_c2c_image(
                     send_helper,  # type: ignore

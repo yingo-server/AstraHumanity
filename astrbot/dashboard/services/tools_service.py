@@ -512,7 +512,8 @@ class ToolsService:
             tool = self._find_tool(tool_name, data.get("resource_key"))
             if tool is None:
                 raise ToolsServiceError(f"Tool '{tool_name}' not found")
-            await update_setting(tool_ref(tool), permission=permission)
+            async with self._tool_settings_lock:
+                await update_setting(tool_ref(tool), permission=permission)
 
             return f"Tool '{tool_name}' permission set to {permission}"
         except ToolsServiceError:

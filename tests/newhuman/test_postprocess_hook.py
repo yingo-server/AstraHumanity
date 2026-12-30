@@ -485,15 +485,17 @@ async def test_long_reply_segment_refusal_gets_optimistic_repair(tmp_path):
     class _SeqProvider:
         def __init__(self) -> None:
             self.calls = 0
-            self.replies = [
-                '{"decision": "refuse", "reason": "语气不符"}',
-                "太长的话就少说点。",
-            ]
+            self.repairs: list[str] = []
 
         async def text_chat(self, prompt=None, system_prompt=None, **_):
-            reply = self.replies[min(self.calls, len(self.replies) - 1)]
             self.calls += 1
-            return SimpleNamespace(completion_text=reply)
+            if self.calls == 1:
+                return SimpleNamespace(
+                    completion_text='{"decision": "refuse", "reason": "语气不符"}'
+                )
+            marker = f"第{self.calls - 1}段改写。"
+            self.repairs.append(marker)
+            return SimpleNamespace(completion_text=marker)
 
     provider = _SeqProvider()
     long_text = ("第一段内容。" * 900) + "\n" + ("第二段内容。" * 900)
@@ -501,5 +503,6 @@ async def test_long_reply_segment_refusal_gets_optimistic_repair(tmp_path):
 
     result = await postprocess_agent_response(_agent_ctx(service, provider), response)
     assert result is not None and result.decision is Decision.REWRITE
-    assert response.completion_text == "太长的话就少说点。"
-    assert provider.calls == 2
+    # Oversized replies are repaired segment by segment (no clipped tail).
+    assert provider.calls >= 3
+    assert response.completion_text == "".join(provider.repairs)
