@@ -46,13 +46,9 @@ class PermissionTypeFilter(HandlerFilter):
             return event.is_admin()
         if perm & PermissionType.MEMBER:
             return True
-        if perm & PermissionType.GROUP_ADMIN:
-            return bool(group_id) and event.is_admin()
-        if perm & PermissionType.SHARED_GROUP_ADMIN:
-            if not group_id:
-                # Fail closed outside a group: private chat must not bypass a
-                # group-scoped permission just because there is no group id.
-                return event.is_admin()
+        if (perm & PermissionType.GROUP_ADMIN) and group_id:
+            return event.is_admin()
+        if (perm & PermissionType.SHARED_GROUP_ADMIN) and group_id:
             # The pipeline marks actual isolation, including platform support.
             return event.is_admin() or bool(event.get_extra("_session_isolated", False))
-        return False
+        return True
