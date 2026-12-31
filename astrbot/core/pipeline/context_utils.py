@@ -137,7 +137,6 @@ async def call_event_hook(
                 hook=hook_type.name,
             )
             try:
-                assert inspect.iscoroutinefunction(handler.handler)
                 logger.debug(
                     f"hook({hook_type.name}) -> {plugin_name} - {handler.handler_name}",
                 )
@@ -149,7 +148,9 @@ async def call_event_hook(
                     )
                 )
                 with plugin_scope(plugin_id):
-                    await handler.handler(event, *args, **kwargs)
+                    outcome = handler.handler(event, *args, **kwargs)
+                    if inspect.isawaitable(outcome):
+                        await outcome
             except BaseException as exc:
                 logger.error(traceback.format_exc(), extra={"plugin_name": plugin_name})
                 event.trace.record(

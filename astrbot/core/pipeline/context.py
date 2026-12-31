@@ -42,5 +42,7 @@ class PipelineContext:
             return scope.config
         return self._base_config
 
-    call_handler = call_handler
-    call_event_hook = call_event_hook
+    # staticmethod so an accidental instance call (ctx.call_event_hook(event))
+    # binds the event argument correctly instead of passing ctx as `event`.
+    call_handler = staticmethod(call_handler)
+    call_event_hook = staticmethod(call_event_hook)
