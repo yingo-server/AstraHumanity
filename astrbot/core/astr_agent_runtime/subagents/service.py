@@ -78,7 +78,15 @@ class SubAgentService:
                 await self.store.remove(agent)
                 continue
             if conversation.user_id != agent.scope.umo:
-                raise ValueError("Agent session belongs to another main conversation")
+                # A single corrupted record must not prevent the service (and
+                # therefore the whole app) from starting. Detach the record
+                # without touching the foreign conversation it points at.
+                logger.warning(
+                    "Dropping subagent %s: its session belongs to another main conversation",
+                    agent.agent_id,
+                )
+                self.store.agents.pop(agent.agent_id, None)
+                continue
             if agent.runtime == "astrbot":
                 metadata = await context._db.conversation_store.get_metadata(
                     agent.conversation_id
