@@ -1483,6 +1483,34 @@
             "description": "Active Reply Whitelist",
             "hint": "Whitelist filtering is disabled when empty. Use /sid to get IDs."
           }
+        },
+        "group_sync_enable": {
+          "description": "Group chat cold/hot sync",
+          "hint": "When on, every group request carries the most recent chat messages (hot sync), and a snapshot of the last 50 messages is refreshed every 10 minutes (cold sync). Messages carry #id; the model deduplicates overlaps."
+        },
+        "group_sync_hot_enable": {
+          "description": "Hot sync",
+          "hint": "Attach the most recent chat messages to every group request."
+        },
+        "group_sync_hot_cnt": {
+          "description": "Hot sync message count",
+          "hint": "Number of recent messages attached per request (default 10)."
+        },
+        "group_sync_hot_min_gap_sec": {
+          "description": "Hot sync min gap (s)",
+          "hint": "Skip hot sync when the gap to the previous group message is within this many seconds (continuous chat, default 120s)."
+        },
+        "group_sync_cold_enable": {
+          "description": "Cold sync",
+          "hint": "Periodically snapshot the most recent group messages and inject it once on the next request."
+        },
+        "group_sync_cold_cnt": {
+          "description": "Cold sync message count",
+          "hint": "Number of recent messages in each cold snapshot (default 50)."
+        },
+        "group_sync_cold_interval_sec": {
+          "description": "Cold sync interval (s)",
+          "hint": "Refresh interval of the cold snapshot (default 600s, i.e. 10 minutes)."
         }
       }
     },

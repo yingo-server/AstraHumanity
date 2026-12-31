@@ -1483,6 +1483,34 @@
             "description": "主动回复白名单",
             "hint": "为空时不启用白名单过滤。使用 /sid 获取 ID。"
           }
+        },
+        "group_sync_enable": {
+          "description": "群聊消息冷/热同步",
+          "hint": "开启后：每条群消息请求附带最近若干条聊天记录（热同步），并每 10 分钟生成一份最近 50 条的聊天快照（冷同步）。内容会带 #id，重复部分交给模型自行去重。"
+        },
+        "group_sync_hot_enable": {
+          "description": "热同步",
+          "hint": "在任何一条群消息请求中带上最近若干条聊天记录。"
+        },
+        "group_sync_hot_cnt": {
+          "description": "热同步消息条数",
+          "hint": "每次请求携带的最近消息条数（默认 10）。"
+        },
+        "group_sync_hot_min_gap_sec": {
+          "description": "热同步最短间隔（秒）",
+          "hint": "与上一条群消息间隔不超过该秒数时视为连续对话，跳过热同步（默认 120 秒，即 2 分钟）。"
+        },
+        "group_sync_cold_enable": {
+          "description": "冷同步",
+          "hint": "定时生成最近若干条群聊消息的快照，在下次请求时注入一次。"
+        },
+        "group_sync_cold_cnt": {
+          "description": "冷同步消息条数",
+          "hint": "每次冷同步快照的最近消息条数（默认 50）。"
+        },
+        "group_sync_cold_interval_sec": {
+          "description": "冷同步间隔（秒）",
+          "hint": "冷同步快照的刷新间隔（默认 600 秒，即 10 分钟）。"
         }
       }
     },

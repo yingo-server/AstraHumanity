@@ -48,6 +48,11 @@ class Main(star.Star):
             logger.error(f"group chat context init failed: {e}")
 
     async def terminate(self) -> None:
+        if self.group_chat_context:
+            try:
+                self.group_chat_context.cancel_cold_sync_task()
+            except Exception:
+                pass
         manager = self.context.conversation_manager
         if (
             self.group_chat_context
@@ -227,7 +232,9 @@ class Main(star.Star):
             "provider_ltm_settings",
             {},
         )
-        if not settings.get("group_message_history_enable", False):
+        if not settings.get("group_message_history_enable", False) and not settings.get(
+            "group_sync_enable", True
+        ):
             return
 
         try:

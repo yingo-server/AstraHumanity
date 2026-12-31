@@ -258,6 +258,13 @@ DEFAULT_CONFIG = {
         "image_caption_prompt": "",
         "group_message_history_enable": False,
         "group_message_history_max_cnt": 700,
+        "group_sync_enable": True,
+        "group_sync_hot_enable": True,
+        "group_sync_hot_cnt": 10,
+        "group_sync_hot_min_gap_sec": 120,
+        "group_sync_cold_enable": True,
+        "group_sync_cold_cnt": 50,
+        "group_sync_cold_interval_sec": 600,
         "active_reply": {
             "enable": False,
             "method": "possibility_reply",
@@ -3428,6 +3435,27 @@ CONFIG_METADATA_2 = {
                     "group_message_history_max_cnt": {
                         "type": "int",
                     },
+                    "group_sync_enable": {
+                        "type": "bool",
+                    },
+                    "group_sync_hot_enable": {
+                        "type": "bool",
+                    },
+                    "group_sync_hot_cnt": {
+                        "type": "int",
+                    },
+                    "group_sync_hot_min_gap_sec": {
+                        "type": "int",
+                    },
+                    "group_sync_cold_enable": {
+                        "type": "bool",
+                    },
+                    "group_sync_cold_cnt": {
+                        "type": "int",
+                    },
+                    "group_sync_cold_interval_sec": {
+                        "type": "int",
+                    },
                     "active_reply": {
                         "type": "object",
                         "items": {
@@ -5140,6 +5168,59 @@ CONFIG_METADATA_3 = {
                         "type": "int",
                         "condition": {
                             "provider_ltm_settings.group_message_history_enable": True,
+                        },
+                    },
+                    "provider_ltm_settings.group_sync_enable": {
+                        "description": "群聊消息冷/热同步",
+                        "hint": "开启后：每条群消息请求附带最近若干条聊天记录（热同步），并每 10 分钟生成一份最近 50 条的聊天快照（冷同步）。内容会带 #id，重复部分交给模型自行去重。",
+                        "type": "bool",
+                    },
+                    "provider_ltm_settings.group_sync_hot_enable": {
+                        "description": "热同步",
+                        "hint": "在任何一条群消息请求中带上最近若干条聊天记录。",
+                        "type": "bool",
+                        "condition": {
+                            "provider_ltm_settings.group_sync_enable": True,
+                        },
+                    },
+                    "provider_ltm_settings.group_sync_hot_cnt": {
+                        "description": "热同步消息条数",
+                        "hint": "每次请求携带的最近消息条数（默认 10）。",
+                        "type": "int",
+                        "condition": {
+                            "provider_ltm_settings.group_sync_hot_enable": True,
+                        },
+                    },
+                    "provider_ltm_settings.group_sync_hot_min_gap_sec": {
+                        "description": "热同步最短间隔（秒）",
+                        "hint": "与上一条群消息间隔不超过该秒数时视为连续对话，跳过热同步（默认 120 秒，即 2 分钟）。",
+                        "type": "int",
+                        "condition": {
+                            "provider_ltm_settings.group_sync_hot_enable": True,
+                        },
+                    },
+                    "provider_ltm_settings.group_sync_cold_enable": {
+                        "description": "冷同步",
+                        "hint": "定时生成最近若干条群聊消息的快照，在下次请求时注入一次。",
+                        "type": "bool",
+                        "condition": {
+                            "provider_ltm_settings.group_sync_enable": True,
+                        },
+                    },
+                    "provider_ltm_settings.group_sync_cold_cnt": {
+                        "description": "冷同步消息条数",
+                        "hint": "每次冷同步快照的最近消息条数（默认 50）。",
+                        "type": "int",
+                        "condition": {
+                            "provider_ltm_settings.group_sync_cold_enable": True,
+                        },
+                    },
+                    "provider_ltm_settings.group_sync_cold_interval_sec": {
+                        "description": "冷同步间隔（秒）",
+                        "hint": "冷同步快照的刷新间隔（默认 600 秒，即 10 分钟）。",
+                        "type": "int",
+                        "condition": {
+                            "provider_ltm_settings.group_sync_cold_enable": True,
                         },
                     },
                     "provider_ltm_settings.active_reply.enable": {
