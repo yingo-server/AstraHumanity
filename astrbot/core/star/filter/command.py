@@ -220,20 +220,30 @@ class CommandFilter(HandlerFilter):
         if not self.custom_filter_ok(event, cfg):
             return False
 
-        # 检查是否以指令开头
-        message_str = re.sub(r"\s+", " ", event.get_message_str().strip())
-        ok = False
-        for full_cmd in self.get_complete_command_names():
-            if message_str.startswith(f"{full_cmd} ") or message_str == full_cmd:
-                ok = True
-                message_str = message_str[len(full_cmd) :].strip()
-        if not ok:
+        # 检查是否以指令开头（最长指令名优先，首个命中即停止）
+        raw_message = event.get_message_str().strip()
+        message_str = re.sub(r"\s+", " ", raw_message)
+        matched = ""
+        for full_cmd in sorted(
+            self.get_complete_command_names(), key=len, reverse=True
+        ):
+            if message_str == full_cmd or message_str.startswith(f"{full_cmd} "):
+                matched = full_cmd
+                break
+        if not matched:
             return False
 
-        # 分割为列表
-        ls = message_str.split(" ")
-        # 去除空字符串
-        ls = [param for param in ls if param]
+        # 参数切分保留原始空白（GreedyStr 需要代码块/多行文本的换行与缩进）
+        cmd_tokens = matched.split(" ")
+        parts = raw_message.split(None, len(cmd_tokens))
+        raw_remainder = (
+            parts[len(cmd_tokens)].strip() if len(parts) > len(cmd_tokens) else ""
+        )
+        param_count = len(self.handler_params)
+        if param_count and raw_remainder:
+            ls = raw_remainder.split(None, max(param_count - 1, 0))
+        else:
+            ls = []
         params = {}
         try:
             params = self.validate_and_convert_params(

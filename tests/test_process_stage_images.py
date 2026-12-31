@@ -1289,9 +1289,13 @@ async def test_quoted_voice_transcription_stays_in_the_reply(harness, tmp_path):
         wav.writeframes(b"\x00\x00" * 160)
     harness.config["provider_stt_settings"]["enable"] = True
     harness.context.get_using_stt_provider_async = AsyncMock(
-        return_value=SimpleNamespace(get_text=AsyncMock(return_value="Tomorrow at ten."))
+        return_value=SimpleNamespace(
+            get_text=AsyncMock(return_value="Tomorrow at ten.")
+        )
     )
-    reply = Reply(id="quoted", sender_nickname="Alice", chain=[Record(file=str(audio_path))])
+    reply = Reply(
+        id="quoted", sender_nickname="Alice", chain=[Record(file=str(audio_path))]
+    )
     event = make_event([reply, Plain("Can you explain?")], text="Can you explain?")
 
     await process_event(harness, event, preprocess_first=True)

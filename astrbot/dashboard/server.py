@@ -599,13 +599,15 @@ class AstrBotDashboard:
             return f"获取进程信息失败: {e!s}"
 
     def _init_jwt_secret(self) -> None:
-        if not self.config.get("dashboard", {}).get("jwt_secret", None):
-            # 如果没有设置 JWT 密钥，则生成一个新的密钥
-            jwt_secret = os.urandom(32).hex()
-            self.config["dashboard"]["jwt_secret"] = jwt_secret
+        dashboard = self.config.setdefault("dashboard", {})
+        secret = dashboard.get("jwt_secret")
+        if not isinstance(secret, str) or len(secret) < 16:
+            # 如果没有设置 JWT 密钥（或过短），则生成一个新的密钥
+            secret = os.urandom(32).hex()
+            dashboard["jwt_secret"] = secret
             self.config.save_config()
             logger.info("Initialized random JWT secret for dashboard.")
-        self._jwt_secret = self.config["dashboard"]["jwt_secret"]
+        self._jwt_secret = secret
 
     def _build_dashboard_credentials_display(self) -> str:
         username = self.config["dashboard"].get("username", "astrbot")

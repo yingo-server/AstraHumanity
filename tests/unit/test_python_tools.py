@@ -49,7 +49,8 @@ async def test_local_python_tool_rejects_nonlocal_runtime(
     get_local_booter = MagicMock()
     workspace_root = AsyncMock()
     monkeypatch.setattr(
-        "astrbot.core.astr_agent_runtime.tools.computer_tools.python.get_local_booter", get_local_booter
+        "astrbot.core.astr_agent_runtime.tools.computer_tools.python.get_local_booter",
+        get_local_booter,
     )
     monkeypatch.setattr(
         "astrbot.core.astr_agent_runtime.tools.computer_tools.python.workspace_root_for_context",
@@ -185,7 +186,11 @@ async def test_local_python_uses_sandbox_backend(
                         "computer_use_runtime": "local",
                         "computer_use_require_admin": False,
                         "computer_use_local_permissions": {
-                            role: {"filesystem_scope": "workspace", "allow_execution": True, "allow_network": role == "admin"}
+                            role: {
+                                "filesystem_scope": "workspace",
+                                "allow_execution": True,
+                                "allow_network": role == "admin",
+                            }
                         },
                     }
                 }
@@ -213,7 +218,9 @@ async def test_local_python_uses_sandbox_backend(
         writable_roots=ANY,
     )
 
-    python_exec.return_value = {"data": {"output": {"text": "ok", "images": []}, "error": ""}}
+    python_exec.return_value = {
+        "data": {"output": {"text": "ok", "images": []}, "error": ""}
+    }
     ok_result = await LocalPythonTool().call(context, code="print('ok')", timeout=30)
     assert [part.text for part in ok_result.content] == ["ok"]
 

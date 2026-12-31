@@ -202,7 +202,9 @@ async def test_restart_permissions_follow_pipeline_isolation(
                 )
             )
             stage.ctx.plugin_manager = SimpleNamespace(
-                context=SimpleNamespace(get_config=lambda stage=stage, **_: stage.ctx.astrbot_config)
+                context=SimpleNamespace(
+                    get_config=lambda stage=stage, **_: stage.ctx.astrbot_config
+                )
             )
             stage._umo_auto_name_recorder = MagicMock()
             profiles[profile] = stage
@@ -443,7 +445,9 @@ async def test_reset_clears_history_but_preserves_conversation_metadata(
 @pytest.mark.asyncio
 async def test_update_conversation_clear_survives_concurrent_event(temp_db):
     await temp_db.initialize()
-    conv = await temp_db.create_conversation("umo", "qq", content=[{"role": "user", "content": "hi"}])
+    conv = await temp_db.create_conversation(
+        "umo", "qq", content=[{"role": "user", "content": "hi"}]
+    )
     orig_append = temp_db.conversation_store.append
 
     async def interleave(cid, drafts, **kwargs):

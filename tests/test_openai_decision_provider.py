@@ -75,7 +75,9 @@ def _manager() -> ProviderManager:
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("criteria_type", [dict, MappingProxyType])
-async def test_mixed_questions_share_one_request_and_match_answers_by_name(criteria_type):
+async def test_mixed_questions_share_one_request_and_match_answers_by_name(
+    criteria_type,
+):
     requests = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -1055,7 +1057,9 @@ async def test_failure_logs_omit_urls_and_exception_content(
             raise httpx.ReadTimeout(secret)
         if failure == "json":
             return httpx.Response(200, content=secret.encode())
-        return httpx.Response(503, json={"error": {"message": secret, "code": secret, "type": secret}})
+        return httpx.Response(
+            503, json={"error": {"message": secret, "code": secret, "type": secret}}
+        )
 
     provider = _provider(
         handler,
@@ -1105,7 +1109,9 @@ async def test_score_matches_probability_weighted_levels(distribution, score, ac
     provider = _provider(
         lambda request: httpx.Response(
             200,
-            json=_decision(_score(score=score, probabilities=list(reversed(probabilities)))),
+            json=_decision(
+                _score(score=score, probabilities=list(reversed(probabilities)))
+            ),
         )
     )
     try:

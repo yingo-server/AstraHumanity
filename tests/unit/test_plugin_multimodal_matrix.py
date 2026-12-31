@@ -31,17 +31,20 @@ def _permission_event(*, admin: bool, group: str):
     )
 
 
-@pytest.mark.parametrize(("permission", "is_admin", "in_group", "expected"), [
-    ("member", False, False, True),
-    ("member", True, True, True),
-    ("admin", False, False, False),
-    ("admin", True, False, True),
-    ("admin", True, True, True),
-    ("group_admin", False, "", True),
-    ("group_admin", True, "g", True),
-    ("shared_group_admin", False, "", True),
-    ("shared_group_admin", True, "g", True),
-])
+@pytest.mark.parametrize(
+    ("permission", "is_admin", "in_group", "expected"),
+    [
+        ("member", False, False, True),
+        ("member", True, True, True),
+        ("admin", False, False, False),
+        ("admin", True, False, True),
+        ("admin", True, True, True),
+        ("group_admin", False, "", True),
+        ("group_admin", True, "g", True),
+        ("shared_group_admin", False, "", True),
+        ("shared_group_admin", True, "g", True),
+    ],
+)
 def test_permission_gate_matrix(permission, is_admin, in_group, expected):
     from astrbot.core.star.filter.permission import (
         COMMAND_PERMISSION_TYPES,
@@ -79,7 +82,9 @@ def test_group_rename_command_matrix():
 
     for old, new in [("a", "b"), ("math", "calc"), ("x", "x2")]:
         group = CommandGroupFilter(old)
-        child = CommandFilter("run", parent_command_names=list(group.get_complete_command_names()))
+        child = CommandFilter(
+            "run", parent_command_names=list(group.get_complete_command_names())
+        )
         group.add_sub_command_filter(child)
         _set_filter_fragment(group, new)
         assert child.get_complete_command_names() == [f"{new} run"]
@@ -88,7 +93,9 @@ def test_group_rename_command_matrix():
 # ---------------------------------------------------------------------------
 # Axis: provider custom config -> deep merge and header redaction
 # ---------------------------------------------------------------------------
-@pytest.mark.parametrize("header_name", ["Authorization", "X-API-Key", "Cookie", "X-Auth-Token"])
+@pytest.mark.parametrize(
+    "header_name", ["Authorization", "X-API-Key", "Cookie", "X-Auth-Token"]
+)
 def test_provider_custom_headers_case_insensitive_merge(header_name):
     from astrbot.core.provider.custom_config import merge_provider_custom_config
 
@@ -141,9 +148,17 @@ def test_multimodal_content_contract_matrix(content_kind):
     if content_kind in {"text", "mixed"}:
         parts.append(TextPart(text="hello"))
     if content_kind in {"image", "mixed"}:
-        parts.append(ImageURLPart(image_url=ImageURLPart.ImageURL(url="data:image/png;base64,AAAA")))
+        parts.append(
+            ImageURLPart(
+                image_url=ImageURLPart.ImageURL(url="data:image/png;base64,AAAA")
+            )
+        )
     if content_kind in {"audio", "mixed"}:
-        parts.append(AudioURLPart(audio_url=AudioURLPart.AudioURL(url="data:audio/wav;base64,AAAA")))
+        parts.append(
+            AudioURLPart(
+                audio_url=AudioURLPart.AudioURL(url="data:audio/wav;base64,AAAA")
+            )
+        )
     if content_kind == "empty":
         assert parts == []
     else:

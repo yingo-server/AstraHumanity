@@ -75,6 +75,7 @@ async def test_group_image_caption_prompt(
         "image_caption_provider_id": "vision",
         "image_caption_prompt": group_prompt,
     }
+
     async def caption_image(prompt: str, **kwargs: object) -> LLMResponse:
         captions = {
             "detailed": "A blue star on a white background",

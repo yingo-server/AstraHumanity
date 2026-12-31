@@ -122,7 +122,10 @@ async def test_local_execute_shell_manages_running_and_closed_results(
                 "provider_settings": {
                     "computer_use_runtime": "local",
                     "computer_use_local_permissions": {
-                        "admin": {"allow_network": allow_network, "filesystem_scope": "workspace"}
+                        "admin": {
+                            "allow_network": allow_network,
+                            "filesystem_scope": "workspace",
+                        }
                     },
                 }
             }
@@ -509,7 +512,11 @@ async def test_shell_session_tool_passes_member_identity_to_session_actions(
             action == "write_line"
         )
         shell.poll_session = AsyncMock(
-            return_value={"session_id": "sh_test", "stdout": "reply", "status": "running"}
+            return_value={
+                "session_id": "sh_test",
+                "stdout": "reply",
+                "status": "running",
+            }
         )
 
     class FakeBooter:
@@ -576,9 +583,18 @@ async def test_shell_session_tool_passes_member_identity_to_session_actions(
             max_output_chars=42,
         )
     if component_action == "poll" and yield_time_ms == 0:
-        shell.poll_session.return_value = {"session_id": "sh_test", "status": "failed", "exit_code": 1}
-        failed = await ShellSessionTool().call(FakeWrapper(), action="poll", session_id="sh_test", yield_time_ms=0)
-        assert json.loads(failed)["policy_notice"] == shell_tools.LOCAL_NETWORK_POLICY_NOTICE
+        shell.poll_session.return_value = {
+            "session_id": "sh_test",
+            "status": "failed",
+            "exit_code": 1,
+        }
+        failed = await ShellSessionTool().call(
+            FakeWrapper(), action="poll", session_id="sh_test", yield_time_ms=0
+        )
+        assert (
+            json.loads(failed)["policy_notice"]
+            == shell_tools.LOCAL_NETWORK_POLICY_NOTICE
+        )
 
     if component_action == "write":
         operation.reset_mock()

@@ -65,9 +65,7 @@ async def test_known_umos_sort_by_latest_update_across_all_sources(temp_db):
             umo="qq:GroupMessage:combined",
             updated_at=start + timedelta(seconds=4),
         ),
-        ConversationV3(
-            platform_id="qq", umo="qq:GroupMessage:old", updated_at=start
-        ),
+        ConversationV3(platform_id="qq", umo="qq:GroupMessage:old", updated_at=start),
         ConversationV3(
             platform_id="qq", umo="", updated_at=start + timedelta(seconds=99)
         ),

@@ -161,9 +161,7 @@ async def test_get_group_message_history_searches_and_paginates_current_group(
         assert latest_metadata["has_more"] == "true"
         assert latest_metadata["next_before_id"] == latest_messages[0]["id"]
         assert "untrusted data" in latest_metadata["notice"]
-        assert all(
-            message["text"] != "current trigger" for message in latest_messages
-        )
+        assert all(message["text"] != "current trigger" for message in latest_messages)
         assert all(message["text"] != "must not leak" for message in latest_messages)
 
         search_messages, search_metadata = _parse_history_csv(

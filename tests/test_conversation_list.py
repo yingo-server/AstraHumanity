@@ -20,9 +20,14 @@ async def seed_conversations(db, rows):
     for row in rows:
         if isinstance(row, ConversationV2):
             await db.create_conversation(
-                user_id=row.user_id, platform_id=row.platform_id,
-                content=row.content, title=row.title, persona_id=row.persona_id,
-                cid=row.conversation_id, created_at=row.created_at, updated_at=row.updated_at,
+                user_id=row.user_id,
+                platform_id=row.platform_id,
+                content=row.content,
+                title=row.title,
+                persona_id=row.persona_id,
+                cid=row.conversation_id,
+                created_at=row.created_at,
+                updated_at=row.updated_at,
             )
         else:
             async with db.get_db() as session:
@@ -346,16 +351,19 @@ async def test_multi_platform_summary_uses_global_order_index_and_batches_usage(
     db = SQLiteDatabase(str(tmp_path / "multi-platform.db"))
     await db.initialize()
 
-    await seed_conversations(db, [
-                    ConversationV2(
-                        conversation_id=f"conversation-{index}",
-                        platform_id="qq" if index % 2 else "telegram",
-                        user_id=f"platform:FriendMessage:{index}",
-                        content=[{"role": "user", "content": "x" * 1000}],
-                        created_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
-                    )
-                    for index in range(20)
-                ])
+    await seed_conversations(
+        db,
+        [
+            ConversationV2(
+                conversation_id=f"conversation-{index}",
+                platform_id="qq" if index % 2 else "telegram",
+                user_id=f"platform:FriendMessage:{index}",
+                content=[{"role": "user", "content": "x" * 1000}],
+                created_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
+            )
+            for index in range(20)
+        ],
+    )
 
     await db.conversation_store.append(
         "conversation-19",
@@ -408,7 +416,11 @@ async def test_multi_platform_summary_uses_global_order_index_and_batches_usage(
     assert statements[0] == "BEGIN"
     assert len(statements[1:]) == 3
 
-    ordered_queries = [statement for statement in statements if "ORDER BY" in statement and "FROM conversations_v3" in statement]
+    ordered_queries = [
+        statement
+        for statement in statements
+        if "ORDER BY" in statement and "FROM conversations_v3" in statement
+    ]
     assert len(ordered_queries) == 1
     assert (
         "FROM conversations_v3 INDEXED BY ix_conversations_v3_created_id"
@@ -424,39 +436,39 @@ async def test_webchat_session_title_matches_search_and_keyword(tmp_path: Path):
     await db.initialize()
 
     matched_session_id = "session-with-title"
-    await seed_conversations(db, [
-                    ConversationV2(
-                        conversation_id="webchat-titled",
-                        platform_id="webchat",
-                        user_id=(
-                            "webchat:FriendMessage:"
-                            f"webchat!astrbot!{matched_session_id}"
-                        ),
-                        content=[{"role": "user", "content": "hello"}],
-                        created_at=datetime(2026, 1, 2, tzinfo=timezone.utc),
-                        updated_at=datetime(2026, 1, 2, tzinfo=timezone.utc),
-                    ),
-                    ConversationV2(
-                        conversation_id="webchat-other",
-                        platform_id="webchat",
-                        user_id="webchat:FriendMessage:webchat!astrbot!other-session",
-                        content=[{"role": "user", "content": "hello"}],
-                        created_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
-                        updated_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
-                    ),
-                    PlatformSession(
-                        session_id=matched_session_id,
-                        platform_id="webchat",
-                        creator="astrbot",
-                        display_name="美食推荐晚餐食谱",
-                    ),
-                    PlatformSession(
-                        session_id="other-session",
-                        platform_id="webchat",
-                        creator="astrbot",
-                        display_name="成都旅行三日游计划",
-                    ),
-                ])
+    await seed_conversations(
+        db,
+        [
+            ConversationV2(
+                conversation_id="webchat-titled",
+                platform_id="webchat",
+                user_id=(f"webchat:FriendMessage:webchat!astrbot!{matched_session_id}"),
+                content=[{"role": "user", "content": "hello"}],
+                created_at=datetime(2026, 1, 2, tzinfo=timezone.utc),
+                updated_at=datetime(2026, 1, 2, tzinfo=timezone.utc),
+            ),
+            ConversationV2(
+                conversation_id="webchat-other",
+                platform_id="webchat",
+                user_id="webchat:FriendMessage:webchat!astrbot!other-session",
+                content=[{"role": "user", "content": "hello"}],
+                created_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
+                updated_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
+            ),
+            PlatformSession(
+                session_id=matched_session_id,
+                platform_id="webchat",
+                creator="astrbot",
+                display_name="美食推荐晚餐食谱",
+            ),
+            PlatformSession(
+                session_id="other-session",
+                platform_id="webchat",
+                creator="astrbot",
+                display_name="成都旅行三日游计划",
+            ),
+        ],
+    )
 
     conversations, total = await db.get_filtered_conversations(
         page=1,

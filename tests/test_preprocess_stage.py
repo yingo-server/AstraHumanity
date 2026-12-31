@@ -38,10 +38,14 @@ async def stage():
     """Initialize preprocessing with the same session configuration API as production."""
     config = {"provider_stt_settings": {"enable": False}}
     stage = PreProcessStage()
-    await stage.initialize(SimpleNamespace(
-        astrbot_config=config,
-        plugin_manager=SimpleNamespace(context=SimpleNamespace(get_config=lambda **_: config)),
-    ))
+    await stage.initialize(
+        SimpleNamespace(
+            astrbot_config=config,
+            plugin_manager=SimpleNamespace(
+                context=SimpleNamespace(get_config=lambda **_: config)
+            ),
+        )
+    )
     return stage
 
 
@@ -205,7 +209,8 @@ async def test_preprocess_path_mapping_accepts_file_uri(tmp_path, stage):
 
 @pytest.mark.asyncio
 async def test_preprocess_path_mapping_accepts_windows_source_to_posix_target(
-    tmp_path, stage,
+    tmp_path,
+    stage,
 ):
     from PIL import Image as PILImage
 

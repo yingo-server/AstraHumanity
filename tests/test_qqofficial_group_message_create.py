@@ -249,10 +249,7 @@ async def test_parse_to_qqofficial_preserves_at_component_order():
         allow_at_everyone=True,
     )
 
-    assert (
-        parsed[0]
-        == '<qqbot-at-user id="member-1" /> hello<qqbot-at-everyone />'
-    )
+    assert parsed[0] == '<qqbot-at-user id="member-1" /> hello<qqbot-at-everyone />'
 
 
 @pytest.mark.asyncio
@@ -790,9 +787,7 @@ async def test_ws_group_send_by_session_with_at_uses_text_chain_markup():
         post_message=AsyncMock(),
     )
     adapter._session_scene["group-1"] = "group"
-    chain = MessageChain(
-        chain=[At(qq="member-1"), Plain(" hello"), At(qq="all")]
-    )
+    chain = MessageChain(chain=[At(qq="member-1"), Plain(" hello"), At(qq="all")])
     chain.use_markdown(False)
 
     await adapter.send_by_session(

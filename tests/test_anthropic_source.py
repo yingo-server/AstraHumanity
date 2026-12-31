@@ -518,7 +518,7 @@ async def test_malformed_custom_tools_reach_api_validation(
     assert captured[0] == captured[1]
 
     # !Important! Claude requests must include max_tokens.
-    assert captured[0]["max_tokens"] == 64*1024
+    assert captured[0]["max_tokens"] == 64 * 1024
 
     assert captured[0]["tools"][0]["name"] == "get_time"
     assert captured[0]["tools"][1:] == custom_tools

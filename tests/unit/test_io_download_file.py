@@ -68,9 +68,7 @@ async def test_download_file_rejects_non_200_response(
     if ssl_fallback:
         _patch_download_sessions(monkeypatch, [FakeSSLError(), response])
         monkeypatch.setattr(io.aiohttp, "ClientConnectorSSLError", FakeSSLError)
-        monkeypatch.setattr(
-            io.aiohttp, "ClientConnectorCertificateError", FakeSSLError
-        )
+        monkeypatch.setattr(io.aiohttp, "ClientConnectorCertificateError", FakeSSLError)
     else:
         _patch_download_session(monkeypatch, response)
 

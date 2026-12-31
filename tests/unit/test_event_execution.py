@@ -270,6 +270,4 @@ async def test_scheduler_uses_event_scope(event, frames, monkeypatch, failure_at
         await scheduler.execute(event)
     assert event.send.await_count == 1
     assert frames[-1]["trace"]["state"] == "completed"
-    assert frames[-1]["span"]["status"]["code"] == (
-        2 if failure_at == "stages" else 1
-    )
+    assert frames[-1]["span"]["status"]["code"] == (2 if failure_at == "stages" else 1)

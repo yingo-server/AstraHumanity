@@ -74,7 +74,13 @@ def test_sensitive_assignment_names_remain_redacted(key):
 
 @pytest.mark.parametrize(
     "key",
-    ["encoding_aes_key", "wecomaibot_encoding_aes_key", "aes_key", "aeskey", "encodingAesKey"],
+    [
+        "encoding_aes_key",
+        "wecomaibot_encoding_aes_key",
+        "aes_key",
+        "aeskey",
+        "encodingAesKey",
+    ],
 )
 @pytest.mark.parametrize("enabled", [True, False])
 def test_aes_keys_are_redacted_in_configuration_and_logs(key, enabled):
@@ -84,7 +90,9 @@ def test_aes_keys_are_redacted_in_configuration_and_logs(key, enabled):
     redactor.collect(config)
     expected = "[REDACTED]" if enabled else secret
     assert redactor.redact(config) == {"platform": [{key: expected}]}
-    assert redactor.text(f"configured value: {secret}") == f"configured value: {expected}"
+    assert (
+        redactor.text(f"configured value: {secret}") == f"configured value: {expected}"
+    )
     assert DiagnosticRedactor(enabled=enabled).text(f'"{key}": "{secret}"') == (
         f'"{key}": [REDACTED]' if enabled else f'"{key}": "{secret}"'
     )
@@ -166,7 +174,10 @@ def test_stream_preserves_order_and_privacy_across_batches():
         + b"api_key=private-value\npeer=8.8.8.8\nlast line"
     )
     output = io.BytesIO()
-    assert DiagnosticRedactor().copy_log(io.BytesIO(content), output, len(content)) is False
+    assert (
+        DiagnosticRedactor().copy_log(io.BytesIO(content), output, len(content))
+        is False
+    )
     assert output.getvalue() == (
         prefix + b"[REDACTED]\napi_key=[REDACTED]\npeer=[PUBLIC_IP_1]\nlast line"
     )
@@ -189,13 +200,16 @@ def test_stream_time_range_keeps_boundaries_and_traceback_continuations(enabled)
     after = b"[2026-10-21 11:00:01.001] after\nnew traceback\n"
     content = b"undated preamble\n" + before + selected + after
     target = io.BytesIO()
-    assert DiagnosticRedactor(enabled=enabled).copy_log(
-        io.BytesIO(content),
-        target,
-        len(content),
-        start_time=int(datetime(2026, 10, 21, 11).timestamp()),
-        end_time=int(datetime(2026, 10, 21, 11, 0, 1).timestamp()),
-    ) is False
+    assert (
+        DiagnosticRedactor(enabled=enabled).copy_log(
+            io.BytesIO(content),
+            target,
+            len(content),
+            start_time=int(datetime(2026, 10, 21, 11).timestamp()),
+            end_time=int(datetime(2026, 10, 21, 11, 0, 1).timestamp()),
+        )
+        is False
+    )
     assert target.getvalue() == selected
 
 
@@ -243,9 +257,12 @@ def test_raw_time_range_preserves_long_lines_and_non_utf8_bytes(monkeypatch):
     content = selected + b"[2026-10-21 11:00:01] excluded\n"
     stamp = int(datetime(2026, 10, 21, 11).timestamp())
     target = io.BytesIO()
-    assert DiagnosticRedactor(enabled=False).copy_log(
-        io.BytesIO(content), target, len(content), start_time=stamp, end_time=stamp
-    ) is False
+    assert (
+        DiagnosticRedactor(enabled=False).copy_log(
+            io.BytesIO(content), target, len(content), start_time=stamp, end_time=stamp
+        )
+        is False
+    )
     assert target.getvalue() == selected
 
 

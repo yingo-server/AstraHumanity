@@ -242,10 +242,15 @@ def _sanitize_prompt_path_for_prompt(path: str) -> str:
     return f"{drive_prefix}{sanitized}"
 
 
+_MAX_PROMPT_DESCRIPTION_CHARS = 400
+
+
 def _sanitize_prompt_description(description: str) -> str:
     description = description.replace("`", "")
     description = _CONTROL_CHARS_RE.sub(" ", description)
     description = " ".join(description.split())
+    if len(description) > _MAX_PROMPT_DESCRIPTION_CHARS:
+        description = description[: _MAX_PROMPT_DESCRIPTION_CHARS - 1].rstrip() + "…"
     return description
 
 

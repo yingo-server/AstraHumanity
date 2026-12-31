@@ -80,7 +80,14 @@ class BackupService:
         self.backup_tasks: dict[str, dict] = {}
         self.backup_progress: dict[str, dict] = {}
         self._import_in_progress = False
+        self._bg_tasks: set[asyncio.Task] = set()
         self.chunked_uploads = ChunkedUploadService(self.chunks_dir)
+
+    def _spawn(self, coro) -> None:
+        """Create a background task that is strongly referenced until done."""
+        task = asyncio.create_task(coro)
+        self._bg_tasks.add(task)
+        task.add_done_callback(self._bg_tasks.discard)
 
     @staticmethod
     def _payload(data: object) -> dict[str, Any]:
@@ -271,9 +278,11 @@ class BackupService:
         }
 
     def export_backup(self) -> dict:
+        if self._import_in_progress:
+            raise BackupServiceError("导入任务进行中，暂不能导出，请稍后再试")
         task_id = str(uuid.uuid4())
         self._init_task(task_id, "export", "pending")
-        asyncio.create_task(self.background_export_task(task_id))
+        self._spawn(self.background_export_task(task_id))
         return {
             "task_id": task_id,
             "message": "export task created, processing in background",
@@ -499,7 +508,7 @@ class BackupService:
             missing="缺少 filename 参数",
         )
         confirmed = payload.get("confirmed", False)
-        if not confirmed:
+        if confirmed is not True:
             raise BackupServiceError(
                 "请先确认导入。导入将会清空并覆盖现有数据，此操作不可撤销。"
             )
@@ -514,7 +523,7 @@ class BackupService:
         task_id = str(uuid.uuid4())
         self._init_task(task_id, "import", "pending")
         try:
-            asyncio.create_task(self.background_import_task(task_id, zip_path))
+            self._spawn(self.background_import_task(task_id, zip_path))
         except BaseException:
             self._import_in_progress = False
             raise

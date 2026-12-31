@@ -48,7 +48,9 @@ async def test_profile_mutations_await_config_manager() -> None:
         lifecycle, runtime={"os": "windows", "sandbox": {"status": "unsupported"}}
     )
 
-    with pytest.raises(ValueError, match="Invalid local filesystem scope for member") as exc:
+    with pytest.raises(
+        ValueError, match="Invalid local filesystem scope for member"
+    ) as exc:
         await service.create_profile(
             "Invalid",
             {

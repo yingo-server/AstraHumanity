@@ -10,7 +10,9 @@ from astrbot.core.utils.trace_store import MAX_FRAME_BYTES, QUEUE_BYTES, TraceSt
 
 
 @pytest.mark.parametrize("body_bytes", [32, 1536 * 1024])
-def test_trace_queue_limits_bytes_without_frame_count_cap(tmp_path, monkeypatch, body_bytes):
+def test_trace_queue_limits_bytes_without_frame_count_cap(
+    tmp_path, monkeypatch, body_bytes
+):
     """Admit over 1024 small frames while bounding large frames by 128 MiB.
 
     Args:
@@ -42,7 +44,9 @@ def test_trace_queue_limits_bytes_without_frame_count_cap(tmp_path, monkeypatch,
         },
         "time_unix_nano": now,
     }
-    frame_bytes = len(json.dumps(packet, ensure_ascii=False, separators=(",", ":")).encode())
+    frame_bytes = len(
+        json.dumps(packet, ensure_ascii=False, separators=(",", ":")).encode()
+    )
     attempts = 1025 if body_bytes == 32 else QUEUE_BYTES // frame_bytes + 1
     expected = min(attempts, QUEUE_BYTES // frame_bytes)
     try:

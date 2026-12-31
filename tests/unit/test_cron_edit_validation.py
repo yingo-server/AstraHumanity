@@ -29,7 +29,9 @@ async def cron_store(tmp_path):
 
 @pytest.mark.parametrize("expression", ["not a cron", "60 9 * * *", "0 9 * * 8"])
 @pytest.mark.asyncio
-async def test_invalid_dashboard_edit_preserves_job_and_schedule(cron_store, expression):
+async def test_invalid_dashboard_edit_preserves_job_and_schedule(
+    cron_store, expression
+):
     """A rejected edit must not stop a previously working reminder.
 
     Args:

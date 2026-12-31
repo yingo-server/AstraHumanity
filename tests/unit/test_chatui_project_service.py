@@ -441,7 +441,9 @@ async def session_workspace_service(tmp_path, monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_session_workspace_files_follow_session_context(session_workspace_service):
+async def test_session_workspace_files_follow_session_context(
+    session_workspace_service,
+):
     """Listing, preview and download must use the same root as session tools.
 
     Args:
@@ -478,7 +480,9 @@ async def test_session_workspace_files_follow_session_context(session_workspace_
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("session_id", [None, "", "session-a", "session-b"])
-async def test_workspace_routes_use_session_query(session_workspace_service, session_id):
+async def test_workspace_routes_use_session_query(
+    session_workspace_service, session_id
+):
     """Keep legacy defaults and select explicit sessions through all file routes.
 
     Args:
@@ -547,7 +551,9 @@ async def test_non_session_workspace_ignores_session_query(
     )
     root.mkdir()
     (root / "output.txt").write_text("project content", encoding="utf-8")
-    session_root = default_workspace_root("webchat:FriendMessage:webchat!alice!session-a")
+    session_root = default_workspace_root(
+        "webchat:FriendMessage:webchat!alice!session-a"
+    )
     session_root.mkdir()
     (session_root / "other-session.txt").write_text("private content", encoding="utf-8")
 

@@ -576,9 +576,7 @@ async def test_decision_service_maps_choice_ids_and_applies_threshold():
                     confidence=0.8,
                 )
             },
-            {
-                "answer": DecisionBooleanAnswer(probability=0.6)
-            },
+            {"answer": DecisionBooleanAnswer(probability=0.6)},
         ]
     )
     manager = MagicMock()

@@ -137,7 +137,9 @@ async def test_deepseek_stt_request_uses_bearer_auth_and_only_multipart_file(
     assert captured["url"] == "https://api.deepseek.com/v1/tools/asr"
     assert captured["headers"]["Authorization"] == "Bearer secret-key"
     assert captured["headers"]["X-Trace-Id"] == "trace-123"
-    assert captured["headers"]["Content-Type"].startswith("multipart/form-data; boundary=")
+    assert captured["headers"]["Content-Type"].startswith(
+        "multipart/form-data; boundary="
+    )
     assert captured["body"].count(b'name="file"') == 1
     assert b'filename="audio.wav"' in captured["body"]
     assert b"Content-Type: audio/wav" in captured["body"]

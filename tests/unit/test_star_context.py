@@ -32,28 +32,30 @@ async def test_tool_loop_agent_keeps_system_prompt_free_of_network_policy(monkey
     runner = MagicMock()
     runner.reset = AsyncMock()
     runner.step_until_done = finished_steps
-    monkeypatch.setattr(
-        "astrbot.core.star.context.ToolLoopAgentRunner", lambda: runner
-    )
+    monkeypatch.setattr("astrbot.core.star.context.ToolLoopAgentRunner", lambda: runner)
     context = SimpleNamespace(
         provider_manager=SimpleNamespace(
             get_provider_by_id=AsyncMock(return_value=MagicMock(spec=Provider))
         ),
-        get_config=MagicMock(side_effect=AssertionError("Caller policy must not be used")),
+        get_config=MagicMock(
+            side_effect=AssertionError("Caller policy must not be used")
+        ),
     )
     agent_config = SimpleNamespace(
-        get_config=MagicMock(return_value={
-            "provider_settings": {
-                "computer_use_runtime": "local",
-                "computer_use_local_permissions": {
-                    "member": {
-                        "allow_execution": True,
-                        "allow_network": False,
-                        "filesystem_scope": "workspace",
-                    }
-                },
+        get_config=MagicMock(
+            return_value={
+                "provider_settings": {
+                    "computer_use_runtime": "local",
+                    "computer_use_local_permissions": {
+                        "member": {
+                            "allow_execution": True,
+                            "allow_network": False,
+                            "filesystem_scope": "workspace",
+                        }
+                    },
+                }
             }
-        }),
+        ),
     )
     tools = ToolSet([LocalExecuteShellTool(), LocalPythonTool(), ShellSessionTool()])
     await Context.tool_loop_agent(

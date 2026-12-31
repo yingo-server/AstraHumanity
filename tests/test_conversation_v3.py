@@ -208,7 +208,9 @@ async def test_failed_migration_keeps_legacy_data_and_can_retry(tmp_path, monkey
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("status", ["completed", "failed", "cancelled"])
-async def test_assistant_usage_survives_rebase_without_entering_context(database, status):
+async def test_assistant_usage_survives_rebase_without_entering_context(
+    database, status
+):
     conv = await database.create_conversation("umo", "p")
     store = database.conversation_store
     writer = ConversationEventWriter(store, await store.read(conv.conversation_id))
@@ -216,13 +218,26 @@ async def test_assistant_usage_survives_rebase_without_entering_context(database
     message = {"role": "assistant", "content": "partial"}
     if status != "completed":
         message["_no_save"] = True
-    writer.stage_messages([message], assistant={
-        "event_id": "response",
-        "metadata": {"status": status, "usage": {"input_tokens": 10, "output_tokens": 3}},
-    })
+    writer.stage_messages(
+        [message],
+        assistant={
+            "event_id": "response",
+            "metadata": {
+                "status": status,
+                "usage": {"input_tokens": 10, "output_tokens": 3},
+            },
+        },
+    )
     await writer.finish_turn(status)
-    assert (await store.read(writer.cid)).messages == ([message] if status == "completed" else [])
-    await store.append(writer.cid, [], history=[{"role": "user", "content": "replacement"}], origin="plugin")
+    assert (await store.read(writer.cid)).messages == (
+        [message] if status == "completed" else []
+    )
+    await store.append(
+        writer.cid,
+        [],
+        history=[{"role": "user", "content": "replacement"}],
+        origin="plugin",
+    )
     events = await store.events(writer.cid)
     recorded = [e for e in events if e.payload and "usage" in e.payload]
     assert len(recorded) == 1

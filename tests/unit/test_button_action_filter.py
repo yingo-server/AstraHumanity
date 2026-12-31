@@ -105,7 +105,6 @@ async def test_button_click_only_activates_button_handlers(monkeypatch):
     async def return_handlers(_event, handlers):
         return handlers
 
-
     interaction = ButtonInteraction(
         action_id="approve",
         interaction_id="interaction-1",

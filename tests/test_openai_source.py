@@ -1696,7 +1696,9 @@ async def test_query_stream_ends_with_final_response_when_output_is_cut_off(
                         "object": "chat.completion.chunk",
                         "created": 0,
                         "model": "gpt-4o-mini",
-                        "choices": [{"index": 0, "delta": delta or {}, "finish_reason": finish}],
+                        "choices": [
+                            {"index": 0, "delta": delta or {}, "finish_reason": finish}
+                        ],
                     }
                 )
                 if delta is None:
@@ -1710,7 +1712,10 @@ async def test_query_stream_ends_with_final_response_when_output_is_cut_off(
         return [
             r
             async for r in provider._query_stream(
-                payloads={"model": "gpt-4o-mini", "messages": [{"role": "user", "content": "hi"}]},
+                payloads={
+                    "model": "gpt-4o-mini",
+                    "messages": [{"role": "user", "content": "hi"}],
+                },
                 tools=tools,
             )
         ]
@@ -1720,7 +1725,19 @@ async def test_query_stream_ends_with_final_response_when_output_is_cut_off(
         res = await run(
             [
                 ({"role": "assistant", "content": "partial answer"}, None),
-                ({"tool_calls": [{"index": 0, "id": "c1", "type": "function", "function": {"name": "fn", "arguments": '{"k":'}}]}, None),
+                (
+                    {
+                        "tool_calls": [
+                            {
+                                "index": 0,
+                                "id": "c1",
+                                "type": "function",
+                                "function": {"name": "fn", "arguments": '{"k":'},
+                            }
+                        ]
+                    },
+                    None,
+                ),
                 (None, "length"),
             ],
             tools=ToolSet(),
@@ -1729,7 +1746,12 @@ async def test_query_stream_ends_with_final_response_when_output_is_cut_off(
         assert not res[-1].tools_call_name
 
         with pytest.raises(Exception, match="内容安全过滤"):
-            await run([({"role": "assistant", "content": "bad"}, None), (None, "content_filter")])
+            await run(
+                [
+                    ({"role": "assistant", "content": "bad"}, None),
+                    (None, "content_filter"),
+                ]
+            )
 
         with pytest.raises(EmptyModelOutputError):
             await run([({"role": "assistant", "content": "   "}, None), ({}, "stop")])

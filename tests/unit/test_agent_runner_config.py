@@ -435,9 +435,7 @@ def test_profile_migration_merges_runner_provider_source(
 
     assert loaded["agent"]["runtime"] == "dify"
     assert loaded["agent"]["config"]["dify_api_key"] == "source-key"
-    assert (
-        loaded["agent"]["config"]["dify_api_base"] == "https://example.test/v1"
-    )
+    assert loaded["agent"]["config"]["dify_api_base"] == "https://example.test/v1"
     assert "provider_source_id" not in loaded["agent"]["config"]
 
     assert finalize_config_migrations([default_config, loaded])

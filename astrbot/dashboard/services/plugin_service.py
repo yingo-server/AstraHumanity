@@ -188,15 +188,26 @@ class PluginService:
             pages = await serialize_pages(plugin)
             return plugin, logo_url, pages
 
+        selected = [
+            plugin
+            for plugin in plugins
+            if not plugin_name or plugin.name == plugin_name
+        ]
         results = await asyncio.gather(
-            *(
-                process_plugin(plugin)
-                for plugin in plugins
-                if not plugin_name or plugin.name == plugin_name
-            )
+            *(process_plugin(plugin) for plugin in selected),
+            return_exceptions=True,
         )
         payload = []
-        for plugin, logo_url, pages in results:
+        for plugin, result in zip(selected, results, strict=True):
+            if isinstance(result, BaseException):
+                logger.warning(
+                    "Failed to serialize plugin %s for list",
+                    plugin.name,
+                    exc_info=result,
+                )
+                logo_url, pages = None, []
+            else:
+                _, logo_url, pages = result
             payload.append(
                 {
                     **self.serialize_plugin_base(

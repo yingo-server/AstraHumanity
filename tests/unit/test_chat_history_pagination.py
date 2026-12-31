@@ -54,7 +54,12 @@ def test_v1_history_routes_keep_legacy_default_page_size():
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("page", "total", "has_row", "has_more"),
-    [(1, 0, False, False), (2, 3, True, True), (3, 3, True, False), (4, 3, False, False)],
+    [
+        (1, 0, False, False),
+        (2, 3, True, True),
+        (3, 3, True, False),
+        (4, 3, False, False),
+    ],
 )
 async def test_get_session_returns_complete_content_and_pagination_metadata(
     page, total, has_row, has_more
@@ -66,7 +71,12 @@ async def test_get_session_returns_complete_content_and_pagination_metadata(
             {
                 "type": "tool_call",
                 "tool_calls": [
-                    {"id": "tool-1", "name": "search", "arguments": {"q": "x"}, "result": "full tool result"}
+                    {
+                        "id": "tool-1",
+                        "name": "search",
+                        "arguments": {"q": "x"},
+                        "result": "full tool result",
+                    }
                 ],
             },
             {"type": "plain", "text": "intermediate answer"},

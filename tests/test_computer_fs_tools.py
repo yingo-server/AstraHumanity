@@ -590,12 +590,21 @@ async def test_isolation_failure_does_not_expand_workspace_file_access(
 ):
     """Keep both roles inside their saved file scope after execution is disabled."""
     _setup_local_fs_tools(monkeypatch, tmp_path)
-    monkeypatch.setattr(computer_util, "get_process_sandbox_status", lambda: {"status": status})
+    monkeypatch.setattr(
+        computer_util, "get_process_sandbox_status", lambda: {"status": status}
+    )
     outside = tmp_path / "outside.txt"
     outside.write_text("original secret", encoding="utf-8")
-    context = _make_context(role=role, local_permissions={role: {
-        "filesystem_scope": "workspace", "allow_execution": True, "allow_network": True,
-    }})
+    context = _make_context(
+        role=role,
+        local_permissions={
+            role: {
+                "filesystem_scope": "workspace",
+                "allow_execution": True,
+                "allow_network": True,
+            }
+        },
+    )
 
     result = await tool_type().call(context, path=str(outside), **arguments)
 
@@ -629,6 +638,7 @@ async def test_restricted_file_access_preserves_files_when_native_open_fails(
     workspace = _setup_local_fs_tools(monkeypatch, tmp_path)
     existing_file = workspace / "existing.txt"
     existing_file.write_text("original secret\n", encoding="utf-8")
+
     def unavailable_open(*args, **kwargs):
         raise PermissionError("Native workspace open denied")
 
@@ -637,7 +647,9 @@ async def test_restricted_file_access_preserves_files_when_native_open_fails(
     result = await tool_type().call(
         _make_context(
             role=role,
-            local_permissions={role: {"filesystem_scope": "workspace", "allow_execution": False}},
+            local_permissions={
+                role: {"filesystem_scope": "workspace", "allow_execution": False}
+            },
         ),
         **arguments,
     )
@@ -780,14 +792,18 @@ async def test_restricted_local_edit_reuses_first_opened_file(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("path", ["target.txt", None])
-@pytest.mark.parametrize("status", ["detected", "missing", "unavailable", "unsupported"])
+@pytest.mark.parametrize(
+    "status", ["detected", "missing", "unavailable", "unsupported"]
+)
 async def test_restricted_local_grep_uses_isolation_only_when_available(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path,
     path,
     status,
 ):
-    monkeypatch.setattr(computer_util, "get_process_sandbox_status", lambda: {"status": status})
+    monkeypatch.setattr(
+        computer_util, "get_process_sandbox_status", lambda: {"status": status}
+    )
     workspace = _setup_local_fs_tools(monkeypatch, tmp_path)
     (workspace / "target.txt").write_text("needle\n", encoding="utf-8")
     missing_root = tmp_path / "missing-temp"

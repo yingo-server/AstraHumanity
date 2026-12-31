@@ -20,7 +20,11 @@ from astrbot.dashboard.services.config_service import (
 
 def test_normalize_custom_headers_coerces_scalars_and_dedupes_case():
     headers = normalize_custom_headers(
-        {"X-Model": 1, "authorization": "Bearer first", "Authorization": "Bearer second"}
+        {
+            "X-Model": 1,
+            "authorization": "Bearer first",
+            "Authorization": "Bearer second",
+        }
     )
     assert headers == {"X-Model": "1", "Authorization": "Bearer second"}
 

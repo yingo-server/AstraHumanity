@@ -439,7 +439,7 @@ async def test_local_execution_obeys_file_tool_roots(
                     "allow_network": False,
                 }
             },
-        }
+        },
     }
     event = SimpleNamespace(
         role=role,

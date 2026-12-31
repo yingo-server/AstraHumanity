@@ -281,7 +281,9 @@ async def test_qq_reply_uploads_media(
     event = QQOfficialMessageEvent(
         message_str="",
         message_obj=abm,
-        platform_meta=PlatformMetadata(name="qq_official", description="test", id="test"),
+        platform_meta=PlatformMetadata(
+            name="qq_official", description="test", id="test"
+        ),
         session_id=abm.session_id,
         bot=SimpleNamespace(api=SimpleNamespace(post_group_message=AsyncMock())),
     )
@@ -345,7 +347,9 @@ async def test_qq_guild_button_reply_attaches_local_image(tmp_path: Path) -> Non
     event = QQOfficialMessageEvent(
         message_str="",
         message_obj=abm,
-        platform_meta=PlatformMetadata(name="qq_official", description="test", id="test"),
+        platform_meta=PlatformMetadata(
+            name="qq_official", description="test", id="test"
+        ),
         session_id=abm.session_id,
         bot=SimpleNamespace(api=SimpleNamespace(post_message=AsyncMock())),
     )

@@ -119,7 +119,10 @@ def test_matrix_respond_segmentation_gate(platform, private):
 def test_matrix_postprocess_enabled_check_independent_of_platform(platform, private):
     """Postprocess enablement must not depend on the platform/chat type."""
     cfg = {"newhuman": {"postprocess": {"enable": True}}}
-    star = SimpleNamespace(get_config=lambda umo=None: cfg, persona_manager=SimpleNamespace(service=object()))
+    star = SimpleNamespace(
+        get_config=lambda umo=None: cfg,
+        persona_manager=SimpleNamespace(service=object()),
+    )
     event = SimpleNamespace(
         unified_msg_origin=f"{platform}:{'friend' if private else 'group'}:1",
         get_platform_name=lambda: platform,
@@ -138,8 +141,16 @@ def test_openai_custom_extra_body_merges_source_and_model():
     from astrbot.core.provider.custom_config import merge_provider_custom_config
 
     merged = merge_provider_custom_config(
-        {"id": "s", "custom_headers": {"X-Title": "S"}, "custom_extra_body": {"a": {"b": 1}}},
-        {"id": "p", "custom_headers": {"x-title": "P"}, "custom_extra_body": {"a": {"c": 2}}},
+        {
+            "id": "s",
+            "custom_headers": {"X-Title": "S"},
+            "custom_extra_body": {"a": {"b": 1}},
+        },
+        {
+            "id": "p",
+            "custom_headers": {"x-title": "P"},
+            "custom_extra_body": {"a": {"c": 2}},
+        },
     )
     assert merged["custom_headers"] == {"x-title": "P"}
     assert merged["custom_extra_body"] == {"a": {"b": 1, "c": 2}}

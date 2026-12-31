@@ -679,7 +679,9 @@ class TestShipyardBooter:
     @pytest.mark.asyncio
     async def test_shipyard_booter_init(self):
         """Test ShipyardBooter initialization."""
-        with patch("astrbot.core.astr_agent_runtime.computer.booters.shipyard.ShipyardClient"):
+        with patch(
+            "astrbot.core.astr_agent_runtime.computer.booters.shipyard.ShipyardClient"
+        ):
             from astrbot.core.astr_agent_runtime.computer.booters.shipyard import (
                 ShipyardBooter,
             )

@@ -61,7 +61,6 @@ async def test_waking_check_enforces_api_key_admin_authorization(
     async def return_handlers(_event, handlers):
         return handlers
 
-
     await stage.process(event)
 
     assert event.role == expected_role

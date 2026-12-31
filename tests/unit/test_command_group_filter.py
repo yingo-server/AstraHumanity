@@ -87,7 +87,6 @@ async def test_admin_group_only_blocks_its_own_commands(message, blocked, monkey
     async def return_handlers(_event, handlers):
         return handlers
 
-
     stage = WakingCheckStage()
     stage.ctx = SimpleNamespace(
         astrbot_config={

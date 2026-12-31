@@ -1997,7 +1997,9 @@ async def test_plugin_view_list_issues_a_scoped_icon_url(
     assert response.headers["x-content-type-options"] == "nosniff"
     assert "sandbox" in response.headers["content-security-policy"]
 
-    other_page = icon_url.replace(f"/views/{PLUGIN_PAGE_DEMO_PAGE_NAME}/", "/views/other/")
+    other_page = icon_url.replace(
+        f"/views/{PLUGIN_PAGE_DEMO_PAGE_NAME}/", "/views/other/"
+    )
     assert (await client.get(other_page)).status_code == 401
     asset_url = icon_url.replace("/icon/", "/_t/") + "/app.js"
     assert (await client.get(asset_url)).status_code == 401
@@ -2007,7 +2009,13 @@ async def test_plugin_view_list_issues_a_scoped_icon_url(
 
 @pytest.mark.parametrize(
     "icon_path",
-    ["missing.svg", "../outside.svg", "C:/outside.svg", "pages/bridge-demo/app.js", "linked.svg"],
+    [
+        "missing.svg",
+        "../outside.svg",
+        "C:/outside.svg",
+        "pages/bridge-demo/app.js",
+        "linked.svg",
+    ],
 )
 @pytest.mark.asyncio
 async def test_plugin_view_icon_rejects_unavailable_files(
@@ -2029,7 +2037,9 @@ async def test_plugin_view_icon_rejects_unavailable_files(
                 pytest.skip("symlink creation is not permitted on this platform")
             raise
 
-    registered_plugin_page.views = [ViewSpec(name=PLUGIN_PAGE_DEMO_PAGE_NAME, icon=icon_path)]
+    registered_plugin_page.views = [
+        ViewSpec(name=PLUGIN_PAGE_DEMO_PAGE_NAME, icon=icon_path)
+    ]
     client = app.test_client()
     view = await client.get(
         f"/api/v1/plugins/{PLUGIN_PAGE_DEMO_NAME}/views/{PLUGIN_PAGE_DEMO_PAGE_NAME}",
@@ -2524,22 +2534,33 @@ async def test_dashboard_ssl_missing_cert_and_key_falls_back_to_http(
 
 @pytest.mark.asyncio
 async def test_agent_config_accepts_default_persona(
-    app: FastAPIAppAdapter, authenticated_header: dict,
+    app: FastAPIAppAdapter,
+    authenticated_header: dict,
 ):
     test_client = app.test_client()
     response = await test_client.post(
         "/api/v1/agent-configs",
-        json={"name": "planner", "runtime": "astrbot", "config": {"persona": {"persona_id": "default"}}},
+        json={
+            "name": "planner",
+            "runtime": "astrbot",
+            "config": {"persona": {"persona_id": "default"}},
+        },
         headers=authenticated_header,
     )
     assert response.status_code == 200
     saved = (await response.get_json())["data"]
     try:
-        response = await test_client.get(f"/api/v1/agent-configs/{saved['config_id']}", headers=authenticated_header)
+        response = await test_client.get(
+            f"/api/v1/agent-configs/{saved['config_id']}", headers=authenticated_header
+        )
         assert response.status_code == 200
-        assert (await response.get_json())["data"]["config"]["persona"]["persona_id"] == "default"
+        assert (await response.get_json())["data"]["config"]["persona"][
+            "persona_id"
+        ] == "default"
     finally:
-        await test_client.delete(f"/api/v1/agent-configs/{saved['config_id']}", headers=authenticated_header)
+        await test_client.delete(
+            f"/api/v1/agent-configs/{saved['config_id']}", headers=authenticated_header
+        )
 
 
 @pytest.mark.asyncio

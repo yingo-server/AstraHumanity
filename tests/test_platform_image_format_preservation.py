@@ -29,8 +29,7 @@ async def test_satori_image_data_url_preserves_mime_type(
     image_buffer = BytesIO()
     PILImage.new(mode, (2, 2), color).save(image_buffer, format=image_format)
     image_ref = (
-        f"data:{mime_type};base64,"
-        + base64.b64encode(image_buffer.getvalue()).decode()
+        f"data:{mime_type};base64," + base64.b64encode(image_buffer.getvalue()).decode()
     )
 
     result = await SatoriPlatformEvent._convert_component_to_satori_static(

@@ -49,7 +49,9 @@ async def test_persona_resolution_occurs_in_native_runtime(environment, persona_
     assert session.conversation.instructions == (
         "Persona instructions" if persona_id == "default" else "Parent instructions"
     )
-    assert session.conversation.tools == (None if persona_id == "default" else ["tool_a"])
+    assert session.conversation.tools == (
+        None if persona_id == "default" else ["tool_a"]
+    )
     assert dump_messages(session.conversation.initial_dialogs) == (
         dialogs if persona_id == "default" else []
     )

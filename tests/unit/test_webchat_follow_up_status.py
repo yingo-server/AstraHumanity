@@ -130,7 +130,9 @@ def segmented_reply_context(tmp_path: Path) -> PipelineContext:
         ),
         pytest.param("收到。你呢？我到了！", ["收到", "你呢？我到了！"], id="tone"),
         pytest.param(
-            "AstrBot插件快乐版本v4.30.0。\nAll good.  \n", ["AstrBot插件快乐版本v4.30.0", "All good"], id="whitespace"
+            "AstrBot插件快乐版本v4.30.0。\nAll good.  \n",
+            ["AstrBot插件快乐版本v4.30.0", "All good"],
+            id="whitespace",
         ),
         pytest.param(
             "看[这里。下一条。", ["看[这里", "下一条"], id="unmatched-bracket"

@@ -88,7 +88,6 @@ async def test_waking_stage_records_only_awakened_events(monkeypatch):
     async def return_handlers(_event, handlers):
         return handlers
 
-
     ignored_event = make_group_event("group-1", "Engineering", "hello")
     await stage.process(ignored_event)
     assert stage._umo_auto_name_recorder._writer_task is None

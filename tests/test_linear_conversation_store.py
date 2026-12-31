@@ -27,7 +27,6 @@ async def test_unfinished_executions_protect_only_their_required_baseline(databa
                 "type": "turn.started",
                 "payload": {"base_leaf_event_id": "message"},
             },
-
         ],
     )
     second = (

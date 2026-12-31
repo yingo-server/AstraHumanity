@@ -316,7 +316,9 @@ async def test_kook_standalone_media_enters_event_pipeline(
         "astrbot.core.platform.sources.kook.kook_adapter.KookRolesRecord",
         mock_kook_roles_record,
     )
-    media_resolver = Mock(side_effect=AssertionError("Media must be resolved after queuing"))
+    media_resolver = Mock(
+        side_effect=AssertionError("Media must be resolved after queuing")
+    )
     monkeypatch.setattr(
         "astrbot.core.platform.sources.kook.kook_adapter.MediaResolver",
         media_resolver,

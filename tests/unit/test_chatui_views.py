@@ -50,7 +50,9 @@ from astrbot.dashboard.services.plugin_service import PluginService
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("with_pages", [False, True])
-@pytest.mark.parametrize("target", ["chat_message", "chat_workbench", "chat_workbench_with_launcher"])
+@pytest.mark.parametrize(
+    "target", ["chat_message", "chat_workbench", "chat_workbench_with_launcher"]
+)
 async def test_sidebar_plugin_list_excludes_chat_views(
     views, tmp_path, with_pages, target
 ):
@@ -90,7 +92,9 @@ async def test_sidebar_plugin_list_excludes_chat_views(
 
 
 def test_view_targets_default_to_legacy_page_and_validate_page_actions():
-    spec = interactive_ui.ViewSpec(name="counter",)
+    spec = interactive_ui.ViewSpec(
+        name="counter",
+    )
     assert spec.target == "plugin_page"
     with pytest.raises(ValueError):
         interactive_ui.ViewSpec(name="counter", target="sidebar")
@@ -583,7 +587,9 @@ async def test_concurrent_actions_only_reserve_once(views):
 @pytest.mark.asyncio
 @pytest.mark.parametrize("fail", [False, True])
 @pytest.mark.parametrize("platform_id", ["webchat", "custom_im"])
-async def test_callback_commit_and_ack_precede_model_generation(views, fail, platform_id):
+async def test_callback_commit_and_ack_precede_model_generation(
+    views, fail, platform_id
+):
     store, event, plugin, record = views
     if platform_id == "custom_im":
         message = event.message_obj
@@ -920,12 +926,19 @@ async def test_workbench_catalog_only_exposes_enabled_launcher_views(views, tmp_
         plugin_store_path=tmp_path.parent,
         context=SimpleNamespace(get_all_stars=lambda: [plugin]),
     )
-    pages = PluginPageService(manager, config={"dashboard": {"jwt_secret": "workbench-unit-test-secret-long-enough"}})
+    pages = PluginPageService(
+        manager,
+        config={"dashboard": {"jwt_secret": "workbench-unit-test-secret-long-enough"}},
+    )
     app = FastAPI()
     app.state.services = SimpleNamespace(plugin_pages=pages)
-    app.dependency_overrides[chat_routes.require_chat_scope] = lambda: AuthContext(username="alice", scopes=["chat"], via="jwt")
+    app.dependency_overrides[chat_routes.require_chat_scope] = lambda: AuthContext(
+        username="alice", scopes=["chat"], via="jwt"
+    )
     app.include_router(chat_routes.router, prefix="/api/v1")
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    ) as client:
         catalog = (await client.get("/api/v1/chat/workbench/views")).json()["data"]
         assert len(catalog) == 1
         assert catalog[0]["title"] == "Context usage"
@@ -962,19 +975,41 @@ async def test_metadata_labels_reach_sidebar_and_initial_context(views, tmp_path
     spec.actions = []
     spec.title = "Default title"
     spec.description = "Default description"
-    plugin.i18n = {"en-US": {"views": {"results": {"title": "Translated"}}, "pages": {"results": {"title": "Legacy"}}}}
-    manager = SimpleNamespace(plugin_store_path=tmp_path.parent, context=SimpleNamespace(get_all_stars=lambda: [plugin]))
+    plugin.i18n = {
+        "en-US": {
+            "views": {"results": {"title": "Translated"}},
+            "pages": {"results": {"title": "Legacy"}},
+        }
+    }
+    manager = SimpleNamespace(
+        plugin_store_path=tmp_path.parent,
+        context=SimpleNamespace(get_all_stars=lambda: [plugin]),
+    )
     pages = PluginPageService(manager, config={"dashboard": {"jwt_secret": "x" * 32}})
     entry = await pages.serialize_plugin_page(plugin, "results")
     assert entry["title"] == "Default title"
     assert entry["description"] == "Default description"
-    token = pages.issue_plugin_page_asset_token(plugin_name=plugin.name, view_name="results", username="alice", locale="fr-FR")
-    context = pages.build_initial_context(asset_token=token, locale="fr-FR", theme="dark")
+    token = pages.issue_plugin_page_asset_token(
+        plugin_name=plugin.name, view_name="results", username="alice", locale="fr-FR"
+    )
+    context = pages.build_initial_context(
+        asset_token=token, locale="fr-FR", theme="dark"
+    )
     assert context["pageTitle"] == "Translated"
     del plugin.i18n["en-US"]["views"]
-    assert pages.build_initial_context(asset_token=token, locale="fr-FR", theme=None)["pageTitle"] == "Legacy"
+    assert (
+        pages.build_initial_context(asset_token=token, locale="fr-FR", theme=None)[
+            "pageTitle"
+        ]
+        == "Legacy"
+    )
     plugin.i18n = {}
-    assert pages.build_initial_context(asset_token=token, locale="fr-FR", theme=None)["pageTitle"] == "Default title"
+    assert (
+        pages.build_initial_context(asset_token=token, locale="fr-FR", theme=None)[
+            "pageTitle"
+        ]
+        == "Default title"
+    )
 
 
 @pytest.mark.asyncio
@@ -983,12 +1018,21 @@ async def test_default_message_titles_keep_metadata_for_live_localization(views)
     spec = plugin.views[0]
     spec.target = "chat_workbench_with_launcher"
     spec.title = "Default title"
-    plugin.i18n = {"en-US": {"views": {"results": {"title": "Translated"}}, "metadata": {"secret": "Unrelated"}}}
-    await core_views.emit_view(event, __name__, event.view_result(name="results", data={}, text="Opened"))
+    plugin.i18n = {
+        "en-US": {
+            "views": {"results": {"title": "Translated"}},
+            "metadata": {"secret": "Unrelated"},
+        }
+    }
+    await core_views.emit_view(
+        event, __name__, event.view_result(name="results", data={}, text="Opened")
+    )
     part = await serialize_webchat_view(
         event.send.await_args.args[0].chain[0], "session-1", "webchat"
     )
     assert part["title"] == ""
     assert part["view_metadata"]["title"] == "Default title"
-    assert part["view_metadata"]["i18n"]["en-US"] == {"views": {"results": {"title": "Translated"}}}
+    assert part["view_metadata"]["i18n"]["en-US"] == {
+        "views": {"results": {"title": "Translated"}}
+    }
     assert store.get(part["id"])["name"] == "results"
