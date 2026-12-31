@@ -150,6 +150,7 @@ def _copy_provider_config(
 def _migrate_agent_runner_config(
     config: dict[str, Any],
     fallback_config: dict[str, Any] | None = None,
+    resolve_provider_references: bool = True,
 ) -> bool:
     """Migrate legacy Agent Runner fields in one core configuration.
 
@@ -253,21 +254,22 @@ def _migrate_agent_runner_config(
                 if provider.get("provider_type") != "agent_runner"
                 and _get_provider_runner_type(provider) is None
             }
-            if (
-                runner_config["model"]["provider_id"]
-                not in available_model_provider_ids
-            ):
-                runner_config["model"]["provider_id"] = ""
-            runner_config["model"]["fallback_provider_ids"] = [
-                provider_id
-                for provider_id in runner_config["model"]["fallback_provider_ids"]
-                if provider_id in available_model_provider_ids
-            ]
-            if (
-                runner_config["compression"]["provider_id"]
-                not in available_model_provider_ids
-            ):
-                runner_config["compression"]["provider_id"] = ""
+            if resolve_provider_references:
+                if (
+                    runner_config["model"]["provider_id"]
+                    not in available_model_provider_ids
+                ):
+                    runner_config["model"]["provider_id"] = ""
+                runner_config["model"]["fallback_provider_ids"] = [
+                    provider_id
+                    for provider_id in runner_config["model"]["fallback_provider_ids"]
+                    if provider_id in available_model_provider_ids
+                ]
+                if (
+                    runner_config["compression"]["provider_id"]
+                    not in available_model_provider_ids
+                ):
+                    runner_config["compression"]["provider_id"] = ""
         else:
             provider_id = provider_settings.get(
                 _LEGACY_AGENT_RUNNER_PROVIDER_ID_KEYS[runner_type], ""
@@ -378,6 +380,7 @@ def migrate_config_on_load(config: dict[str, Any], config_path: Path) -> bool:
         )
         changed = True
     fallback_config = None
+    default_load_failed = False
     resolved_path = config_path.resolve()
     profile_root = Path(get_astrbot_config_path()).resolve()
     if resolved_path.is_relative_to(profile_root):
@@ -388,6 +391,7 @@ def migrate_config_on_load(config: dict[str, Any], config_path: Path) -> bool:
             if isinstance(loaded_default, dict):
                 fallback_config = loaded_default
         except (OSError, json.JSONDecodeError) as exc:
+            default_load_failed = True
             logger.warning(
                 "Failed to load default configuration while migrating %s: %s",
                 resolved_path,
@@ -402,7 +406,16 @@ def migrate_config_on_load(config: dict[str, Any], config_path: Path) -> bool:
         elif isinstance(fallback_config, dict):
             legacy_subagents = fallback_config.get("subagent_orchestrator", {})
     if "agent" not in config:
-        changed = _migrate_agent_runner_config(config, fallback_config) or changed
+        # A transient failure to read the default config must not be turned into
+        # a permanent rewrite that clears this profile's provider references.
+        changed = (
+            _migrate_agent_runner_config(
+                config,
+                fallback_config,
+                resolve_provider_references=not default_load_failed,
+            )
+            or changed
+        )
         previous = config.pop("agent_runner")
         runtime = previous["runner_type"]
         config["agent"] = {
@@ -441,8 +454,12 @@ def migrate_config_on_load(config: dict[str, Any], config_path: Path) -> bool:
         changed = True
     config_version = config.get("config_version")
     if not isinstance(config_version, int) or config_version < 5:
-        provider_settings = config.get("provider_settings", {})
+        provider_settings = config.get("provider_settings")
+        if not isinstance(provider_settings, dict):
+            provider_settings = {}
         permissions = provider_settings.get("computer_use_local_permissions", {})
+        if not isinstance(permissions, dict):
+            permissions = {}
         if (
             platform.system() == "Windows"
             and isinstance(permissions, dict)
