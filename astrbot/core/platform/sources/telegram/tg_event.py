@@ -828,6 +828,7 @@ class TelegramPlatformEvent(AstrMessageEvent):
         delta = ""
         current_content = ""
         message_id = None
+        chunk_start = 0  # 当前消息已承载的 delta 起点（超过单条上限后开新消息）
         last_edit_time = 0  # 上次编辑消息的时间
         throttle_interval = 0.6  # 编辑消息的间隔时间 (秒)
         last_chat_action_time = 0  # 上次发送 chat action 的时间
@@ -865,7 +866,8 @@ class TelegramPlatformEvent(AstrMessageEvent):
             )
 
             # 编辑或发送消息
-            if message_id and len(delta) <= self.MAX_MESSAGE_LENGTH:
+            if message_id and len(delta) - chunk_start <= self.MAX_MESSAGE_LENGTH:
+                segment = delta[chunk_start:]
                 current_time = asyncio.get_running_loop().time()
                 time_since_last_edit = current_time - last_edit_time
 
@@ -876,34 +878,63 @@ class TelegramPlatformEvent(AstrMessageEvent):
                         last_chat_action_time = current_time
                     try:
                         await self.client.edit_message_text(
-                            text=delta,
+                            text=segment,
                             chat_id=payload["chat_id"],
                             message_id=message_id,
                         )
-                        current_content = delta
+                        current_content = segment
                     except Exception as e:
                         logger.warning(f"编辑消息失败(streaming): {e!s}")
                     last_edit_time = asyncio.get_running_loop().time()
             else:
-                current_time = asyncio.get_running_loop().time()
-                if current_time - last_chat_action_time >= chat_action_interval:
-                    await self._ensure_typing(user_name, message_thread_id)
-                    last_chat_action_time = current_time
+                # 当前消息已满（或尚未发送）：仅把溢出的增量作为新消息发送
                 try:
-                    msg = await self.client.send_message(
-                        text=delta, **cast(Any, payload)
-                    )
-                    current_content = delta
+                    if message_id is None:
+                        segment = delta[chunk_start:][: self.MAX_MESSAGE_LENGTH]
+                        current_time = asyncio.get_running_loop().time()
+                        if current_time - last_chat_action_time >= chat_action_interval:
+                            await self._ensure_typing(user_name, message_thread_id)
+                            last_chat_action_time = current_time
+                        msg = None
+                        try:
+                            msg = await self.client.send_message(
+                                text=segment, **cast(Any, payload)
+                            )
+                            current_content = segment
+                        except Exception as e:
+                            logger.warning(f"发送消息失败(streaming): {e!s}")
+                        chunk_start += len(segment)
+                        message_id = msg.message_id if msg is not None else None
+                        last_edit_time = asyncio.get_running_loop().time()
+                    while len(delta) - chunk_start > self.MAX_MESSAGE_LENGTH:
+                        # 封口当前消息（已含满额内容），再为新分段开一条新消息
+                        chunk_start += self.MAX_MESSAGE_LENGTH
+                        segment = delta[
+                            chunk_start : chunk_start + self.MAX_MESSAGE_LENGTH
+                        ]
+                        current_time = asyncio.get_running_loop().time()
+                        if current_time - last_chat_action_time >= chat_action_interval:
+                            await self._ensure_typing(user_name, message_thread_id)
+                            last_chat_action_time = current_time
+                        msg = None
+                        try:
+                            msg = await self.client.send_message(
+                                text=segment, **cast(Any, payload)
+                            )
+                            current_content = segment
+                        except Exception as e:
+                            logger.warning(f"发送消息失败(streaming): {e!s}")
+                        message_id = msg.message_id if msg is not None else None
+                        last_edit_time = asyncio.get_running_loop().time()
                 except Exception as e:
                     logger.warning(f"发送消息失败(streaming): {e!s}")
-                message_id = msg.message_id
-                last_edit_time = asyncio.get_running_loop().time()
 
         try:
-            if delta and current_content != delta:
+            final_segment = delta[chunk_start:]
+            if final_segment and message_id and current_content != final_segment:
                 try:
                     markdown_text = telegramify_markdown.markdownify(
-                        delta,
+                        final_segment,
                     )
                     await self.client.edit_message_text(
                         text=markdown_text,
@@ -914,7 +945,7 @@ class TelegramPlatformEvent(AstrMessageEvent):
                 except Exception as e:
                     logger.warning(f"Markdown转换失败，使用普通文本: {e!s}")
                     await self.client.edit_message_text(
-                        text=delta,
+                        text=final_segment,
                         chat_id=payload["chat_id"],
                         message_id=message_id,
                     )

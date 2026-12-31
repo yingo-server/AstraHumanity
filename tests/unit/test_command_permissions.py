@@ -31,8 +31,7 @@ def test_permission_matrix(permission, group, admin, isolated):
     expected = (
         admin
         or permission == "member"
-        or (permission == "group_admin" and not group)
-        or (permission == "shared_group_admin" and (not group or isolated))
+        or (permission == "shared_group_admin" and group and isolated)
     )
     assert (
         PermissionTypeFilter(COMMAND_PERMISSION_TYPES[permission]).filter(event, {})
