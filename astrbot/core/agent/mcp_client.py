@@ -2,6 +2,7 @@ import asyncio
 import copy
 import hashlib
 import importlib.metadata as importlib_metadata
+import inspect
 import logging
 import os
 import re
@@ -256,6 +257,14 @@ def validate_mcp_stdio_config(config: dict) -> None:
     """Validate stdio MCP config before any subprocess can be spawned."""
     cfg = _prepare_config(config.copy())
     if "url" in cfg:
+        url = cfg.get("url")
+        if not isinstance(url, str) or not url.strip():
+            raise ValueError("MCP HTTP server requires a non-empty url.")
+        parsed = httpx.URL(url)
+        if parsed.scheme not in ("http", "https") or not parsed.host:
+            raise ValueError(
+                f"MCP HTTP server url must be http(s) with a host: {url!r}"
+            )
         return
 
     command = cfg.get("command")
@@ -734,8 +743,19 @@ class MCPClient:
         else:
             validate_mcp_stdio_config(cfg)
             cfg = _prepare_stdio_env(cfg)
+            stdio_kwargs = {
+                "command": cfg["command"],
+                "args": list(cfg.get("args") or []),
+                "env": cfg.get("env"),
+                "cwd": cfg.get("cwd"),
+                "encoding": cfg.get("encoding", "utf-8"),
+                "encoding_error_handler": cfg.get("encoding_error_handler", "strict"),
+            }
+            # Only forward fields this mcp SDK version actually understands;
+            # an unknown key would raise TypeError and the server could not start.
+            allowed = set(inspect.signature(mcp.StdioServerParameters).parameters)
             server_params = mcp.StdioServerParameters(
-                **cfg,
+                **{k: v for k, v in stdio_kwargs.items() if k in allowed}
             )
 
             def callback(msg: str | mcp.types.LoggingMessageNotificationParams) -> None:

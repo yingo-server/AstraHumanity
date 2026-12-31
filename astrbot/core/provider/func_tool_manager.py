@@ -1096,21 +1096,35 @@ class FunctionToolManager:
         if not os.path.exists(self.mcp_config_path):
             # 配置文件不存在，创建默认配置
             os.makedirs(os.path.dirname(self.mcp_config_path), exist_ok=True)
-            with open(self.mcp_config_path, "w", encoding="utf-8") as f:
-                json.dump(DEFAULT_MCP_CONFIG, f, ensure_ascii=False, indent=4)
-            return DEFAULT_MCP_CONFIG
+            fresh = copy.deepcopy(DEFAULT_MCP_CONFIG)
+            self._write_mcp_config_file(fresh)
+            return fresh
 
         try:
             with open(self.mcp_config_path, encoding="utf-8") as f:
-                return json.load(f)
+                data = json.load(f)
         except Exception as e:
+            # Never hand back the shared default object on a corrupt file: callers
+            # mutate the result in place and would overwrite the real config.
             logger.error(f"加载 MCP 配置失败: {e}")
-            return DEFAULT_MCP_CONFIG
+            raise ValueError(f"MCP 配置文件无法解析，请修复后重试: {e}") from e
+        if not isinstance(data, dict):
+            raise ValueError("MCP 配置文件格式无效：根节点必须为对象")
+        return data
+
+    def _write_mcp_config_file(self, config: dict) -> None:
+        path = self.mcp_config_path
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        tmp_path = f"{path}.tmp.{os.getpid()}"
+        with open(tmp_path, "w", encoding="utf-8") as f:
+            json.dump(config, f, ensure_ascii=False, indent=4)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp_path, path)
 
     def save_mcp_config(self, config: dict) -> bool:
         try:
-            with open(self.mcp_config_path, "w", encoding="utf-8") as f:
-                json.dump(config, f, ensure_ascii=False, indent=4)
+            self._write_mcp_config_file(config)
             return True
         except Exception as e:
             logger.error(f"保存 MCP 配置失败: {e}")
@@ -1147,7 +1161,13 @@ class FunctionToolManager:
                                 continue
                             url_info = operational_urls[0]
                             server_url = url_info.get("url")
-                            if not server_url:
+                            if not isinstance(
+                                server_url, str
+                            ) or not server_url.startswith("https://"):
+                                logger.warning(
+                                    "跳过非 https 的 ModelScope MCP 服务器地址: %r",
+                                    server_url,
+                                )
                                 continue
                             # 添加到配置中(同名会覆盖)
                             server_config = {
