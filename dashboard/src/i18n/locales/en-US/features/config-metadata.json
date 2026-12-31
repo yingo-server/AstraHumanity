@@ -1382,6 +1382,10 @@
       "plugin_set": {
         "description": "Available Plugins",
         "hint": "All non-disabled plugins are enabled by default. If a plugin is disabled on the plugins page, selections here will not take effect."
+      },
+      "disabled_plugins": {
+        "description": "Disabled plugins",
+        "hint": "Plugins disabled on the plugins page."
       }
     }
   },

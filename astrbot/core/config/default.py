@@ -5014,7 +5014,8 @@ CONFIG_METADATA_3 = {
                     },
                     "plugin_set": {
                         "description": "可用插件",
-                        "type": "bool",
+                        "type": "list",
+                        "items": {"type": "string"},
                         "hint": "默认启用全部未被禁用的插件。若插件在插件页面被禁用，则此处的选择不会生效。",
                         "_special": "select_plugin_set",
                     },
