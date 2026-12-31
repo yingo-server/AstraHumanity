@@ -226,6 +226,9 @@ class BackupService:
                 with open(file_path, "rb") as archive_file:
                     with zipfile.ZipFile(archive_file, "r") as archive:
                         if "manifest.json" in archive.namelist():
+                            info = archive.getinfo("manifest.json")
+                            if info.file_size > 8 * 1024 * 1024:
+                                raise BackupServiceError("manifest.json 过大")
                             manifest = json.loads(
                                 archive.read("manifest.json").decode("utf-8")
                             )
