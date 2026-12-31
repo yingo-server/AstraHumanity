@@ -733,12 +733,20 @@ class AstrBotImporter:
                 raise ValueError(f"Backup archive contains duplicate entry: {name}")
             seen_names.add(name)
 
-        if "checksums" not in manifest or manifest["checksums"] is None:
+        exported = manifest.get("origin", "uploaded") == "exported"
+        checksums = manifest.get("checksums")
+        if checksums is None:
+            if exported:
+                # Archives produced by this instance always carry a checksum
+                # table; a missing table means the integrity section was
+                # stripped and the archive must not be trusted.
+                raise ValueError("Exported backup archive is missing checksum metadata")
             return
-        checksums = manifest["checksums"]
         if not isinstance(checksums, dict):
             raise ValueError("Invalid checksums metadata in manifest.json")
         if not checksums:
+            if exported:
+                raise ValueError("Exported backup archive is missing checksum metadata")
             return
 
         for archive_path, expected in checksums.items():

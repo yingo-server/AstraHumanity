@@ -1718,8 +1718,17 @@ class ChatService:
     async def delete_attachments(self, attachment_ids: list[str]) -> None:
         try:
             attachments = await self.db.get_attachments(attachment_ids)
+            attachments_dir = Path(self.attachments_dir).resolve(strict=False)
             for attachment in attachments:
                 if not os.path.exists(attachment.path):
+                    continue
+                resolved = Path(attachment.path).resolve(strict=False)
+                if not resolved.is_relative_to(attachments_dir):
+                    # Never delete files outside the managed attachments directory,
+                    # even if a bad row (import/plugin) points there.
+                    logger.warning(
+                        f"Refusing to delete attachment outside attachments dir: {attachment.path}"
+                    )
                     continue
                 try:
                     os.remove(attachment.path)
