@@ -8,6 +8,7 @@ import os
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from astrbot.core import logger
 from astrbot.core.knowledge_base.kb_db_sqlite import KBSQLiteDatabase
 from astrbot.core.knowledge_base.retrieval.tokenizer import (
     load_stopwords,
@@ -77,10 +78,17 @@ class SparseRetriever:
             if not vec_db:
                 continue
             top_k_sparse = kb_options.get(kb_id, {}).get("top_k_sparse", 50)
-            result = await vec_db.document_storage.search_sparse(
-                query_tokens=query_tokens,
-                limit=top_k_sparse,
-            )
+            try:
+                result = await vec_db.document_storage.search_sparse(
+                    query_tokens=query_tokens,
+                    limit=top_k_sparse,
+                )
+            except Exception as exc:
+                # One broken FTS index must not fail retrieval for every KB.
+                logger.warning(
+                    "Sparse retrieval failed for knowledge base %s: %s", kb_id, exc
+                )
+                result = None
             if result is None:
                 fallback_kb_ids.append(kb_id)
                 continue
@@ -127,9 +135,18 @@ class SparseRetriever:
             vec_db: FaissVecDB | None = kb_options.get(kb_id, {}).get("vec_db")
             if not vec_db:
                 continue
-            for doc in await vec_db.document_storage.get_documents(
-                metadata_filters={}, limit=None, offset=None
-            ):
+            try:
+                documents = await vec_db.document_storage.get_documents(
+                    metadata_filters={}, limit=None, offset=None
+                )
+            except Exception as exc:
+                logger.warning(
+                    "BM25 fallback failed to load documents for knowledge base %s: %s",
+                    kb_id,
+                    exc,
+                )
+                continue
+            for doc in documents:
                 chunk_md = json.loads(doc["metadata"])
                 results.append(
                     SparseResult(

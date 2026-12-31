@@ -189,3 +189,31 @@ async def test_sparse_retriever_bm25_fallback_tokenizes_query_once(monkeypatch):
 
     assert [result.chunk_id for result in results] == ["chunk-3"]
     assert tokenized_inputs.count("grape") == 1
+
+
+class RaisingStorage:
+    async def search_sparse(self, query_tokens: list[str], limit: int):
+        raise RuntimeError("fts index corrupted")
+
+    async def get_documents(self, *args, **kwargs):
+        raise RuntimeError("fts index corrupted")
+
+
+@pytest.mark.asyncio
+async def test_sparse_retriever_isolates_per_kb_failures():
+    """A broken FTS index in one KB must not fail retrieval for the others."""
+    broken_vec_db = SimpleNamespace(document_storage=RaisingStorage())
+    healthy_storage = FTSStorage()
+    healthy_vec_db = SimpleNamespace(document_storage=healthy_storage)
+    retriever = SparseRetriever(kb_db=None)
+    results = await retriever.retrieve(
+        query="apple",
+        kb_ids=["kb-broken", "kb-ok"],
+        kb_options={
+            "kb-broken": {"vec_db": broken_vec_db, "top_k_sparse": 1},
+            "kb-ok": {"vec_db": healthy_vec_db, "top_k_sparse": 1},
+        },
+    )
+
+    assert [result.chunk_id for result in results] == ["chunk-1"]
+    assert healthy_storage.search_sparse_calls == 1
