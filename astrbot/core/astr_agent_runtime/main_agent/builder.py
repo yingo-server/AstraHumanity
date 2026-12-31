@@ -204,8 +204,16 @@ async def build_main_agent(
         and config.group_message_history_enabled
     ):
         runtime_tool_types.append(GetGroupMessageHistoryTool)
-    if getattr(plugin_context, "persona_manager", None) is not None:
-        runtime_tool_types.append(PersonaDataQueryTool)
+    persona_manager = getattr(plugin_context, "persona_manager", None)
+    if persona_manager is not None:
+        try:
+            from astrbot.core.newhuman.manager import NewPersonaManager
+
+            is_dynamic_persona = isinstance(persona_manager, NewPersonaManager)
+        except Exception:
+            is_dynamic_persona = False
+        if is_dynamic_persona:
+            runtime_tool_types.append(PersonaDataQueryTool)
     if runtime_tool_types:
         if req.func_tool is None:
             req.func_tool = ToolSet()
