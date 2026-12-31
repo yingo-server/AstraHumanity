@@ -814,9 +814,20 @@ class PluginService:
             if isinstance(install_source, dict)
             else ""
         )
-        updates_enabled = (
-            install_method in {"market", "repository"} and not plugin.reserved
+        implicit_source = bool(
+            isinstance(install_source, dict) and install_source.get("implicit")
         )
+        updates_enabled = (
+            install_method in {"market", "repository"}
+            and not plugin.reserved
+            and not implicit_source
+        )
+        if updates_enabled:
+            update_disabled_reason = ""
+        elif not plugin.reserved and implicit_source:
+            update_disabled_reason = PLUGIN_UPDATE_SOURCE_REQUIRED_MESSAGE
+        else:
+            update_disabled_reason = PLUGIN_UPDATE_DISABLED_MESSAGE
         return {
             "name": plugin.name,
             "marketplace_name": (plugin.name or "").replace("_", "-"),
@@ -838,9 +849,7 @@ class PluginService:
             "root_dir_name": plugin.root_dir_name,
             "install_source": install_source,
             "updates_enabled": updates_enabled,
-            "update_disabled_reason": ""
-            if updates_enabled
-            else PLUGIN_UPDATE_DISABLED_MESSAGE,
+            "update_disabled_reason": update_disabled_reason,
         }
 
     def get_failed_plugin_metadata(self, dir_name: str) -> StarMetadata | None:

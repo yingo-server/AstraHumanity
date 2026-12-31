@@ -11,7 +11,7 @@
   "edit": "编辑",
   "add": "添加",
   "confirm": "确认",
-  "loading": "加载中...",
+  "loading": "加载中…",
   "success": "成功",
   "error": "错误",
   "warning": "警告",
@@ -33,7 +33,7 @@
   "language": "语言",
   "settings": "设置",
   "locale": "zh-CN",
-  "type": "输入",
+  "type": "类型",
   "press": "按",
   "longPress": "长按",
   "yes": "是",
@@ -180,7 +180,7 @@
       "jsonValue": "JSON"
     }
   },
-  "unauthorized": "未授权访问，请重新登录",
+  "unauthorized": "登录已过期，请重新登录",
   "firstNotice": {
     "title": "首次提示",
     "loading": "正在加载首次提示...",

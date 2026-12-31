@@ -175,7 +175,12 @@ async def _run_service(operation, *, log_label: str | None = None):
     except PluginServiceError as exc:
         return {"status": "error", "message": exc.public_message, "data": {}}
     except PluginDependencyError as exc:
-        return {"status": "error", "message": str(exc), "data": {}}
+        logger.warning("Plugin dependency error: %s", exc)
+        return {
+            "status": "error",
+            "message": "插件依赖校验失败，请查看服务端日志。",
+            "data": {},
+        }
     except Exception:
         if log_label:
             logger.error("%s failed", log_label, exc_info=True)

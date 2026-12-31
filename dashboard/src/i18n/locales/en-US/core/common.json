@@ -11,7 +11,7 @@
   "edit": "Edit",
   "add": "Add",
   "confirm": "Confirm",
-  "loading": "Loading...",
+  "loading": "Loading…",
   "success": "Success",
   "error": "Error",
   "warning": "Warning",
@@ -180,7 +180,7 @@
       "jsonValue": "JSON"
     }
   },
-  "unauthorized": "Unauthorized access, please login again",
+  "unauthorized": "Your session expired. Please log in again.",
   "firstNotice": {
     "title": "First Notice",
     "loading": "Loading first notice...",

@@ -2381,7 +2381,7 @@ class PluginManager:
                 remove_dir(os.path.join(ppath, root_dir_name))
             except Exception as e:
                 raise Exception(
-                    f"删除插件文件夹失败: {e!s}。您可以手动删除该文件夹，位于 addons/plugins/ 下。",
+                    f"删除插件文件夹失败: {e!s}。您可以手动删除该文件夹，位于 data/plugins/ 下。",
                 )
 
             await self._unbind_plugin(plugin_name, plugin.module_path)
