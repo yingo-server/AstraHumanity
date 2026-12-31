@@ -1,9 +1,8 @@
-"""Native governance for externally injected long-term memory blocks."""
+"""External long-term memory is never allowed into the main context."""
 
 from types import SimpleNamespace
 
 from astrbot.core.astr_agent_runtime.main_agent.builder import (
-    _external_memory_enabled,
     _strip_external_memory_parts,
 )
 
@@ -16,19 +15,12 @@ def test_strip_external_memory_parts_keeps_other_parts():
     assert req.extra_user_content_parts == [other]
 
 
-def test_external_memory_flag_defaults_enabled_and_can_be_disabled():
-    class Ctx:
-        def __init__(self, cfg):
-            self.cfg = cfg
-
-        def get_config(self, umo=None):
-            return self.cfg
-
-    event = SimpleNamespace(unified_msg_origin="webchat:FriendMessage:x")
-    assert _external_memory_enabled(Ctx({}), event) is True
-    assert (
-        _external_memory_enabled(
-            Ctx({"newhuman": {"memory": {"external_enabled": False}}}), event
-        )
-        is False
-    )
+def test_strip_external_memory_parts_is_unconditional():
+    parts = [
+        SimpleNamespace(text="【长期记忆】第一块"),
+        SimpleNamespace(text="普通用户内容"),
+        SimpleNamespace(text="【长期记忆】第二块"),
+    ]
+    req = SimpleNamespace(extra_user_content_parts=list(parts))
+    _strip_external_memory_parts(req)
+    assert [p.text for p in req.extra_user_content_parts] == ["普通用户内容"]

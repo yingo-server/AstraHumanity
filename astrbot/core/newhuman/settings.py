@@ -34,9 +34,6 @@ DEFAULT_NEWHUMAN_SETTINGS: dict[str, Any] = {
         "postprocess": "",
         "objective_summary": "",
     },
-    "memory": {
-        "external_enabled": True,
-    },
 }
 
 

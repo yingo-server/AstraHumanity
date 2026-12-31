@@ -49,15 +49,61 @@ POSTPROCESS_TIMEOUT = 20.0
 #: persona/style is wrong.  A refused reply should be repaired instead of
 #: silently dropping the user's answer; refusal still applies if repair fails.
 REPAIR_SYSTEM_PROMPT = """你是人格回复改写器。
-根据「人格要求摘要」和可选的「群聊上下文」，把「候选回复」改写成一条符合人格、可以直接发送给用户的聊天回复。
+根据「人格要求摘要」和可选的「审查上下文」（该会话最近的对话记录），把「候选回复」改写成一条符合人格、可以直接发送给用户的聊天回复。
 要求：
 - 保留候选回复表达的原意和必要信息；
+- 必须顺着「审查上下文」里正在进行的对话改写，不得改变指代、称呼、时间和承接关系；
 - 完全采用人格的语气、称呼和表达习惯；
 - 只输出改写后的聊天正文，不要输出解释、引号、JSON、标题或“改写：”等前缀；
 - 如果候选回复包含明显不应发送的内容，无法在不违反安全要求的情况下改写，则只输出：REFUSE。"""
 #: Number of candidate segments we are willing to review for long replies.
 MAX_REVIEW_SEGMENTS = 8
 POSTPROCESS_MAX_ATTEMPTS = 2
+
+#: Bounds for the review context (the session's recent main-conversation turns).
+REVIEW_CONTEXT_MAX_MESSAGES = 12
+REVIEW_CONTEXT_MAX_CHARS = 6000
+
+
+def _build_review_context(event: Any) -> str:
+    """Build the review context from the session's main conversation history.
+
+    The reviewer gets its own context (review context): the recent turns of the
+    main conversation, read-only, so it can judge whether a candidate reply
+    actually continues the dialogue instead of rewriting blindly.
+    """
+    try:
+        req = event.get_extra("provider_request")
+    except Exception:
+        req = None
+    contexts = getattr(req, "contexts", None) if req is not None else None
+    if not isinstance(contexts, list):
+        return ""
+    lines: list[str] = []
+    for item in contexts[-REVIEW_CONTEXT_MAX_MESSAGES:]:
+        if not isinstance(item, dict):
+            continue
+        role = item.get("role")
+        if role == "user":
+            who = "用户"
+        elif role == "assistant":
+            who = "助手"
+        else:
+            continue
+        content = item.get("content")
+        if isinstance(content, list):
+            content = " ".join(
+                part.get("text", "")
+                for part in content
+                if isinstance(part, dict) and part.get("type") == "text"
+            )
+        if not isinstance(content, str) or not content.strip():
+            continue
+        lines.append(f"{who}：{content.strip()}")
+    text = "\n".join(lines)
+    if len(text) > REVIEW_CONTEXT_MAX_CHARS:
+        text = text[-REVIEW_CONTEXT_MAX_CHARS:]
+    return text
 
 
 def _split_review_segments(
@@ -342,6 +388,7 @@ async def postprocess_agent_response(
     if event is None:
         return _refuse(llm_response, "no event context", event)
 
+    review_context = _build_review_context(event)
     umo = getattr(event, "unified_msg_origin", "") or ""
     try:
         platform_name = (
@@ -451,7 +498,12 @@ async def postprocess_agent_response(
         for attempt in range(pp_max_attempts):
             try:
                 result = await run_postprocess(
-                    service, persona_id, text, llm_call, templates=templates
+                    service,
+                    persona_id,
+                    text,
+                    llm_call,
+                    group_context=review_context,
+                    templates=templates,
                 )
             except Exception:
                 logger.warning("newhuman postprocess: review failed", exc_info=True)
@@ -553,6 +605,7 @@ async def postprocess_agent_response(
                     repair_prompt = render_repair_user_prompt(
                         persona.objectives,
                         text,
+                        group_context=review_context,
                     )
                     repaired_raw = await asyncio.wait_for(
                         llm_call(REPAIR_SYSTEM_PROMPT, repair_prompt),

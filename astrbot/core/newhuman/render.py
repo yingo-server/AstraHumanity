@@ -124,7 +124,7 @@ def render_postprocess_user_prompt(
     candidate: str,
     group_context: str = "",
 ) -> str:
-    """User prompt for the post-processor: objective notes + optional context + candidate."""
+    """User prompt for the post-processor: objective notes + review context + candidate."""
     nonce = _nonce()
     parts = [data_notice(nonce)]
     if objectives:
@@ -145,7 +145,7 @@ def render_postprocess_user_prompt(
         parts.append("【人格要求摘要】（无）")
     if group_context:
         parts.append(
-            "【群聊上下文】\n"
+            "【审查上下文】（该会话最近的对话记录，只读）\n"
             + fenced(
                 nonce,
                 "group_context",
@@ -185,7 +185,7 @@ def render_repair_user_prompt(
         parts.append("【人格要求摘要】（无）")
     if group_context:
         parts.append(
-            "【群聊上下文】\n"
+            "【审查上下文】（该会话最近的对话记录，只读）\n"
             + fenced(
                 nonce,
                 "group_context",

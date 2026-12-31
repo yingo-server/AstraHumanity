@@ -1,7 +1,7 @@
 """The single entry point for building a ready-to-run main agent."""
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from astrbot.core import logger
 from astrbot.core.agent.tool import ToolSet
@@ -16,6 +16,9 @@ from astrbot.core.astr_agent_runtime.tools.cron_tools import FutureTaskTool
 from astrbot.core.astr_agent_runtime.tools.message_tools import (
     GetGroupMessageHistoryTool,
     SendMessageToUserTool,
+)
+from astrbot.core.astr_agent_runtime.tools.persona_data_tools import (
+    PersonaDataQueryTool,
 )
 from astrbot.core.conversation_mgr import ConversationManager
 from astrbot.core.llm_error_messages import LLM_ERROR_MESSAGE_EXTRA_KEY
@@ -87,54 +90,12 @@ class MainAgentBuildResult:
 _EXTERNAL_MEMORY_PREFIXES = ("【长期记忆】",)
 
 
-def _coerce_bool(value: Any, default: bool = True) -> bool:
-    """Parse boolean-ish profile values (``"false"``/``0``/``off`` ...)."""
-    if isinstance(value, bool):
-        return value
-    if isinstance(value, (int, float)):
-        return value != 0
-    if isinstance(value, str):
-        normalized = value.strip().lower()
-        if normalized in ("1", "true", "yes", "on"):
-            return True
-        if normalized in ("0", "false", "no", "off", ""):
-            return False
-    return default
-
-
-def _external_memory_enabled(plugin_context: Context, event: AstrMessageEvent) -> bool:
-    """Whether externally injected long-term memory may stay in the prompt."""
-    try:
-        cfg = plugin_context.get_config(getattr(event, "unified_msg_origin", None))
-        section = cfg.get("newhuman") if hasattr(cfg, "get") else None
-        memory = (section or {}).get("memory") if isinstance(section, dict) else None
-        if isinstance(memory, dict):
-            raw = memory.get("external_enabled", True)
-            parsed = _coerce_bool(raw)
-            if isinstance(raw, str) and raw.strip().lower() not in (
-                "1",
-                "true",
-                "yes",
-                "on",
-                "0",
-                "false",
-                "no",
-                "off",
-                "",
-            ):
-                logger.warning(
-                    "newhuman memory: invalid external_enabled value %r; using %s",
-                    raw,
-                    parsed,
-                )
-            return parsed
-    except Exception:
-        logger.warning("newhuman memory config lookup failed", exc_info=True)
-    return True
-
-
 def _strip_external_memory_parts(req: ProviderRequest) -> None:
-    """Drop plugin-injected long-term memory text parts when disabled."""
+    """Drop plugin-injected external long-term memory text parts.
+
+    External long-term memory is not part of the persona architecture: every
+    session only has a main context and a review context.
+    """
     parts = getattr(req, "extra_user_content_parts", None)
     if not parts:
         return
@@ -145,7 +106,7 @@ def _strip_external_memory_parts(req: ProviderRequest) -> None:
             _EXTERNAL_MEMORY_PREFIXES
         ):
             logger.info(
-                "newhuman: external long-term memory injection disabled; dropped one block"
+                "newhuman: dropped plugin-injected external long-term memory block"
             )
             continue
         kept.append(part)
@@ -243,6 +204,8 @@ async def build_main_agent(
         and config.group_message_history_enabled
     ):
         runtime_tool_types.append(GetGroupMessageHistoryTool)
+    if getattr(plugin_context, "persona_manager", None) is not None:
+        runtime_tool_types.append(PersonaDataQueryTool)
     if runtime_tool_types:
         if req.func_tool is None:
             req.func_tool = ToolSet()
@@ -318,8 +281,8 @@ async def build_main_agent(
             prepared=prepared.images,
             supports_image=providers.supports_modality(provider, "image"),
         )
-    if not _external_memory_enabled(plugin_context, event):
-        _strip_external_memory_parts(req)
+    # External long-term memory is never allowed into the main context.
+    _strip_external_memory_parts(req)
 
     from astrbot.core.astr_agent_runtime.execution import create_native_runner
 

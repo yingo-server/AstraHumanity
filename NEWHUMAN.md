@@ -21,6 +21,20 @@ cron, KB) stays AstrBot's.
 All tables live in AstrBot's own SQLite file (`data/data_v4.db`), created on
 first use (`CREATE TABLE IF NOT EXISTS`).
 
+### Two contexts per session, nothing injected from outside
+
+Every session has exactly two contexts and no external long-term memory:
+
+* **Main context** — AstrBot's normal conversation history used to generate the reply.
+* **Review context** — built per turn from the recent turns of the main context
+  and given only to the reviewer (and to the repair rewrite), so review and
+  rewrite never judge a reply blindly. Its prompt section is `【审查上下文】`.
+
+Plugin-injected `【长期记忆】` blocks are always dropped before the model call:
+there is no setting to re-enable them. When the agent needs stored persona
+data on demand it calls the read-only tool `query_persona_data`
+(`kind=objectives|dialogue`, optional `keyword`/`limit`) instead.
+
 ### Flows
 
 * **Persona creation / editing (WebUI)**: operator talks to the persona →
@@ -49,7 +63,6 @@ The dynamic persona layer is configured like any native AstrBot feature in
   Timeouts, retries, segment limits and the post-processor enable switch live in
   the same group.
 * **Reviewer failure policy** (native setting): `newhuman.postprocess.on_error` = `pass` (default; reviewer timeout/error sends the reply unchanged) or `refuse` (strict fail-closed). 
-* **External long-term memory** (native setting): `newhuman.memory.external_enabled` (default `true`) — when `false`, plugin-injected `【长期记忆】` blocks are dropped before the model call so the persona stays authoritative.
 * **Global prompts**: `newhuman.prompts.{base,chat_prefix,postprocess,objective_summary}`;
   each persona can override `chat_prefix_prompt` / `postprocess_prompt` in its form.
 * **Default persona**: set from the persona card menu ("设为默认") or

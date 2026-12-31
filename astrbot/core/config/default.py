@@ -165,7 +165,6 @@ DEFAULT_CONFIG = {
             "postprocess": DEFAULT_POSTPROCESS_PROMPT,
             "objective_summary": DEFAULT_OBJECTIVE_SUMMARY_PROMPT,
         },
-        "memory": {"external_enabled": True},
     },
     "provider_settings": {
         "enable": True,
@@ -3963,11 +3962,6 @@ CONFIG_METADATA_3 = {
                         "condition": {
                             "newhuman.postprocess.enable": True,
                         },
-                    },
-                    "newhuman.memory.external_enabled": {
-                        "description": "允许外部长期记忆注入",
-                        "type": "bool",
-                        "hint": "允许使用「【长期记忆】」等外部记忆块（例如群聊记忆插件）。关闭后人格由 AstraHumanity 自身设定掌控。",
                     },
                     "newhuman.prompts.base": {
                         "description": "人格基础提示词",
