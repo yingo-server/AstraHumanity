@@ -2,7 +2,7 @@ import asyncio
 from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
-from astrbot.core.exceptions import ConversationPersistenceError
+from astrbot.core import logger
 from astrbot.core.utils.event_id import new_event_id
 
 from ...provider.modalities import (
@@ -343,9 +343,9 @@ class LLMSummaryCompressor:
                         AgentResponse("message.appended", payload, event_id)
                     )
                 except Exception as exc:
-                    raise ConversationPersistenceError(
-                        "Summary response was not acknowledged"
-                    ) from exc
+                    # Never raise from a finally block: it would mask the original
+                    # failure (or a propagating CancelledError) with this one.
+                    logger.warning("Summary response was not acknowledged: %s", exc)
 
         # Build result: system messages + summary pair + recent rounds
         result = _extract_system_messages(messages)
