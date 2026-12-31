@@ -191,7 +191,14 @@ export const useAuthStore = defineStore("auth", {
         return false;
       }
     },
-    logout() {
+    async logout() {
+      // Revoke the server-side JWT while the request can still carry it;
+      // clearing localStorage first would make the revocation unauthenticated.
+      try {
+        await authApi.logout();
+      } catch {
+        // Best-effort revocation: local sign-out must still complete.
+      }
       this.username = '';
       useProviderModelSelection().resetSelection();
       useCustomizerStore().chatNavigationInSidebar = false;
@@ -204,7 +211,6 @@ export const useAuthStore = defineStore("auth", {
       } catch {
         // Storage availability must not prevent logout or the in-memory reset.
       }
-      void authApi.logout().catch(() => undefined);
       router.push('/auth/login');
     },
     has_token(): boolean {

@@ -162,7 +162,7 @@ export const usePersonaStore = defineStore("persona", {
             path.push(node);
             return true;
           }
-          if (node.children.length > 0 && findPath(node.children, targetId)) {
+          if ((node.children?.length ?? 0) > 0 && findPath(node.children ?? [], targetId)) {
             path.unshift(node);
             return true;
           }
@@ -324,7 +324,7 @@ export const usePersonaStore = defineStore("persona", {
           if (node.folder_id === folderId) {
             return node;
           }
-          if (node.children.length > 0) {
+          if ((node.children?.length ?? 0) > 0) {
             const found = findNode(node.children);
             if (found) return found;
           }

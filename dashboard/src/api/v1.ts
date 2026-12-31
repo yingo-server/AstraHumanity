@@ -297,15 +297,30 @@ function firstSuccessfulResponse<T>(
     let pending = requests.length;
     let firstError: unknown;
     requests.forEach((request) => {
-      request.then(resolve).catch((error) => {
-        if (firstError === undefined) {
-          firstError = error;
-        }
-        pending -= 1;
-        if (pending === 0) {
-          reject(firstError);
-        }
-      });
+      request
+        .then((response) => {
+          const payload = response?.data as { status?: string; message?: string } | undefined;
+          if (payload && typeof payload === 'object' && payload.status === 'error') {
+            if (firstError === undefined) {
+              firstError = new Error(payload.message || 'Request failed');
+            }
+            pending -= 1;
+            if (pending === 0) {
+              reject(firstError);
+            }
+            return;
+          }
+          resolve(response);
+        })
+        .catch((error) => {
+          if (firstError === undefined) {
+            firstError = error;
+          }
+          pending -= 1;
+          if (pending === 0) {
+            reject(firstError);
+          }
+        });
     });
   });
 }

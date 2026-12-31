@@ -22,7 +22,7 @@ interface AuthStore {
     code?: string,
     trustDeviceToken?: boolean,
   ): Promise<void | 'totp_required' | 'upgrade_recovery_required'>;
-  logout(): void;
+  logout(): void | Promise<void>;
   has_token(): boolean;
 }
 
