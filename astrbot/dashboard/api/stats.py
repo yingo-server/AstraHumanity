@@ -62,6 +62,15 @@ async def get_stats(
     return await _run(service.get_stat(offset_sec, sections=sections))
 
 
+@router.get("/stats/overview")
+async def get_usage_overview(
+    range_key: str = Query(default="24h", alias="range", pattern="^(24h|7d|30d)$"),
+    _auth: AuthContext = Depends(require_system_scope),
+    service: StatService = Depends(get_service),
+):
+    return await _run(service.get_usage_overview(range_key))
+
+
 @router.get("/stats/provider-tokens")
 async def get_provider_token_stats(
     days: int = Query(default=1, ge=1, le=365),

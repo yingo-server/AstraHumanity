@@ -167,5 +167,20 @@
     "changeModel": "返回上一步：修改模型",
     "placeholderChat": "发条消息测试模型，或输入「下一步」连接消息平台...",
     "placeholderDone": "继续在下方聊两句，或点击「开始使用」..."
+  },
+  "usage": {
+    "title": "24 小时使用数据",
+    "subtitle": "汇总模型请求、Token 与延迟等运行统计",
+    "requests": "模型请求",
+    "successRate": "成功率",
+    "tokens": "Token 总量",
+    "cacheHit": "缓存命中",
+    "ttft": "平均首字延迟",
+    "duration": "平均耗时",
+    "sessions": "活跃会话",
+    "messages": "消息数",
+    "byModel": "模型调用排行",
+    "calls": "次",
+    "tokensUnit": "tokens"
   }
 }

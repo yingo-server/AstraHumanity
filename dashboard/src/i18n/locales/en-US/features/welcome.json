@@ -167,5 +167,20 @@
     "changeModel": "Previous step: Change model",
     "placeholderChat": "Send a message to test the model, or type \"next\" to continue...",
     "placeholderDone": "Keep chatting below, or click Get started..."
+  },
+  "usage": {
+    "title": "24h Usage",
+    "subtitle": "Aggregated model requests, tokens and latency",
+    "requests": "Model requests",
+    "successRate": "Success",
+    "tokens": "Total tokens",
+    "cacheHit": "Cache hit",
+    "ttft": "Avg TTFT",
+    "duration": "Avg duration",
+    "sessions": "Active sessions",
+    "messages": "Messages",
+    "byModel": "Top models",
+    "calls": "calls",
+    "tokensUnit": "tokens"
   }
 }

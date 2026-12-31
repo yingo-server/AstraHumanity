@@ -1913,6 +1913,9 @@ export const statsApi = {
       }),
     );
   },
+  usageOverview(range: '24h' | '7d' | '30d' = '24h') {
+    return typed<any>(httpClient.get('/api/v1/stats/overview', { params: { range } }));
+  },
   version() {
     return withLegacyFallback<VersionData>(openApiV1.getVersion(), () =>
       httpClient.get<ApiEnvelope<VersionData>>('/api/stat/version'),

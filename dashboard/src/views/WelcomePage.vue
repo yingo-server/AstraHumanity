@@ -28,6 +28,47 @@
       </article>
     </section>
 
+    <section class="overview-panel usage-overview" :aria-busy="statsLoading">
+      <div class="panel-header">
+        <div class="panel-icon"><v-icon size="22">mdi-chart-box-outline</v-icon></div>
+        <div class="panel-heading">
+          <h2>{{ tm('usage.title') }}</h2>
+          <p>{{ tm('usage.subtitle') }}</p>
+        </div>
+      </div>
+      <div class="usage-cards">
+        <div class="usage-card">
+          <div class="usage-label">{{ tm('usage.requests') }}</div>
+          <div class="usage-value">{{ usage?.requests?.attempts ?? '—' }}</div>
+          <div class="usage-sub">{{ tm('usage.successRate') }} {{ formatPercent(usage?.requests?.success_rate) }}</div>
+        </div>
+        <div class="usage-card">
+          <div class="usage-label">{{ tm('usage.tokens') }}</div>
+          <div class="usage-value">{{ formatNumber(usage?.tokens?.total) }}</div>
+          <div class="usage-sub">{{ tm('usage.cacheHit') }} {{ formatPercent(usage?.tokens?.cache_hit_rate) }}</div>
+        </div>
+        <div class="usage-card">
+          <div class="usage-label">{{ tm('usage.ttft') }}</div>
+          <div class="usage-value">{{ formatMs(usage?.latency?.avg_ttft_ms) }}</div>
+          <div class="usage-sub">{{ tm('usage.duration') }} {{ formatMs(usage?.latency?.avg_duration_ms) }}</div>
+        </div>
+        <div class="usage-card">
+          <div class="usage-label">{{ tm('usage.sessions') }}</div>
+          <div class="usage-value">{{ usage?.sessions?.active ?? '—' }}</div>
+          <div class="usage-sub">{{ tm('usage.messages') }} {{ formatNumber(usage?.sessions?.messages) }}</div>
+        </div>
+      </div>
+      <div v-if="usage?.by_model?.length" class="usage-models">
+        <h3>{{ tm('usage.byModel') }}</h3>
+        <ul>
+          <li v-for="item in usage.by_model.slice(0, 5)" :key="`${item.provider_id}/${item.model}`">
+            <span class="usage-model-name">{{ item.model }}</span>
+            <span class="usage-model-meta">{{ item.calls }} {{ tm('usage.calls') }} · {{ formatNumber(item.tokens) }} {{ tm('usage.tokensUnit') }}</span>
+          </li>
+        </ul>
+      </div>
+    </section>
+
     <OverviewSystemStats :system="overview?.system" :system-unavailable="statsFailed" />
 
     <div class="overview-panels">
@@ -149,6 +190,16 @@ const showComputerAccessDialog = ref(false);
 const overview = ref<{ daily_usage: { today: StatsDailyUsage; yesterday: StatsDailyUsage }; system: SystemStats } | null>(null);
 const statsLoading = ref(false);
 const statsFailed = ref(false);
+const usage = ref<any>(null);
+function formatNumber(value?: number) {
+  return value === undefined || value === null ? '—' : value.toLocaleString(locale.value);
+}
+function formatPercent(value?: number) {
+  return value === undefined || value === null ? '—' : `${(value * 100).toFixed(1)}%`;
+}
+function formatMs(value?: number) {
+  return value === undefined || value === null ? '—' : `${Math.round(value)} ms`;
+}
 let overviewTimer: ReturnType<typeof setInterval>;
 const metrics = computed(() => [
   { key: 'tokens' as const, icon: 'mdi-layers-triple-outline', tone: 'primary' },
@@ -190,6 +241,12 @@ async function loadOverview() {
     if (response.data.status !== 'ok') throw new Error(response.data.message || 'Failed to load overview');
     overview.value = response.data.data;
     statsFailed.value = false;
+    try {
+      const usageResponse = await statsApi.usageOverview('24h');
+      if (usageResponse.data.status === 'ok') usage.value = usageResponse.data.data;
+    } catch (usageError) {
+      console.warn('Failed to load usage overview:', usageError);
+    }
   } catch (error) {
     statsFailed.value = true;
     console.error('Failed to load overview metrics:', error);
@@ -607,4 +664,18 @@ watch(computerAccessRuntime, async (value, oldValue) => {
   .resource-card { padding: 16px; }
   .resource-icon { margin: 0 0 12px; }
 }
+</style>
+
+<style scoped>
+.usage-overview { margin-top: 16px; }
+.usage-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+.usage-card { padding: 12px 14px; border-radius: 12px; background: rgba(var(--v-theme-primary), 0.06); }
+.usage-label { font-size: 0.85rem; opacity: 0.75; }
+.usage-value { font-size: 1.6rem; font-weight: 600; margin: 2px 0; }
+.usage-sub { font-size: 0.8rem; opacity: 0.7; }
+.usage-models { margin-top: 14px; }
+.usage-models h3 { font-size: 0.95rem; margin-bottom: 6px; }
+.usage-models ul { list-style: none; padding: 0; margin: 0; }
+.usage-models li { display: flex; justify-content: space-between; padding: 4px 0; font-size: 0.9rem; }
+.usage-model-meta { opacity: 0.7; }
 </style>

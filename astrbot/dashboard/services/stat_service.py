@@ -17,6 +17,7 @@ from urllib.parse import urljoin
 import aiohttp
 import psutil
 from packaging.version import InvalidVersion, Version
+from sqlalchemy import case
 from sqlmodel import col, func, select
 
 from astrbot.core import DEMO_MODE, logger
@@ -488,6 +489,187 @@ class StatService:
         if value.tzinfo is None:
             return value.replace(tzinfo=UTC)
         return value.astimezone(UTC)
+
+    async def get_usage_overview(self, range_key: str = "24h") -> dict:
+        """Aggregate usage data for the overview page in SQL.
+
+        Args:
+            range_key: One of ``24h``, ``7d`` or ``30d``.
+
+        Returns:
+            Totals for requests, tokens, latency, sessions, per-provider/model
+            breakdowns, status distribution and a time trend.
+        """
+        ranges = {"24h": 86400, "7d": 7 * 86400, "30d": 30 * 86400}
+        key = range_key if range_key in ranges else "24h"
+        now_utc = datetime.now(UTC)
+        start_utc = (now_utc - timedelta(seconds=ranges[key])).replace(tzinfo=None)
+        bucket_fmt = "%Y-%m-%d %H:00" if key == "24h" else "%Y-%m-%d"
+
+        u = chat_usage.c
+        input_tokens_expr = func.coalesce(u.token_input_other, 0) + func.coalesce(
+            u.token_input_cached, 0
+        )
+        total_tokens_expr = input_tokens_expr + func.coalesce(u.token_output, 0)
+
+        async with self.db_helper.get_db() as session:
+            row = (
+                await session.execute(
+                    select(
+                        func.count(),
+                        func.coalesce(
+                            func.sum(case((u.status == "completed", 1), else_=0)), 0
+                        ),
+                        func.coalesce(
+                            func.sum(case((u.status != "completed", 1), else_=0)), 0
+                        ),
+                        func.coalesce(func.sum(total_tokens_expr), 0),
+                        func.coalesce(func.sum(input_tokens_expr), 0),
+                        func.coalesce(
+                            func.sum(func.coalesce(u.token_input_cached, 0)), 0
+                        ),
+                        func.coalesce(func.sum(func.coalesce(u.token_output, 0)), 0),
+                        func.coalesce(func.avg(u.duration), 0.0),
+                        func.coalesce(func.avg(u.time_to_first_token), 0.0),
+                        func.count(func.distinct(func.nullif(u.umo, ""))),
+                    ).where(u.created_at >= start_utc)
+                )
+            ).one()
+            (
+                attempts,
+                completed,
+                failed,
+                total_tokens,
+                input_tokens,
+                cached_input,
+                output_tokens,
+                avg_duration,
+                avg_ttft,
+                active_sessions,
+            ) = row
+
+            by_provider_rows = (
+                await session.execute(
+                    select(
+                        u.provider_id,
+                        func.count(),
+                        func.coalesce(func.sum(total_tokens_expr), 0),
+                    )
+                    .where(u.created_at >= start_utc)
+                    .group_by(u.provider_id)
+                    .order_by(func.count().desc())
+                    .limit(10)
+                )
+            ).all()
+
+            by_model_rows = (
+                await session.execute(
+                    select(
+                        u.provider_id,
+                        u.provider_model,
+                        func.count(),
+                        func.coalesce(func.sum(total_tokens_expr), 0),
+                    )
+                    .where(u.created_at >= start_utc)
+                    .group_by(u.provider_id, u.provider_model)
+                    .order_by(func.count().desc())
+                    .limit(10)
+                )
+            ).all()
+
+            status_rows = (
+                await session.execute(
+                    select(u.status, func.count())
+                    .where(u.created_at >= start_utc)
+                    .group_by(u.status)
+                )
+            ).all()
+
+            trend_rows = (
+                await session.execute(
+                    select(
+                        func.strftime(bucket_fmt, u.created_at).label("bucket"),
+                        func.count(),
+                        func.coalesce(func.sum(total_tokens_expr), 0),
+                        func.coalesce(
+                            func.sum(case((u.status != "completed", 1), else_=0)), 0
+                        ),
+                    )
+                    .where(u.created_at >= start_utc)
+                    .group_by("bucket")
+                    .order_by("bucket")
+                )
+            ).all()
+
+            local_start = now_utc.astimezone().replace(tzinfo=None) - timedelta(
+                seconds=ranges[key]
+            )
+            messages = (
+                await session.execute(
+                    select(func.coalesce(func.sum(PlatformStat.count), 0)).where(
+                        PlatformStat.timestamp >= local_start
+                    )
+                )
+            ).scalar_one()
+
+        success_rate = (completed / attempts) if attempts else 0.0
+        cache_hit_rate = (cached_input / input_tokens) if input_tokens else 0.0
+        return {
+            "range": key,
+            "generated_at": int(now_utc.timestamp()),
+            "requests": {
+                "attempts": int(attempts),
+                "completed": int(completed),
+                "failed": int(failed),
+                "success_rate": round(success_rate, 4),
+            },
+            "tokens": {
+                "total": int(total_tokens),
+                "input": int(input_tokens),
+                "cached_input": int(cached_input),
+                "output": int(output_tokens),
+                "cache_hit_rate": round(cache_hit_rate, 4),
+            },
+            "latency": {
+                "avg_duration_ms": round(float(avg_duration or 0.0) * 1000, 1),
+                "avg_ttft_ms": round(float(avg_ttft or 0.0) * 1000, 1),
+            },
+            "sessions": {
+                "active": int(active_sessions),
+                "messages": int(messages),
+            },
+            "statuses": [
+                {"status": status or "unknown", "count": int(count)}
+                for status, count in status_rows
+            ],
+            "by_provider": [
+                {
+                    "provider_id": provider_id or "unknown",
+                    "calls": int(calls),
+                    "tokens": int(tokens),
+                }
+                for provider_id, calls, tokens in by_provider_rows
+            ],
+            "by_model": [
+                {
+                    "provider_id": provider_id or "unknown",
+                    "model": model or "unknown",
+                    "calls": int(calls),
+                    "tokens": int(tokens),
+                }
+                for provider_id, model, calls, tokens in by_model_rows
+            ],
+            "trend": [
+                {
+                    "bucket": bucket,
+                    "attempts": int(attempts),
+                    "tokens": int(tokens),
+                    "failed": int(failed_count),
+                }
+                for bucket, attempts, tokens, failed_count in trend_rows
+                if bucket is not None
+            ],
+        }
 
     async def get_provider_token_stats(self, days: int) -> dict:
         try:

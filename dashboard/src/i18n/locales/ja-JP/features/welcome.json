@@ -167,5 +167,20 @@
     "changeModel": "前のステップに戻る：モデルを変更",
     "placeholderChat": "メッセージを送ってモデルを試すか、「次へ」と入力して進んでください...",
     "placeholderDone": "このまま会話を続けるか、「利用を開始」をクリックしてください..."
+  },
+  "usage": {
+    "title": "24 時間の使用状況",
+    "subtitle": "モデルリクエスト・トークン・レイテンシの集計",
+    "requests": "モデルリクエスト",
+    "successRate": "成功率",
+    "tokens": "総トークン",
+    "cacheHit": "キャッシュヒット",
+    "ttft": "平均初回トークン",
+    "duration": "平均時間",
+    "sessions": "アクティブセッション",
+    "messages": "メッセージ数",
+    "byModel": "モデル別上位",
+    "calls": "回",
+    "tokensUnit": "トークン"
   }
 }
