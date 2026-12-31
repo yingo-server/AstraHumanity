@@ -259,10 +259,8 @@ class NativeAgentSession(AgentSession):
             runner._resolve_unconsumed_follow_ups()
             for ticket, receipt in self._steering:
                 if not receipt.done():
-                    # Only a committed history write proves the steer survived;
-                    # a failed/skipped save must leave the receipt unresolved so
-                    # the queued follow-up is retried instead of silently lost.
-                    receipt.resolve(bool(ticket.consumed and saved))
+                    # The event writer flushes each steer before it is marked consumed.
+                    receipt.resolve(ticket.consumed and (saved or writer is not None))
             self._steering.clear()
             if self.is_main:
                 if self.runtime._active_main.get(self.umo) is turn:
