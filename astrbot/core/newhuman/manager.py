@@ -42,7 +42,12 @@ from .prompts import (
     DEFAULT_POSTPROCESS_PROMPT,
     PromptTemplates,
 )
-from .service import DEFAULT_PERSONA_ID, PersonaContextService, PersonaNotFoundError
+from .service import (
+    DEFAULT_PERSONA_ID,
+    PersonaAlreadyExistsError,
+    PersonaContextService,
+    PersonaNotFoundError,
+)
 from .settings import int_setting, newhuman_settings
 from .sqlite_store import SQLitePersonaStore, default_data_v4_path, open_default_store
 
@@ -533,7 +538,7 @@ class NewPersonaManager:
             )
         except ValueError as exc:
             if await self.service.get_persona(persona_id) is not None:
-                raise ValueError(
+                raise PersonaAlreadyExistsError(
                     f"Persona with ID {persona_id} already exists."
                 ) from exc
             raise

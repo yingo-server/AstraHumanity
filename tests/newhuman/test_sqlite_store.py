@@ -231,7 +231,9 @@ async def test_migrate_adds_missing_extra_json_column(tmp_path):
             "chat_prefix_prompt TEXT, postprocess_prompt TEXT, "
             "created_at TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL DEFAULT '')"
         )
-        raw.execute("INSERT INTO nh_personas (persona_id, name) VALUES ('old', '旧人格')")
+        raw.execute(
+            "INSERT INTO nh_personas (persona_id, name) VALUES ('old', '旧人格')"
+        )
         raw.commit()
     finally:
         raw.close()
@@ -313,3 +315,33 @@ async def test_save_rejects_unserialisable_extra_without_clobbering(tmp_path):
     reloaded = await store.get("p1")
     assert reloaded.extra["folder_id"] == "f1"
     assert reloaded.extra["sort_order"] == 2
+
+
+async def test_create_across_two_stores_is_atomic(tmp_path):
+    """Two stores on the same DB cannot both create the same persona id."""
+    from astrbot.core.newhuman.service import PersonaAlreadyExistsError
+
+    db_path = _db(tmp_path)
+    svc_a = PersonaContextService(store=SQLitePersonaStore(db_path))
+    svc_b = PersonaContextService(store=SQLitePersonaStore(db_path))
+    # Simulate the TOCTOU window: both see no existing row before writing.
+    assert await svc_a.store.get("race") is None
+    assert await svc_b.store.get("race") is None
+    await svc_a.store.create(PersonaContext(persona_id="race", name="A"))
+    with pytest.raises(PersonaAlreadyExistsError):
+        await svc_b.store.create(PersonaContext(persona_id="race", name="B"))
+    # The first writer survives untouched (no silent overwrite).
+    loaded = await svc_a.store.get("race")
+    assert loaded is not None and loaded.name == "A"
+
+
+async def test_schema_version_recorded(tmp_path):
+    store = SQLitePersonaStore(_db(tmp_path))
+    await store.initialize()
+    async with store._connect() as db:
+        rows = await (
+            await db.execute(
+                "SELECT value FROM nh_meta WHERE key = 'nh_schema_version'"
+            )
+        ).fetchall()
+    assert rows and int(rows[0][0]) >= 1

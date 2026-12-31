@@ -14,6 +14,10 @@ class PersonaNotFoundError(LookupError):
     """Raised when a persona id does not exist."""
 
 
+class PersonaAlreadyExistsError(ValueError):
+    """Raised when creating a persona whose id is already taken."""
+
+
 class PersonaProviderUnavailableError(RuntimeError):
     """No LLM provider is configured/available for persona conversations."""
 
@@ -23,6 +27,7 @@ __all__ = [
     "MAX_OBJECTIVE_CHARS",
     "MAX_REPLY_CHARS",
     "MAX_REQUIREMENT_CHARS",
+    "PersonaAlreadyExistsError",
     "PersonaManagerProtocol",
     "PersonaNotFoundError",
     "PersonaProviderUnavailableError",

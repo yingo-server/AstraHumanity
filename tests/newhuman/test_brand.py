@@ -44,23 +44,29 @@ def test_package_exports_brand():
     assert newhuman.BRAND_REPO_URL == brand.REPO_URL
     assert newhuman.dashboard_title("en-US") == brand.LOCALE_TITLES["en-US"]
 
+
 def _repo_root():
     from pathlib import Path
 
     return Path(__file__).resolve().parents[2]
 
+
 def test_dashboard_favicon_is_brand_asset():
     root = _repo_root()
-    assert (root / "dashboard/public/favicon.svg").read_text(encoding="utf-8").strip() == (
-        root / "brand/favicon.svg"
-    ).read_text(encoding="utf-8").strip()
+    assert (root / "dashboard/public/favicon.svg").read_text(
+        encoding="utf-8"
+    ).strip() == (root / "brand/favicon.svg").read_text(encoding="utf-8").strip()
+
 
 def test_chat_ui_logo_uses_brand_symbol():
     root = _repo_root()
-    text = (root / "dashboard/src/components/chat/ChatUILogo.vue").read_text(encoding="utf-8")
+    text = (root / "dashboard/src/components/chat/ChatUILogo.vue").read_text(
+        encoding="utf-8"
+    )
     assert text.lstrip().startswith("<template>")
     assert text.count("<svg") == 1 and text.count("</svg>") == 1
     assert brand.UPSTREAM_NAME not in text
+
 
 def test_readmes_carry_brand_header():
     root = _repo_root()
@@ -73,6 +79,7 @@ def test_readmes_carry_brand_header():
         assert "AstrBot-Logo-Simplified" not in text, path.name
         assert "yingo-server/AstraHumanity" in text, path.name
 
+
 def test_pyproject_carries_brand():
     root = _repo_root()
     text = (root / "pyproject.toml").read_text(encoding="utf-8")
@@ -81,15 +88,17 @@ def test_pyproject_carries_brand():
     assert '"AstraHumanity"' in text  # keywords
     assert 'astrahumanity = "astrbot.cli.__main__:cli"' in text
 
+
 def test_cli_and_help_use_brand():
     root = _repo_root()
     cli = (root / "astrbot/cli/__main__.py").read_text(encoding="utf-8")
     assert 'prog_name="AstraHumanity"' in cli
     assert "Welcome to AstraHumanity CLI!" in cli
-    help_py = (root / "astrbot/builtin_stars/builtin_commands/commands/help.py").read_text(
-        encoding="utf-8"
-    )
+    help_py = (
+        root / "astrbot/builtin_stars/builtin_commands/commands/help.py"
+    ).read_text(encoding="utf-8")
     assert "_brand.NAME" in help_py
+
 
 def test_notice_and_license_carry_brand():
     root = _repo_root()
@@ -102,10 +111,11 @@ def test_notice_and_license_carry_brand():
     assert brand.NAME in lic
     assert "AGPL-3.0-or-later" in lic
 
+
 def test_docs_and_newhuman_carry_brand():
     root = _repo_root()
     docs = (root / "docs/README.md").read_text(encoding="utf-8")
     assert brand.NAME in docs
-    assert 'brand/banner.svg' in docs
+    assert "brand/banner.svg" in docs
     nh = (root / "NEWHUMAN.md").read_text(encoding="utf-8")
     assert brand.NAME in nh and "## Brand" in nh and brand.REPO_URL in nh

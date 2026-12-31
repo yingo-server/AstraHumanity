@@ -15,7 +15,9 @@ pytestmark = pytest.mark.asyncio
 
 
 class _FakeACM:
-    def __init__(self, persona_id: str | None = None, default_conf: dict | None = None) -> None:
+    def __init__(
+        self, persona_id: str | None = None, default_conf: dict | None = None
+    ) -> None:
         self.persona_id = persona_id
         self.default_conf = default_conf or {}
 
@@ -34,7 +36,9 @@ class _ScopedTemplateACM(_FakeACM):
     def __init__(self, umo_templates: dict[str, str]) -> None:
         super().__init__(persona_id="p1")
         self.umo_templates = umo_templates
-        self.default_conf = {"agent": {"runtime": "astrbot", "config": {"persona": {"persona_id": "p1"}}}}
+        self.default_conf = {
+            "agent": {"runtime": "astrbot", "config": {"persona": {"persona_id": "p1"}}}
+        }
 
     def get_conf(self, umo=None):
         conf = super().get_conf(umo)
@@ -301,7 +305,9 @@ async def test_reload_umo_does_not_pollute_other_scope_prompt(tmp_path):
     b = await mgr.get_default_persona_v3("umo:B")
     assert "PROMPT_B" in b["prompt"]
     assert mgr.get_persona_v3_by_id("p1", umo="umo:A") is not None
-    assert "PROMPT_A" not in (mgr.get_persona_v3_by_id("p1", umo="umo:A") or {})["prompt"]
+    assert (
+        "PROMPT_A" not in (mgr.get_persona_v3_by_id("p1", umo="umo:A") or {})["prompt"]
+    )
     awaited = await mgr.get_default_persona_v3("umo:A")
     assert "PROMPT_A" in awaited["prompt"]
     assert "PROMPT_B" not in awaited["prompt"]

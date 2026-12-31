@@ -24,6 +24,7 @@ from astrbot.core.persona_contract import (
     MAX_OBJECTIVE_CHARS,
     MAX_REPLY_CHARS,
     MAX_REQUIREMENT_CHARS,
+    PersonaAlreadyExistsError,
     PersonaNotFoundError,
 )
 
@@ -112,7 +113,7 @@ class PersonaContextService:
         if len(persona_id) > 128:
             raise ValueError("persona_id is too long")
         if await self.store.get(persona_id) is not None:
-            raise ValueError(f"Persona {persona_id!r} already exists.")
+            raise PersonaAlreadyExistsError(f"Persona {persona_id!r} already exists.")
         stamp = now_iso()
         persona = PersonaContext(
             persona_id=persona_id,
@@ -122,7 +123,7 @@ class PersonaContextService:
             updated_at=stamp,
             extra=dict(extra or {}),
         )
-        await self.store.save(persona)
+        await self.store.create(persona)
         return persona
 
     async def ensure_default(self) -> PersonaContext:

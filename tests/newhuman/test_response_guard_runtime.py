@@ -17,6 +17,7 @@ from astrbot.core.astr_agent_runtime.response_guard import (
 
 pytestmark = pytest.mark.asyncio
 
+
 async def test_active_provider_is_scoped_to_agent_context() -> None:
     provider = object()
     shared_event = SimpleNamespace(extra={})
@@ -29,6 +30,7 @@ async def test_active_provider_is_scoped_to_agent_context() -> None:
     assert get_active_provider(second) is None
     assert "response_guard_provider" not in shared_event.extra
 
+
 async def test_active_provider_falls_back_to_event_extra() -> None:
     provider = object()
     event = SimpleNamespace(
@@ -39,6 +41,7 @@ async def test_active_provider_falls_back_to_event_extra() -> None:
     context = SimpleNamespace(event=event)
 
     assert get_active_provider(context) is provider
+
 
 async def test_guard_outcome_does_not_mutate_response_attributes() -> None:
     calls: list[str] = []
@@ -52,6 +55,7 @@ async def test_guard_outcome_does_not_mutate_response_attributes() -> None:
     register_response_guard(guard)
     try:
         context = SimpleNamespace(context=None, event=None)
+
         class Response:
             role = "assistant"
 

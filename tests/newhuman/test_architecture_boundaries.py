@@ -13,17 +13,21 @@ HOST_ALLOWED_IMPORTERS = {
     ROOT / "astrbot" / "core" / "newhuman" / "brand.py",
 }
 
+
 def _imports_newhuman_internals(path: Path) -> bool:
     tree = ast.parse(path.read_text(encoding="utf-8-sig"))
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
-            if any(alias.name.startswith("astrbot.core.newhuman") for alias in node.names):
+            if any(
+                alias.name.startswith("astrbot.core.newhuman") for alias in node.names
+            ):
                 return True
         elif isinstance(node, ast.ImportFrom):
             module = node.module or ""
             if module.startswith("astrbot.core.newhuman"):
                 return True
     return False
+
 
 def test_host_does_not_import_dynamic_persona_internals() -> None:
     violations = []
@@ -35,6 +39,7 @@ def test_host_does_not_import_dynamic_persona_internals() -> None:
         if _imports_newhuman_internals(path):
             violations.append(str(path.relative_to(ROOT)))
     assert violations == []
+
 
 def test_host_level_modules_exist() -> None:
     for rel in (

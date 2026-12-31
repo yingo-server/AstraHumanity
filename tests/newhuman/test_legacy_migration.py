@@ -80,6 +80,7 @@ async def test_legacy_personas_imported_once(tmp_path):
         await restarted.get_persona("cat")
     assert await restarted.get_persona("default") is not None
 
+
 @pytest.mark.asyncio
 async def test_failed_legacy_persona_is_retried_on_next_start(tmp_path):
     db_path = str(tmp_path / "data_v4.db")
@@ -102,4 +103,6 @@ async def test_failed_legacy_persona_is_retried_on_next_start(tmp_path):
 
     restarted = NewPersonaManager(store=SQLitePersonaStore(db_path))
     await restarted.initialize()
-    assert (await restarted.get_persona("cat")).system_prompt == "你是一只说话简短的猫娘。"
+    assert (
+        await restarted.get_persona("cat")
+    ).system_prompt == "你是一只说话简短的猫娘。"

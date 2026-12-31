@@ -28,9 +28,12 @@ import aiosqlite
 
 from ._log import get_logger
 from .models import PersonaContext, PersonaMessage, PersonaObjective
-from .service import PersonaNotFoundError
+from .service import PersonaAlreadyExistsError, PersonaNotFoundError
 
 logger = get_logger(__name__)
+
+# Bump when nh_* tables need a non-additive migration step.
+_NH_SCHEMA_VERSION = 1
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS nh_personas (
@@ -202,6 +205,11 @@ class SQLitePersonaStore:
                     except aiosqlite.OperationalError as exc:
                         if "duplicate column" not in str(exc).lower():
                             raise
+        await db.execute(
+            "INSERT INTO nh_meta (key, value) VALUES ('nh_schema_version', ?) "
+            "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            (str(_NH_SCHEMA_VERSION),),
+        )
 
     async def initialize(self) -> None:
         """Create / migrate the ``nh_*`` tables if needed."""
@@ -470,19 +478,47 @@ class SQLitePersonaStore:
                 await _quiet_rollback(db)
                 raise
 
+    async def create(self, persona: PersonaContext) -> None:
+        """Insert one persona, failing with PersonaAlreadyExistsError on conflict."""
+        await self.initialize()
+        created = persona.created_at or _stamp()
+        updated = persona.updated_at or created
+        extra_json = _extra_json_for(persona)
+        try:
+            async with self._connect() as db:
+                await db.execute("BEGIN IMMEDIATE")
+                try:
+                    await db.execute(
+                        "INSERT INTO nh_personas (persona_id, name, base_prompt, "
+                        "chat_prefix_prompt, postprocess_prompt, created_at, "
+                        "updated_at, extra_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                        (
+                            persona.persona_id,
+                            persona.name,
+                            persona.base_prompt,
+                            persona.chat_prefix_prompt,
+                            persona.postprocess_prompt,
+                            created,
+                            updated,
+                            extra_json,
+                        ),
+                    )
+                    await _replace_context_rows(db, persona)
+                    await db.execute("COMMIT")
+                except BaseException:
+                    await _quiet_rollback(db)
+                    raise
+        except aiosqlite.IntegrityError as exc:
+            raise PersonaAlreadyExistsError(
+                f"Persona {persona.persona_id!r} already exists."
+            ) from exc
+
     async def save(self, persona: PersonaContext) -> None:
         """Insert or replace one persona (messages/objectives replaced as a set)."""
         await self.initialize()
         created = persona.created_at or _stamp()
         updated = persona.updated_at or created
-        if not isinstance(persona.extra, dict):
-            raise ValueError(f"persona extra for {persona.persona_id!r} must be a dict")
-        try:
-            extra_json = json.dumps(persona.extra, ensure_ascii=False, allow_nan=False)
-        except (TypeError, ValueError) as exc:
-            raise ValueError(
-                f"persona extra for {persona.persona_id!r} is not JSON-serialisable"
-            ) from exc
+        extra_json = _extra_json_for(persona)
         async with self._connect() as db:
             await db.execute("BEGIN IMMEDIATE")
             try:
@@ -507,54 +543,7 @@ class SQLitePersonaStore:
                         extra_json,
                     ),
                 )
-                await db.execute(
-                    "DELETE FROM nh_persona_messages WHERE persona_id = ?",
-                    (persona.persona_id,),
-                )
-                if persona.messages:
-                    await db.executemany(
-                        "INSERT INTO nh_persona_messages "
-                        "(persona_id, seq, role, content, created_at) "
-                        "VALUES (?, ?, ?, ?, ?)",
-                        [
-                            (
-                                persona.persona_id,
-                                seq,
-                                message.role,
-                                message.content,
-                                message.created_at,
-                            )
-                            for seq, message in zip(
-                                _normalise_seqs(persona.messages),
-                                persona.messages,
-                                strict=True,
-                            )
-                        ],
-                    )
-                await db.execute(
-                    "DELETE FROM nh_persona_objectives WHERE persona_id = ?",
-                    (persona.persona_id,),
-                )
-                if persona.objectives:
-                    await db.executemany(
-                        "INSERT INTO nh_persona_objectives "
-                        "(persona_id, seq, round_index, text, created_at) "
-                        "VALUES (?, ?, ?, ?, ?)",
-                        [
-                            (
-                                persona.persona_id,
-                                seq,
-                                objective.round_index,
-                                objective.text,
-                                objective.created_at,
-                            )
-                            for seq, objective in zip(
-                                _normalise_seqs(persona.objectives),
-                                persona.objectives,
-                                strict=True,
-                            )
-                        ],
-                    )
+                await _replace_context_rows(db, persona)
                 await db.execute("COMMIT")
             except BaseException:
                 await _quiet_rollback(db)
@@ -577,6 +566,68 @@ class SQLitePersonaStore:
             except BaseException:
                 await _quiet_rollback(db)
                 raise
+
+
+def _extra_json_for(persona: PersonaContext) -> str:
+    if not isinstance(persona.extra, dict):
+        raise ValueError(f"persona extra for {persona.persona_id!r} must be a dict")
+    try:
+        return json.dumps(persona.extra, ensure_ascii=False, allow_nan=False)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(
+            f"persona extra for {persona.persona_id!r} is not JSON-serialisable"
+        ) from exc
+
+
+async def _replace_context_rows(db: Any, persona: PersonaContext) -> None:
+    await db.execute(
+        "DELETE FROM nh_persona_messages WHERE persona_id = ?",
+        (persona.persona_id,),
+    )
+    if persona.messages:
+        await db.executemany(
+            "INSERT INTO nh_persona_messages "
+            "(persona_id, seq, role, content, created_at) "
+            "VALUES (?, ?, ?, ?, ?)",
+            [
+                (
+                    persona.persona_id,
+                    seq,
+                    message.role,
+                    message.content,
+                    message.created_at,
+                )
+                for seq, message in zip(
+                    _normalise_seqs(persona.messages),
+                    persona.messages,
+                    strict=True,
+                )
+            ],
+        )
+    await db.execute(
+        "DELETE FROM nh_persona_objectives WHERE persona_id = ?",
+        (persona.persona_id,),
+    )
+    if persona.objectives:
+        await db.executemany(
+            "INSERT INTO nh_persona_objectives "
+            "(persona_id, seq, round_index, text, created_at) "
+            "VALUES (?, ?, ?, ?, ?)",
+            [
+                (
+                    persona.persona_id,
+                    seq,
+                    objective.round_index,
+                    objective.text,
+                    objective.created_at,
+                )
+                for seq, objective in zip(
+                    _normalise_seqs(persona.objectives),
+                    persona.objectives,
+                    strict=True,
+                )
+            ],
+        )
 
 
 def default_data_v4_path() -> str:

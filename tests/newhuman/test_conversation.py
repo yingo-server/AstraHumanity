@@ -140,9 +140,7 @@ async def test_manager_provider_getter_drives_round(tmp_path):
                 return SimpleNamespace(completion_text="用户希望人格简短。")
             return SimpleNamespace(completion_text="好的，我会简短。")
 
-    manager = NewPersonaManager(
-        store=SQLitePersonaStore(str(tmp_path / "m.db"))
-    )
+    manager = NewPersonaManager(store=SQLitePersonaStore(str(tmp_path / "m.db")))
     await manager.initialize()
     await manager.create_persona("p1")
 
@@ -150,9 +148,7 @@ async def test_manager_provider_getter_drives_round(tmp_path):
         return _Provider()
 
     manager.set_provider_getter(getter)
-    persona, objective = await manager.append_requirement_with_llm(
-        "p1", "说话简短点"
-    )
+    persona, objective = await manager.append_requirement_with_llm("p1", "说话简短点")
     assert objective.text == "用户希望人格简短。"
     assert [m.role for m in persona.messages] == ["user", "assistant"]
 
@@ -202,9 +198,7 @@ async def test_provider_error_role_refuses_round(tmp_path):
         async def text_chat(self, prompt=None, system_prompt=None, **_):
             return SimpleNamespace(role="err", completion_text="upstream error")
 
-    manager = NewPersonaManager(
-        store=SQLitePersonaStore(str(tmp_path / "err.db"))
-    )
+    manager = NewPersonaManager(store=SQLitePersonaStore(str(tmp_path / "err.db")))
     await manager.initialize()
     await manager.create_persona("p-err")
 

@@ -9,6 +9,7 @@ from astrbot.core.persona_contract import (
     MAX_OBJECTIVE_CHARS,
     MAX_REPLY_CHARS,
     MAX_REQUIREMENT_CHARS,
+    PersonaAlreadyExistsError,
     PersonaNotFoundError,
     PersonaProviderUnavailableError,
 )
@@ -240,6 +241,8 @@ class PersonaService:
         )
         try:
             persona = await self.persona_mgr.create_persona(**create_kwargs)
+        except PersonaAlreadyExistsError as exc:
+            raise PersonaServiceError(f"人格 {persona_id} 已存在", 409) from exc
         except ValueError as exc:
             message = str(exc) or "人格创建失败"
             raise PersonaServiceError(

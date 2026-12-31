@@ -29,7 +29,9 @@ class _NoopDbHelper:
 
 def _stub_core() -> None:
     # Drop any partially imported host modules left by the failed import.
-    for name in [n for n in sys.modules if n == "astrbot.core" or n.startswith("astrbot.core.")]:
+    for name in [
+        n for n in sys.modules if n == "astrbot.core" or n.startswith("astrbot.core.")
+    ]:
         sys.modules.pop(name, None)
     core = types.ModuleType("astrbot.core")
     core.__path__ = [str(_ROOT / "astrbot" / "core")]
