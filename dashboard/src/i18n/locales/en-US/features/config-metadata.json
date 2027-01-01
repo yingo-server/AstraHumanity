@@ -375,6 +375,10 @@
             "description": "Cold Sync Interval (s)",
             "hint": "Minimum seconds between two cold syncs (≥30)."
           }
+        },
+        "facts_retention_days": {
+          "description": "Fact Ledger Retention (days)",
+          "hint": "Fact ledger (fact_events) rows older than this many days are deleted periodically; default 30. Set 0 to keep every row (no cleanup)."
         }
       }
     },

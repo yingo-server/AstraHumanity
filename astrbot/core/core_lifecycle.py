@@ -29,6 +29,7 @@ from astrbot.core.config.default import VERSION
 from astrbot.core.conversation_mgr import ConversationManager
 from astrbot.core.cron import CronJobManager
 from astrbot.core.db import BaseDatabase
+from astrbot.core.fact_ledger import run_fact_retention
 from astrbot.core.knowledge_base.kb_mgr import KnowledgeBaseManager
 from astrbot.core.persona_backends import create_persona_manager
 from astrbot.core.pipeline.scheduler import PipelineContext, PipelineScheduler
@@ -76,6 +77,7 @@ class AstrBotCoreLifecycle:
         self.agent_runtimes: dict[str, AgentRuntime] = {}
         self.cron_manager: CronJobManager | None = None
         self.temp_dir_cleaner: TempDirCleaner | None = None
+        self.fact_retention_stop_event = asyncio.Event()
         self.curr_tasks: list[asyncio.Task] = []
         self.plugin_manager: PluginManager | None = None
         self.provider_manager: ProviderManager | None = None
@@ -356,6 +358,17 @@ class AstrBotCoreLifecycle:
                 self.temp_dir_cleaner.run(),
                 name="temp_dir_cleaner",
             )
+        # Drop fact-ledger rows older than newhuman.facts_retention_days.
+        # Kept out of ``curr_tasks`` on purpose: ``start()`` awaits every task
+        # in that list, and this loop only ends on stop/shutdown.
+        self._fact_retention_task = asyncio.create_task(
+            run_fact_retention(
+                self.db,
+                self._facts_retention_days,
+                stop_event=self.fact_retention_stop_event,
+            ),
+            name="fact_retention",
+        )
         diagnostic_tasks = create_event_loop_diagnostic_tasks()
 
         # 把插件中注册的所有协程函数注册到事件总线中并执行
@@ -378,6 +391,16 @@ class AstrBotCoreLifecycle:
             )
 
         self.start_time = int(time.time())
+
+    def _facts_retention_days(self) -> int:
+        """Read ``newhuman.facts_retention_days`` (0 disables cleanup)."""
+        try:
+            section = self.astrbot_config_mgr.default_conf.get("newhuman", {})
+            value = section.get("facts_retention_days", 0)
+            return int(value or 0)
+        except Exception:
+            logger.debug("failed to read newhuman.facts_retention_days", exc_info=True)
+            return 0
 
     async def _task_wrapper(self, task: asyncio.Task) -> None:
         """异步任务包装器, 用于处理异步任务执行中出现的各种异常.
@@ -432,6 +455,10 @@ class AstrBotCoreLifecycle:
         """停止 AstrBot 核心生命周期管理类, 取消所有当前任务并终止各个管理器."""
         if self.temp_dir_cleaner:
             await self.temp_dir_cleaner.stop()
+        self.fact_retention_stop_event.set()
+        fact_retention_task = getattr(self, "_fact_retention_task", None)
+        if fact_retention_task is not None and not fact_retention_task.done():
+            fact_retention_task.cancel()
 
         # 请求停止所有正在运行的异步任务
         for task in self.curr_tasks:
