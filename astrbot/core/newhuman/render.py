@@ -132,15 +132,23 @@ STAGE_INSTRUCTION = (
 )
 
 
-def render_chat_stage_instruction(persona: PersonaContext) -> str:
+def render_chat_stage_instruction(
+    persona: PersonaContext, sim_nonce: str | None = None
+) -> str:
     """System prompt for chat in memory mode: stage instruction only.
 
     The persona itself never appears here (invariant I4): it is replayed as
-    prior turns via :func:`render_chat_memory_turns`.
+    prior turns via :func:`render_chat_memory_turns`.  With a ``sim_nonce`` the
+    output format boundary for the simulated line is appended.
     """
+    from .simulation import sim_format_instruction
+
     name = (persona.name or persona.persona_id or "").strip()
     head = f"你在推演的是「{name}」。\n" if name else ""
-    return head + STAGE_INSTRUCTION
+    parts = [head + STAGE_INSTRUCTION]
+    if sim_nonce:
+        parts.append(sim_format_instruction(sim_nonce))
+    return "\n".join(parts)
 
 
 def render_chat_memory_turns(persona: PersonaContext) -> list[dict]:

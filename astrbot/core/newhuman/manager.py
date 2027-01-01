@@ -970,9 +970,13 @@ class NewPersonaManager:
             # No A for this persona (e.g. the built-in system default): keep
             # whatever prompt it has, nothing to replay.
             return persona
+        from .simulation import new_sim_nonce
+
+        nonce = new_sim_nonce()
         rewritten = dict(persona)
-        rewritten["prompt"] = render_chat_stage_instruction(context)
+        rewritten["prompt"] = render_chat_stage_instruction(context, sim_nonce=nonce)
         rewritten["_chat_memory_turns"] = render_chat_memory_turns(context)
+        rewritten["_sim_nonce"] = nonce
         return rewritten
 
     def _build_v3_data(

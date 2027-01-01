@@ -370,6 +370,10 @@
           "cold_interval_sec": {
             "description": "コールド同期の間隔（秒）",
             "hint": "コールド同期間隔の下限（30 秒以上）。"
+          },
+          "scene_injection": {
+            "description": "グループチャットを場面として注入",
+            "hint": "オン：直近のグループメッセージを同一ウィンドウの対話ターン（話者＋時刻付き）として注入。オフ：従来の参考ブロック。"
           }
         },
         "facts_retention_days": {

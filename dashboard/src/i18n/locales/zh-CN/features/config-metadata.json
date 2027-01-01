@@ -374,6 +374,10 @@
           "cold_interval_sec": {
             "description": "冷同步间隔（秒）",
             "hint": "两次冷同步之间的最小间隔（≥30 秒）。"
+          },
+          "scene_injection": {
+            "description": "群聊以场景方式注入",
+            "hint": "开启时：最近群消息作为同一窗口里的对话轮次（带说话人与时间）注入；关闭时回到旧的“参考资料块”。"
           }
         },
         "facts_retention_days": {

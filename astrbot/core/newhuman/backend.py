@@ -24,7 +24,12 @@ def build_newhuman_persona_manager(*, db_helper: Any, acm: Any) -> NewPersonaMan
     )
     # The response post-processor is an optional extension of this backend:
     # only an active dynamic persona manager registers it with the agent runtime.
-    from .response_guard import register_persona_response_guard
+    from .response_guard import (
+        register_persona_response_guard,
+        register_simulation_response_guard,
+    )
 
+    # Extraction runs before the reviewer: the gate judges the extracted line.
+    register_simulation_response_guard()
     register_persona_response_guard()
     return manager

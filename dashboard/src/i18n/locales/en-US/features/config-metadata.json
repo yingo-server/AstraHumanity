@@ -374,6 +374,10 @@
           "cold_interval_sec": {
             "description": "Cold Sync Interval (s)",
             "hint": "Minimum seconds between two cold syncs (≥30)."
+          },
+          "scene_injection": {
+            "description": "Inject group chat as a scene",
+            "hint": "On: recent group messages become turns of the same window (speaker + time). Off: legacy reference block."
           }
         },
         "facts_retention_days": {

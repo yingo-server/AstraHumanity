@@ -190,8 +190,8 @@ class _FakeLLMResponse:
 
 
 async def test_rewrite_replaces_chained_text_and_clears_reasoning():
-    from astrbot.core.newhuman.postprocess_hook import _apply
     from astrbot.core.newhuman.postprocess import PostprocessResult
+    from astrbot.core.newhuman.postprocess_hook import _apply
 
     resp = _FakeLLMResponse(result_chain="chained-original")
     _apply(PostprocessResult(Decision.REWRITE, "改好了"), resp)

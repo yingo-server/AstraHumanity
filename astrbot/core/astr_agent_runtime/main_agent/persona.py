@@ -102,6 +102,10 @@ async def apply_persona(
     event.set_extra("_trace_persona_id", None)
     if req.system_prompt is None:
         req.system_prompt = ""
+    from astrbot.core.sim_boundary import set_sim_nonce
+
+    # Never inherit a previous turn's boundary nonce.
+    set_sim_nonce(None)
 
     if event.get_extra("enable_inline_genui"):
         req.system_prompt += CHATUI_INLINE_GENUI_SYSTEM_PROMPT
@@ -130,6 +134,10 @@ async def apply_persona(
             req.system_prompt += (
                 f"\n<persona_instructions>\n{prompt}\n</persona_instructions>\n"
             )
+        # The simulated-line boundary nonce travels with this turn so the
+        # stage instruction and the extraction step agree (step 2).
+        set_sim_nonce(persona.get("_sim_nonce"))
+
         # Memory mode: the persona's dialogue (A) arrives as prior turns of this
         # same window (its own past utterances), ahead of begin-dialogs.
         prefix_turns: list = []
