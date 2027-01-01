@@ -28,7 +28,11 @@ def _make_gcc(*, rows=None, overrides=None):
     context = MagicMock()
     context.get_config.return_value = {"provider_ltm_settings": ltm}
     history = MagicMock()
-    history.get = AsyncMock(return_value=list(rows or []))
+
+    async def _get(platform_id=None, user_id=None, page=1, page_size=200):
+        return list(rows or [])[-page_size:]
+
+    history.get = AsyncMock(side_effect=_get)
     context.message_history_manager = history
     gcc = GroupChatContext(MagicMock(), context)
     return gcc, context, history
@@ -47,7 +51,7 @@ def _make_event(umo: str = "aiocqhttp:GroupMessage:g1"):
 @pytest.mark.asyncio
 async def test_hot_sync_injects_recent_messages_as_temp_parts():
     rows = [_row(1, "第一条"), _row(2, "第二条", role="bot", sender="机器人")]
-    gcc, _, history = _make_gcc(rows=rows)
+    gcc, _, history = _make_gcc(rows=rows, overrides={"group_sync_cold_enable": False})
     event, _ = _make_event()
     req = ProviderRequest(prompt="hi")
 
@@ -68,7 +72,9 @@ async def test_hot_sync_injects_recent_messages_as_temp_parts():
 
 @pytest.mark.asyncio
 async def test_hot_sync_skipped_within_two_minute_continuity_window():
-    gcc, _, history = _make_gcc(rows=[_row(1, "x")])
+    gcc, _, history = _make_gcc(
+        rows=[_row(1, "x")], overrides={"group_sync_cold_enable": False}
+    )
     event, _ = _make_event()
     umo = event.unified_msg_origin
     gcc._sync_state[umo]["last_cold_at"] = time.monotonic()

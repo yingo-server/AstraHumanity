@@ -1,5 +1,6 @@
 from types import SimpleNamespace
 
+from astrbot.core.message.components import Plain
 from astrbot.core.pipeline.reply_guard import (
     apply_reply_guard,
     collapse_repeated_text,
@@ -17,7 +18,7 @@ def _event(user_text: str):
 
 
 def _plain(text: str):
-    return SimpleNamespace(text=text)
+    return Plain(text=text)
 
 
 def test_collapse_duplicate_sentence():
