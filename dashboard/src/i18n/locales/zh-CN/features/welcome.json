@@ -188,6 +188,18 @@
     "guardTotal": "出站回复",
     "trend": "24 小时趋势",
     "guardDropped": "已拦截",
-    "guardByPlatform": "按平台"
+    "guardByPlatform": "按平台",
+    "probesTitle": "探针活动",
+    "probeTool": "工具调用",
+    "probeCron": "定时任务",
+    "probeKb": "知识库检索",
+    "probeGateway": "网关",
+    "probeOk": "成功",
+    "probeError": "出错",
+    "probeFailed": "失败",
+    "probeCancelled": "取消",
+    "probeEmpty": "空结果",
+    "probeInbound": "入站",
+    "probeOutbound": "出站"
   }
 }

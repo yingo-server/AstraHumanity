@@ -188,6 +188,18 @@
     "guardTotal": "Исходящих ответов",
     "trend": "Тренд за 24 часа",
     "guardDropped": "Удержано",
-    "guardByPlatform": "по платформам"
+    "guardByPlatform": "по платформам",
+    "probesTitle": "Активность проб",
+    "probeTool": "Вызовы инструментов",
+    "probeCron": "Задачи по расписанию",
+    "probeKb": "Поиск по базе",
+    "probeGateway": "Шлюз",
+    "probeOk": "ок",
+    "probeError": "ошибки",
+    "probeFailed": "сбои",
+    "probeCancelled": "отменено",
+    "probeEmpty": "пусто",
+    "probeInbound": "входящие",
+    "probeOutbound": "исходящие"
   }
 }
