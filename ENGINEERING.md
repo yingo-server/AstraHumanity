@@ -180,4 +180,4 @@ scripts/run_tests_local.sh --install  # 需要时先装 pytest / pytest-asyncio 
 - 脚本固定 `TZ=UTC`：沙箱若导出 `TZ=LCL-8`，`tzlocal`（APScheduler / cron manager 使用）会抛 `ZoneInfoNotFoundError: tzlocal() does not support non-zoneinfo timezones like LCL-8`。
 - 不需要完整依赖即可运行：`tests/newhuman`（纯动态人格层，CI 必跑）与 `tests/unit/test_context_budget.py` 等不触达 `mcp` 的单元测试；`test_fact_ledger.py` / `test_reply_guard.py` / `test_group_transcript.py` / `test_session_identity.py` 在缺少 `mcp` 时会在收集阶段失败，脚本用 `--continue-on-collection-errors` 跳过。
 - 其余 `tests/unit`、`tests/test_*` 需要完整依赖，交给 `full-verification.yml` 的 CI 矩阵。
-- `pyproject.toml` 已显式声明 `asyncio_default_fixture_loop_scope = "module"`（与既有行为一致、消除 `PytestDeprecationWarning`）；若改为 `function`，所有 module/session 作用域的 async fixture 必须同时声明匹配的 `loop_scope`。
+- `pytest-asyncio` 的 `asyncio_default_fixture_loop_scope` 尚未在 `pyproject.toml` 里声明（`PytestDeprecationWarning` 仍会出现）；实测 `function` 与 `module` 两种取值都会让 `tests/unit/test_wakeup_pipeline.py` 等 module 作用域 async fixture 触发 loop 作用域不匹配而超时，需要先逐个 fixture 补 `loop_scope` 再启用。
