@@ -50,7 +50,7 @@ class Main(star.Star):
     async def terminate(self) -> None:
         if self.group_chat_context:
             try:
-                self.group_chat_context.cancel_cold_sync_task()
+                await self.group_chat_context.cancel_cold_sync_task()
             except Exception:
                 pass
         manager = self.context.conversation_manager
@@ -208,8 +208,9 @@ class Main(star.Star):
             "provider_ltm_settings"
         ]
         return (
-            group_context_settings["group_icl_enable"]
-            or group_context_settings["active_reply"]["enable"]
+            group_context_settings.get("group_icl_enable", False)
+            or group_context_settings.get("active_reply", {}).get("enable", False)
+            or group_context_settings.get("group_sync_enable", True)
         )
 
     @filter.event_message_type(
@@ -366,7 +367,10 @@ class Main(star.Star):
             "provider_ltm_settings",
             {},
         )
-        if not settings.get("group_message_history_enable", False):
+        if not (
+            settings.get("group_message_history_enable", False)
+            or settings.get("group_sync_enable", True)
+        ):
             return
 
         chain = response.result_chain
@@ -405,6 +409,7 @@ class Main(star.Star):
             return
         if self.group_chat_context and self.group_context_enabled(event):
             try:
+                self.group_chat_context.ensure_cold_sync_task()
                 await self.group_chat_context.on_req_llm(event, req)
             except BaseException as e:
                 logger.error(f"group chat context: {e}")

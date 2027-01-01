@@ -62,7 +62,7 @@ async def get_stats(
     return await _run(service.get_stat(offset_sec, sections=sections))
 
 
-@router.get("/stats/overview")
+@router.get("/stats/usage-overview")
 async def get_usage_overview(
     range_key: str = Query(default="24h", alias="range", pattern="^(24h|7d|30d)$"),
     _auth: AuthContext = Depends(require_system_scope),

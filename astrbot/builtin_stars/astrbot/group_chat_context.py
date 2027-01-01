@@ -1,3 +1,4 @@
+import asyncio
 import datetime
 import json
 import random
@@ -87,6 +88,11 @@ def _render_history_row(record) -> str:
                 text_parts.append(f"[File: {part.get('filename') or 'file'}]")
             elif part_type == "at":
                 text_parts.append(f"@{part.get('name') or part.get('user_id') or ''}")
+            elif part_type == "reply":
+                sender = str(part.get("sender_name", "") or "")
+                quoted = str(part.get("text", "") or "")
+                detail = ": ".join(v for v in (sender, quoted) if v)
+                text_parts.append(f"[Reply: {detail}]" if detail else "[Reply]")
             else:
                 fallback = str(part.get("text") or part.get("title") or "")
                 if fallback:
@@ -98,14 +104,25 @@ def _render_history_row(record) -> str:
     if str(role).lower() == "bot":
         sender = sender or "机器人"
     created_at = getattr(record, "created_at", None)
-    stamp = created_at.strftime("%H:%M:%S") if hasattr(created_at, "strftime") else ""
+    stamp = ""
+    if hasattr(created_at, "strftime"):
+        try:
+            dt = created_at
+            if getattr(dt, "tzinfo", None) is None:
+                dt = dt.replace(tzinfo=datetime.UTC)
+            stamp = dt.astimezone().strftime("%H:%M:%S")
+        except Exception:
+            stamp = created_at.strftime("%H:%M:%S")
     who = f"{sender}/{stamp}" if sender and stamp else (sender or stamp)
     head = (
         f"#{getattr(record, 'id', '?')} [{who}]:"
         if who
         else f"#{getattr(record, 'id', '?')}:"
     )
-    return f"{head} {text}".rstrip()
+    line = f"{head} {text}".rstrip()
+    if len(line) > 300:
+        line = line[:299] + "…"
+    return line
 
 
 class GroupChatContext:
@@ -130,27 +147,43 @@ class GroupChatContext:
         if not isinstance(ltm, dict):
             ltm = {}
 
-        def _int(key: str, default: int, minimum: int = 1) -> int:
+        def _int(key: str, default: int, minimum: int = 1, maximum: int = 10**9) -> int:
             try:
                 value = int(ltm.get(key, default))
             except (TypeError, ValueError):
                 return default
-            return value if value >= minimum else default
+            if value < minimum or value > maximum:
+                return default
+            return value
+
+        def _bool(key: str, default: bool) -> bool:
+            value = ltm.get(key, default)
+            if isinstance(value, bool):
+                return value
+            if isinstance(value, str):
+                return value.strip().lower() not in ("0", "false", "no", "off", "")
+            return bool(value)
 
         return {
-            "enabled": bool(ltm.get("group_sync_enable", True)),
-            "hot_enabled": bool(ltm.get("group_sync_hot_enable", True)),
-            "hot_cnt": _int("group_sync_hot_cnt", DEFAULT_GROUP_SYNC_HOT_CNT),
+            "enabled": _bool("group_sync_enable", True),
+            "hot_enabled": _bool("group_sync_hot_enable", True),
+            "hot_cnt": _int(
+                "group_sync_hot_cnt", DEFAULT_GROUP_SYNC_HOT_CNT, maximum=200
+            ),
             "hot_min_gap_sec": _int(
                 "group_sync_hot_min_gap_sec",
                 DEFAULT_GROUP_SYNC_HOT_MIN_GAP_SEC,
                 minimum=0,
+                maximum=3600,
             ),
-            "cold_enabled": bool(ltm.get("group_sync_cold_enable", True)),
-            "cold_cnt": _int("group_sync_cold_cnt", DEFAULT_GROUP_SYNC_COLD_CNT),
+            "cold_enabled": _bool("group_sync_cold_enable", True),
+            "cold_cnt": _int(
+                "group_sync_cold_cnt", DEFAULT_GROUP_SYNC_COLD_CNT, maximum=200
+            ),
             "cold_interval_sec": _int(
                 "group_sync_cold_interval_sec",
                 DEFAULT_GROUP_SYNC_COLD_INTERVAL_SEC,
+                minimum=30,
             ),
         }
 
@@ -161,7 +194,9 @@ class GroupChatContext:
         platform_id = umo.partition(":")[0]
         try:
             rows = await manager.get(
-                platform_id=platform_id, user_id=umo, page_size=max(1, limit)
+                platform_id=platform_id,
+                user_id=umo,
+                page_size=max(1, min(limit, 200)),
             )
         except Exception as exc:
             logger.warning("group sync: history fetch failed for %s: %s", umo, exc)
@@ -174,8 +209,14 @@ class GroupChatContext:
         if not (cfg["enabled"] and cfg["cold_enabled"]):
             return False
         state = self._sync_state[umo]
-        rows = await self._fetch_recent_history(umo, cfg["cold_cnt"])
+        if state.get("cold_syncing"):
+            return False
+        state["cold_syncing"] = True
         state["last_cold_at"] = time.monotonic()
+        try:
+            rows = await self._fetch_recent_history(umo, cfg["cold_cnt"])
+        finally:
+            state["cold_syncing"] = False
         if not rows:
             state.pop("cold_block", None)
             state["cold_pending"] = False
@@ -192,27 +233,39 @@ class GroupChatContext:
 
     async def cold_sync_loop(self) -> None:
         """Periodically refresh the cold-sync snapshot for tracked groups."""
-        import asyncio
 
         while True:
             try:
-                intervals = []
+                now = time.monotonic()
+                next_due: list[float] = []
                 for umo in list(self._known_umos):
                     cfg = self.sync_cfg(umo)
-                    if cfg["enabled"] and cfg["cold_enabled"]:
-                        intervals.append(cfg["cold_interval_sec"])
+                    if not (cfg["enabled"] and cfg["cold_enabled"]):
+                        continue
+                    state = self._sync_state[umo]
+                    due_at = state.get("next_cold_at", 0.0)
+                    if now >= due_at:
                         await self.run_cold_sync(umo)
-                await asyncio.sleep(min(intervals) if intervals else 60)
+                        state["next_cold_at"] = (
+                            time.monotonic() + cfg["cold_interval_sec"]
+                        )
+                        due_at = state["next_cold_at"]
+                    next_due.append(due_at)
+                sleep_for = 60.0
+                if next_due:
+                    sleep_for = max(1.0, min(60.0, min(next_due) - time.monotonic()))
+                await asyncio.sleep(sleep_for)
+            except asyncio.CancelledError:
+                raise
             except Exception:
                 logger.exception("group sync: cold sync loop failed")
-                import asyncio as _asyncio
-
-                await _asyncio.sleep(60)
+                await asyncio.sleep(60)
 
     def ensure_cold_sync_task(self) -> None:
         """Start the background cold-sync loop once, if a loop is running."""
-        import asyncio
 
+        if getattr(self, "_closed", False):
+            return
         if self._cold_sync_task is not None and not self._cold_sync_task.done():
             return
         try:
@@ -221,11 +274,13 @@ class GroupChatContext:
             return
         self._cold_sync_task = asyncio.create_task(self.cold_sync_loop())
 
-    def cancel_cold_sync_task(self) -> None:
+    async def cancel_cold_sync_task(self) -> None:
+        self._closed = True
         task = self._cold_sync_task
         self._cold_sync_task = None
         if task is not None and not task.done():
             task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
 
     async def _inject_sync_blocks(
         self, event: AstrMessageEvent, req: ProviderRequest
@@ -239,6 +294,7 @@ class GroupChatContext:
         setattr(req, "_group_sync_injected", True)
         state = self._sync_state[umo]
         now = time.monotonic()
+        cold_injected = False
 
         if cfg["cold_enabled"]:
             stale = (
@@ -252,9 +308,15 @@ class GroupChatContext:
                     TextPart(text=state["cold_block"]).mark_as_temp()
                 )
                 state["cold_pending"] = False
+                cold_injected = True
 
-        if cfg["hot_enabled"]:
-            gap = now - state.get("last_msg_at", float("-inf"))
+        # The cold snapshot already holds the newest messages, so skip the hot
+        # block on the same request to avoid duplicate payloads.
+        if cfg["hot_enabled"] and not cold_injected:
+            # ``last_gap`` is recorded when a group message arrives: the idle
+            # gap since the previous group message. Within the configured window
+            # the conversation is continuous, so hot sync is skipped.
+            gap = state.get("last_gap", float("inf"))
             if gap > cfg["hot_min_gap_sec"]:
                 rows = await self._fetch_recent_history(umo, cfg["hot_cnt"])
                 if rows:
@@ -267,7 +329,6 @@ class GroupChatContext:
                     req.extra_user_content_parts.append(
                         TextPart(text=block).mark_as_temp()
                     )
-            state["last_msg_at"] = now
 
     def cfg(self, event: AstrMessageEvent):
         cfg = self.context.get_config(umo=event.unified_msg_origin)
@@ -365,6 +426,7 @@ class GroupChatContext:
         records = self.raw_records.pop(umo, None)
         self._record_ids.pop(umo, None)
         self._sync_state.pop(umo, None)
+        self._known_umos.discard(umo)
         return len(records) if records else 0
 
     def clear_platform(self, platform_id: str) -> None:
@@ -385,7 +447,11 @@ class GroupChatContext:
         cfg = self.cfg(event)
         records = self.raw_records[umo]
         self._known_umos.add(umo)
-        self._sync_state[umo]["last_msg_at"] = time.monotonic()
+        now = time.monotonic()
+        state = self._sync_state[umo]
+        previous = state.get("last_msg_at")
+        state["last_gap"] = (now - previous) if previous is not None else float("inf")
+        state["last_msg_at"] = now
         self.ensure_cold_sync_task()
         final_message = await self._format_message(event, cfg)
         # A deletion during image captioning retires this particular buffer.

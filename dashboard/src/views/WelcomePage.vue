@@ -245,6 +245,7 @@ async function loadOverview() {
       const usageResponse = await statsApi.usageOverview('24h');
       if (usageResponse.data.status === 'ok') usage.value = usageResponse.data.data;
     } catch (usageError) {
+      usage.value = null;
       console.warn('Failed to load usage overview:', usageError);
     }
   } catch (error) {

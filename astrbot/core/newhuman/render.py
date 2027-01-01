@@ -43,6 +43,14 @@ def clip_text(value: object, limit: int) -> str:
     return text[:limit].rstrip() + "…（已截断）"
 
 
+def clip_text_tail(value: object, limit: int) -> str:
+    """Keep the most recent ``limit`` characters (tail) and mark truncation."""
+    text = str(value or "")
+    if len(text) <= limit:
+        return text
+    return "（较早内容已截断）…" + text[-limit:].lstrip()
+
+
 def _nonce() -> str:
     return secrets.token_hex(8)
 
@@ -149,7 +157,7 @@ def render_postprocess_user_prompt(
             + fenced(
                 nonce,
                 "group_context",
-                clip_text(group_context, MAX_GROUP_CONTEXT_CHARS),
+                clip_text_tail(group_context, MAX_GROUP_CONTEXT_CHARS),
             )
         )
     parts.append(
@@ -189,7 +197,7 @@ def render_repair_user_prompt(
             + fenced(
                 nonce,
                 "group_context",
-                clip_text(group_context, MAX_GROUP_CONTEXT_CHARS),
+                clip_text_tail(group_context, MAX_GROUP_CONTEXT_CHARS),
             )
         )
     parts.append(

@@ -65,45 +65,69 @@ REVIEW_CONTEXT_MAX_MESSAGES = 12
 REVIEW_CONTEXT_MAX_CHARS = 6000
 
 
-def _build_review_context(event: Any) -> str:
+def _build_review_context(event: Any, req: Any = None) -> str:
     """Build the review context from the session's main conversation history.
 
     The reviewer gets its own context (review context): the recent turns of the
-    main conversation, read-only, so it can judge whether a candidate reply
-    actually continues the dialogue instead of rewriting blindly.
+    main conversation plus the current user message, read-only, so it can judge
+    whether a candidate reply actually continues the dialogue instead of
+    rewriting blindly.
     """
-    try:
-        req = event.get_extra("provider_request")
-    except Exception:
-        req = None
+    if req is None:
+        try:
+            req = event.get_extra("provider_request")
+        except Exception:
+            req = None
     contexts = getattr(req, "contexts", None) if req is not None else None
-    if not isinstance(contexts, list):
-        return ""
     lines: list[str] = []
-    for item in contexts[-REVIEW_CONTEXT_MAX_MESSAGES:]:
-        if not isinstance(item, dict):
-            continue
-        role = item.get("role")
-        if role == "user":
-            who = "用户"
-        elif role == "assistant":
-            who = "助手"
-        else:
-            continue
-        content = item.get("content")
-        if isinstance(content, list):
-            content = " ".join(
-                part.get("text", "")
-                for part in content
-                if isinstance(part, dict) and part.get("type") == "text"
-            )
-        if not isinstance(content, str) or not content.strip():
-            continue
-        lines.append(f"{who}：{content.strip()}")
+    if isinstance(contexts, list):
+        dialog: list[tuple[str, str]] = []
+        for item in contexts:
+            if not isinstance(item, dict):
+                continue
+            role = item.get("role")
+            if role == "user":
+                who = "用户"
+            elif role == "assistant":
+                who = "人格"
+            else:
+                continue
+            content = item.get("content")
+            if isinstance(content, list):
+                content = " ".join(
+                    part.get("text", "")
+                    for part in content
+                    if isinstance(part, dict) and part.get("type") == "text"
+                )
+            if not isinstance(content, str) or not content.strip():
+                continue
+            dialog.append((who, content.strip()))
+        for who, content in dialog[-REVIEW_CONTEXT_MAX_MESSAGES:]:
+            lines.append(f"{who}：{_inline_text(content)}")
+
+    # The current user turn lives in req.prompt, not in the committed history.
+    current = ""
+    if req is not None:
+        prompt = getattr(req, "prompt", None)
+        if isinstance(prompt, str):
+            current = prompt.strip()
+    if not current:
+        try:
+            current = (event.get_message_str() or "").strip()
+        except Exception:
+            current = ""
+    if current:
+        lines.append(f"用户：{_inline_text(current)}")
+
     text = "\n".join(lines)
     if len(text) > REVIEW_CONTEXT_MAX_CHARS:
         text = text[-REVIEW_CONTEXT_MAX_CHARS:]
     return text
+
+
+def _inline_text(text: str) -> str:
+    """Collapse newlines so content cannot spoof an extra role line."""
+    return " ⏎ ".join(line.strip() for line in text.splitlines() if line.strip())
 
 
 def _split_review_segments(
@@ -388,7 +412,9 @@ async def postprocess_agent_response(
     if event is None:
         return _refuse(llm_response, "no event context", event)
 
-    review_context = _build_review_context(event)
+    review_context = _build_review_context(
+        event, req=getattr(agent_ctx, "provider_request", None)
+    )
     umo = getattr(event, "unified_msg_origin", "") or ""
     try:
         platform_name = (

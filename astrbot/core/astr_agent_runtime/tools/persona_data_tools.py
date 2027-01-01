@@ -12,12 +12,15 @@ from __future__ import annotations
 from pydantic import Field
 from pydantic.dataclasses import dataclass
 
+from astrbot import logger
 from astrbot.core.agent.run_context import ContextWrapper
 from astrbot.core.agent.tool import FunctionTool, ToolExecResult
 from astrbot.core.astr_agent_runtime.context import AstrAgentContext
+from astrbot.core.newhuman.service import DEFAULT_PERSONA_ID
 
 _MAX_ITEMS = 20
 _MAX_CHARS = 2000
+_TOTAL_CHARS = 6000
 
 
 def _clip(text: str, limit: int = _MAX_CHARS) -> str:
@@ -92,17 +95,28 @@ class PersonaDataQueryTool(FunctionTool[AstrAgentContext]):
         persona = None
         try:
             resolve = getattr(persona_mgr, "resolve_selected_persona", None)
-            if callable(resolve):
-                _pid, resolved, _special = await resolve(
-                    umo=umo, platform_name=platform_name
-                )
-                persona = resolved
-            if persona is None:
-                get_selected = getattr(persona_mgr, "get_using_persona", None)
-                if callable(get_selected):
-                    persona = get_selected(umo=umo)
+            if not callable(resolve):
+                return "error: persona resolution is unavailable."
+            persona_id, _resolved, _special = await resolve(
+                umo=umo, platform_name=platform_name
+            )
         except Exception:
-            persona = None
+            logger.warning(
+                "query_persona_data: persona resolution failed", exc_info=True
+            )
+            return "error: persona lookup failed."
+        if not persona_id or persona_id == "[%None]":
+            return "No persona is selected for this session."
+        if persona_id == "_chatui_default_":
+            persona_id = DEFAULT_PERSONA_ID
+        try:
+            service = getattr(persona_mgr, "service", None)
+            get_persona = getattr(service, "get_persona", None)
+            if callable(get_persona):
+                persona = await get_persona(persona_id)
+        except Exception:
+            logger.warning("query_persona_data: persona lookup failed", exc_info=True)
+            return "error: persona lookup failed."
         if persona is None:
             return "No persona is selected for this session."
 
@@ -126,8 +140,10 @@ class PersonaDataQueryTool(FunctionTool[AstrAgentContext]):
             return empty if not keyword else f"No matches for keyword: {keyword}"
         items = items[-limit:]
         body = "\n".join(_clip(item) for item in items)
-        name = getattr(persona, "name", "") or persona_id_fallback(persona)
-        header = f"Persona {name} — {kind}:\n"
+        if len(body) > _TOTAL_CHARS:
+            body = body[-_TOTAL_CHARS:]
+        name = getattr(persona, "name", "") or getattr(persona, "persona_id", "") or ""
+        header = f"Persona {name or persona_id} — {kind}:\n"
         return header + body
 
 

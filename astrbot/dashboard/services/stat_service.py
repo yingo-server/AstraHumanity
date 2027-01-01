@@ -500,13 +500,26 @@ class StatService:
             Totals for requests, tokens, latency, sessions, per-provider/model
             breakdowns, status distribution and a time trend.
         """
+        try:
+            return await self._get_usage_overview(range_key)
+        except Exception as exc:
+            logger.error("获取概览统计失败", exc_info=True)
+            raise StatServiceError("获取概览统计失败，请查看后端日志。") from exc
+
+    async def _get_usage_overview(self, range_key: str) -> dict:
         ranges = {"24h": 86400, "7d": 7 * 86400, "30d": 30 * 86400}
         key = range_key if range_key in ranges else "24h"
         now_utc = datetime.now(UTC)
+        now_utc_naive = now_utc.replace(tzinfo=None)
         start_utc = (now_utc - timedelta(seconds=ranges[key])).replace(tzinfo=None)
         bucket_fmt = "%Y-%m-%d %H:00" if key == "24h" else "%Y-%m-%d"
-
+        offset = datetime.now().astimezone().utcoffset() or timedelta(0)
+        offset_minutes = int(offset.total_seconds() // 60)
         u = chat_usage.c
+        bucket_expr = func.strftime(
+            bucket_fmt, u.created_at, f"{offset_minutes:+d} minutes"
+        )
+
         input_tokens_expr = func.coalesce(u.token_input_other, 0) + func.coalesce(
             u.token_input_cached, 0
         )
@@ -529,10 +542,22 @@ class StatService:
                             func.sum(func.coalesce(u.token_input_cached, 0)), 0
                         ),
                         func.coalesce(func.sum(func.coalesce(u.token_output, 0)), 0),
-                        func.coalesce(func.avg(u.duration), 0.0),
-                        func.coalesce(func.avg(u.time_to_first_token), 0.0),
+                        func.coalesce(
+                            func.avg(case((u.duration > 0, u.duration))), 0.0
+                        ),
+                        func.coalesce(
+                            func.avg(
+                                case(
+                                    (
+                                        u.time_to_first_token > 0,
+                                        u.time_to_first_token,
+                                    )
+                                )
+                            ),
+                            0.0,
+                        ),
                         func.count(func.distinct(func.nullif(u.umo, ""))),
-                    ).where(u.created_at >= start_utc)
+                    ).where(u.created_at >= start_utc, u.created_at < now_utc_naive)
                 )
             ).one()
             (
@@ -555,7 +580,7 @@ class StatService:
                         func.count(),
                         func.coalesce(func.sum(total_tokens_expr), 0),
                     )
-                    .where(u.created_at >= start_utc)
+                    .where(u.created_at >= start_utc, u.created_at < now_utc_naive)
                     .group_by(u.provider_id)
                     .order_by(func.count().desc())
                     .limit(10)
@@ -570,7 +595,7 @@ class StatService:
                         func.count(),
                         func.coalesce(func.sum(total_tokens_expr), 0),
                     )
-                    .where(u.created_at >= start_utc)
+                    .where(u.created_at >= start_utc, u.created_at < now_utc_naive)
                     .group_by(u.provider_id, u.provider_model)
                     .order_by(func.count().desc())
                     .limit(10)
@@ -580,7 +605,7 @@ class StatService:
             status_rows = (
                 await session.execute(
                     select(u.status, func.count())
-                    .where(u.created_at >= start_utc)
+                    .where(u.created_at >= start_utc, u.created_at < now_utc_naive)
                     .group_by(u.status)
                 )
             ).all()
@@ -588,14 +613,14 @@ class StatService:
             trend_rows = (
                 await session.execute(
                     select(
-                        func.strftime(bucket_fmt, u.created_at).label("bucket"),
+                        bucket_expr.label("bucket"),
                         func.count(),
                         func.coalesce(func.sum(total_tokens_expr), 0),
                         func.coalesce(
                             func.sum(case((u.status != "completed", 1), else_=0)), 0
                         ),
                     )
-                    .where(u.created_at >= start_utc)
+                    .where(u.created_at >= start_utc, u.created_at < now_utc_naive)
                     .group_by("bucket")
                     .order_by("bucket")
                 )
