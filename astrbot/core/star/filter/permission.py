@@ -46,9 +46,18 @@ class PermissionTypeFilter(HandlerFilter):
             return event.is_admin()
         if perm & PermissionType.MEMBER:
             return True
-        if (perm & PermissionType.GROUP_ADMIN) and group_id:
+        if perm & PermissionType.GROUP_ADMIN:
+            # Fail closed: group-admin permissions need a group context, so a
+            # private chat (no group_id) is denied instead of falling through.
+            if not group_id:
+                return False
             return event.is_admin()
-        if (perm & PermissionType.SHARED_GROUP_ADMIN) and group_id:
+        if perm & PermissionType.SHARED_GROUP_ADMIN:
             # The pipeline marks actual isolation, including platform support.
+            if not group_id:
+                # Private chat: nobody is a group admin there, so only global
+                # admins qualify (fail closed for ordinary users).
+                return event.is_admin()
             return event.is_admin() or bool(event.get_extra("_session_isolated", False))
-        return True
+        # Unknown/empty permission mask: deny rather than silently allow.
+        return False

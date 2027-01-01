@@ -138,8 +138,14 @@ fn normalize_server_url(raw: &str) -> Result<String, String> {
     if text.is_empty() {
         return Err("请填写服务端地址".to_string());
     }
-    if !text.starts_with("http://") && !text.starts_with("https://") {
-        text = format!("http://{text}");
+    // 未填写 scheme 时默认补齐 https://，避免把登录凭据以明文发往远端。
+    // 用户显式写 http:// 时保留（可能是可信内网），仅在界面示例与提示中给出说明。
+    let lower = text.to_ascii_lowercase();
+    if !lower.starts_with("http://") && !lower.starts_with("https://") {
+        if text.contains("://") {
+            return Err("服务端地址必须以 http:// 或 https:// 开头".to_string());
+        }
+        text = format!("https://{text}");
     }
     let parsed = url::Url::parse(&text).map_err(|_| "服务端地址格式不正确".to_string())?;
     if parsed.scheme() != "http" && parsed.scheme() != "https" {

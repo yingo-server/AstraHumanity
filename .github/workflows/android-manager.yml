@@ -110,40 +110,47 @@ jobs:
         run: |
           pnpm tauri android init --ci --skip-targets-install
 
-      - name: Allow cleartext localhost proxy in Android manifest
+      - name: Allow cleartext only for loopback proxy in Android manifest
         working-directory: manager
         run: |
           python3 - <<'PY'
           import re
           from pathlib import Path
 
+          # 只有本机反代（127.0.0.1 / localhost）允许明文；其余域名一律禁止明文。
+          xml_dir = Path("src-tauri/gen/android/app/src/main/res/xml")
+          xml_dir.mkdir(parents=True, exist_ok=True)
+          (xml_dir / "network_security_config.xml").write_text(
+              '<?xml version="1.0" encoding="utf-8"?>\n'
+              "<network-security-config>\n"
+              '    <base-config cleartextTrafficPermitted="false" />\n'
+              '    <domain-config cleartextTrafficPermitted="true">\n'
+              '        <domain includeSubdomains="false">127.0.0.1</domain>\n'
+              '        <domain includeSubdomains="false">localhost</domain>\n'
+              "    </domain-config>\n"
+              "</network-security-config>\n",
+              encoding="utf-8",
+          )
+
           manifest = Path("src-tauri/gen/android/app/src/main/AndroidManifest.xml")
           text = manifest.read_text(encoding="utf-8")
-          if "usesCleartextTraffic" in text:
-              text = re.sub(
-                  r'android:usesCleartextTraffic="[^"]*"',
-                  'android:usesCleartextTraffic="true"',
-                  text,
-              )
-          else:
+          # 不允许再全局放开明文：移除旧的 usesCleartextTraffic 属性。
+          text = re.sub(r'\s*android:usesCleartextTraffic="[^"]*"', "", text)
+          if "android:networkSecurityConfig=" not in text:
               text = re.sub(
                   r"<application\b",
-                  '<application\n        android:usesCleartextTraffic="true"',
+                  '<application\n        android:networkSecurityConfig="@xml/network_security_config"',
                   text,
                   count=1,
               )
           manifest.write_text(text, encoding="utf-8")
-          if 'android:usesCleartextTraffic="true"' not in manifest.read_text(encoding="utf-8"):
-              raise SystemExit("failed to enable usesCleartextTraffic in AndroidManifest.xml")
-          xml_dir = Path("src-tauri/gen/android/app/src/main/res/xml")
-          if xml_dir.is_dir():
-              for item in xml_dir.glob("*.xml"):
-                  content = item.read_text(encoding="utf-8")
-                  content = content.replace(
-                      'cleartextTrafficPermitted="false"',
-                      'cleartextTrafficPermitted="true"',
-                  )
-                  item.write_text(content, encoding="utf-8")
+          updated = manifest.read_text(encoding="utf-8")
+          if 'android:networkSecurityConfig="@xml/network_security_config"' not in updated:
+              raise SystemExit(
+                  "failed to reference network_security_config in AndroidManifest.xml"
+              )
+          if "usesCleartextTraffic" in updated:
+              raise SystemExit("usesCleartextTraffic must not be set in AndroidManifest.xml")
           PY
 
       - name: Configure Tauri Android signing
