@@ -160,6 +160,8 @@ def render_postprocess_user_prompt(
                 clip_text_tail(group_context, MAX_GROUP_CONTEXT_CHARS),
             )
         )
+    else:
+        parts.append("【审查上下文】（无）")
     parts.append(
         "【候选回复】\n"
         + fenced(nonce, "candidate", clip_text(candidate, MAX_CANDIDATE_CHARS))
@@ -200,6 +202,8 @@ def render_repair_user_prompt(
                 clip_text_tail(group_context, MAX_GROUP_CONTEXT_CHARS),
             )
         )
+    else:
+        parts.append("【审查上下文】（无）")
     parts.append(
         "【候选回复（需要改写）】\n"
         + fenced(nonce, "candidate", clip_text(candidate, MAX_CANDIDATE_CHARS))
