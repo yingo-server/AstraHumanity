@@ -136,6 +136,8 @@ jobs:
           cache-dependency-path: dashboard/pnpm-lock.yaml
       - name: Install dashboard dependencies
         run: pnpm install --frozen-lockfile
+      - name: Check i18n keys
+        run: pnpm run i18n:check
       - name: Run node:test suites
         run: pnpm exec node --test tests/*.test.mjs
       - name: Typecheck

@@ -20,6 +20,7 @@
     "index": "Индекс",
     "content": "Текст",
     "charCount": "Символов",
+    "charCountValue": "{count} символов",
     "actions": "Действия",
     "view": "Детали",
     "edit": "Изменить",

@@ -160,7 +160,8 @@
     "routingUpdateFailed": "ルーティングテーブルの更新に失敗しました: {message}",
     "createConfigFailed": "新しい設定ファイルの作成に失敗しました: {message}",
     "platformIdMissing": "プラットフォーム ID を取得できません。",
-    "routingSaveFailed": "ルーティングテーブルの保存に失敗しました: {message}"
+    "routingSaveFailed": "ルーティングテーブルの保存に失敗しました: {message}",
+    "operationFailed": "操作に失敗しました"
   },
   "status": {
     "enabled": "有効",
@@ -296,5 +297,38 @@
     "history": "履歴 · デフォルトで保持",
     "selectAll": "すべて選択",
     "deselectAll": "選択を解除"
+  },
+  "capabilityTest": {
+    "button": "機能テスト",
+    "title": "ボット機能テスト",
+    "subtitle": "実際のプローブでこのボットが現在利用できる機能を確認します（QQ 公式は権限照会 API を提供していません）。",
+    "running": "テスト中…",
+    "refresh": "再テスト",
+    "close": "閉じる",
+    "checkName": {
+      "configured": "設定あり",
+      "enabled": "有効",
+      "running": "稼働中",
+      "qq_credentials_configured": "QQ AppID/Secret 設定済み",
+      "qq_access_token": "QQ Access Token 取得",
+      "qq_gateway": "QQ ゲートウェイ到達可能"
+    },
+    "capabilities": {
+      "title": "機能",
+      "streaming_message": "ストリーミングメッセージ",
+      "proactive_message": "プロアクティブメッセージ",
+      "group_c2c": "グループ / 個人チャット",
+      "guild_direct_message": "チャンネル DM",
+      "group_proactive_send": "グループへのプロアクティブ送信"
+    },
+    "result": {
+      "ok": "合格",
+      "fail": "不合格",
+      "unknown": "不明",
+      "lastError": "最新のエラー",
+      "noLastError": "なし",
+      "errorCount": "エラー数: {count}",
+      "requestFailed": "機能テストに失敗しました: {error}"
+    }
   }
 }

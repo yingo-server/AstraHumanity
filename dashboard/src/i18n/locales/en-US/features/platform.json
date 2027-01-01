@@ -160,7 +160,8 @@
     "routingUpdateFailed": "Failed to update routing table: {message}",
     "createConfigFailed": "Failed to create config file: {message}",
     "platformIdMissing": "Unable to get platform ID.",
-    "routingSaveFailed": "Failed to save routing table: {message}"
+    "routingSaveFailed": "Failed to save routing table: {message}",
+    "operationFailed": "Operation failed"
   },
   "status": {
     "enabled": "Enabled",

@@ -20,6 +20,7 @@
     "index": "Index",
     "content": "Content",
     "charCount": "Characters",
+    "charCountValue": "{count} characters",
     "actions": "Actions",
     "view": "View",
     "edit": "Edit",
