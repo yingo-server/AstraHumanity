@@ -14,6 +14,8 @@ from astrbot.core.sim_boundary import (  # noqa: F401  (re-exported)
     BOUNDARY_PREFIX,
     BOUNDARY_SUFFIX,
     MODES,
+    NON_ROLE_PREFIXES,
+    ROLE_PREFIX_MAX_CHARS,
     SimExtraction,
     begin_marker,
     clear_sim_nonce,
@@ -23,6 +25,7 @@ from astrbot.core.sim_boundary import (  # noqa: F401  (re-exported)
     new_sim_nonce,
     set_sim_nonce,
     sim_format_instruction,
+    strip_role_prefix,
 )
 
 

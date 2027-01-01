@@ -121,6 +121,9 @@ class SimulationResponseGuard:
             raw = str(raw)
         event = getattr(agent_context, "event", None)
         extraction = extract_simulated_line(raw, resolve_sim_nonce(event))
+        # The audit fact keeps the outcome (ok/fail) *and* why: an unbounded
+        # line succeeds with reason "unbounded", a bounded line has no reason,
+        # and every fail carries one of empty/meta_leak/unterminated.
         await record_sim_fact(
             outcome="ok" if extraction.ok else "fail",
             reason=extraction.reason,
@@ -131,9 +134,12 @@ class SimulationResponseGuard:
         if extraction.ok:
             llm_response.completion_text = extraction.text
             return ResponseGuardOutcome(blocked=False, reason="simulated")
+        # Fail-closed: an unextractable line is never published, and the reason
+        # names which failure it was.
         llm_response.completion_text = ""
         return ResponseGuardOutcome(
-            blocked=True, reason=f"simulation:{extraction.reason}"
+            blocked=True,
+            reason=f"simulation:{extraction.reason or 'unusable'}",
         )
 
     async def process_tool_call(self, agent_context: Any, llm_response: Any) -> bool:
