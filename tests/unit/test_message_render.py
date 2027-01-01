@@ -16,7 +16,6 @@ from astrbot.core.message.components import (
 )
 from astrbot.core.message.render import (
     chain_to_parts,
-    content_to_text,
     describe_chain,
     parts_to_text,
     render_chain,
@@ -105,18 +104,3 @@ def test_describe_chain_keeps_quote_style():
     ]
     assert describe_chain(chain) == "说[At: bot][Sticker: 7][At: all][Forward][Quote]"
     assert describe_chain([]) == "[Unknown]"
-
-
-def test_content_to_text_handles_blocks():
-    assert content_to_text("plain") == "plain"
-    assert (
-        content_to_text(
-            [
-                {"type": "text", "text": "a"},
-                {"type": "image_url", "image_url": {"url": "x"}},
-                {"type": "text", "text": "b"},
-            ]
-        )
-        == "a b"
-    )
-    assert content_to_text(None) == ""

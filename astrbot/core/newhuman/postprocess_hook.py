@@ -28,12 +28,10 @@ import re
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-from astrbot.core.message.render import content_to_text
-
 from ._log import get_logger
 from .postprocess import Decision, PostprocessResult, parse_postprocess_result
 from .prompts import PromptTemplates
-from .render import MAX_CANDIDATE_CHARS, render_repair_user_prompt
+from .render import MAX_CANDIDATE_CHARS, content_to_text, render_repair_user_prompt
 from .service import DEFAULT_PERSONA_ID
 from .settings import bool_setting, int_setting, newhuman_settings
 

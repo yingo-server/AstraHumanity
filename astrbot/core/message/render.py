@@ -129,18 +129,3 @@ def describe_chain(chain: list[Any] | None) -> str:
 def render_chain(chain: list[Any] | None) -> str:
     """Render message components into one text body (history / review style)."""
     return parts_to_text(chain_to_parts(chain))
-
-
-def content_to_text(content: Any) -> str:
-    """Render an OpenAI-style message content (str or block list) into text."""
-    if isinstance(content, str):
-        return content
-    if isinstance(content, list):
-        chunks = [
-            str(part.get("text", ""))
-            for part in content
-            if isinstance(part, dict)
-            and part.get("type") in {"text", "input_text", "output_text"}
-        ]
-        return " ".join(chunk for chunk in chunks if chunk)
-    return ""

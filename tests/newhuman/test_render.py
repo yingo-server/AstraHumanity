@@ -11,6 +11,7 @@ from astrbot.core.newhuman.models import (
 )
 from astrbot.core.newhuman.prompts import PromptTemplates
 from astrbot.core.newhuman.render import (
+    content_to_text,
     fenced,
     render_chat_system_prompt,
     render_objective_summary_user_prompt,
@@ -73,3 +74,18 @@ def test_chat_system_prompt_fences_context():
     nonce = nonces.pop()
     assert prompt.count(f"<<<END:{nonce}:persona_dialogue>>>") == 1
     assert "<<<END_:" in prompt
+
+
+def test_content_to_text_flattens_blocks_and_skips_non_text():
+    assert content_to_text("plain") == "plain"
+    assert content_to_text({"unexpected": 1}) == ""
+    assert (
+        content_to_text(
+            [
+                {"type": "text", "text": "第一段"},
+                {"type": "image_url", "image_url": {"url": "x"}},
+                {"type": "input_text", "text": "第二段"},
+            ]
+        )
+        == "第一段 第二段"
+    )
