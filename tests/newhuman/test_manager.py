@@ -9,6 +9,8 @@ from astrbot.core.newhuman.manager import (
     NewPersonaManager,
     PersonaRecord,
 )
+from astrbot.core.newhuman.models import PersonaContext
+from astrbot.core.newhuman.render import render_chat_stage_instruction
 from astrbot.core.newhuman.sqlite_store import SQLitePersonaStore
 
 pytestmark = pytest.mark.asyncio
@@ -368,3 +370,68 @@ async def test_resolve_selected_persona_prompt_mode_keeps_legacy(tmp_path):
     assert persona is not None
     assert "说话要短" in persona["prompt"]
     assert "_chat_memory_turns" not in persona
+
+
+def _expected_stage_prompt(persona_id: str, nonce: str) -> str:
+    context = PersonaContext(persona_id=persona_id, name=persona_id)
+    return render_chat_stage_instruction(context, sim_nonce=nonce)
+
+
+async def test_resolve_selected_persona_memory_mode_applies_to_default_persona(
+    tmp_path, monkeypatch
+):
+    """The system default persona has no A of its own — memory mode still applies."""
+    acm = _ModeACM("memory", persona_id=SYSTEM_DEFAULT_PERSONA_ID)
+    mgr = _manager(tmp_path, acm=acm)
+    await mgr.initialize()
+    # No append_requirement: the default persona's context is empty (no A).
+
+    persona_id, persona, is_special = await mgr.resolve_selected_persona(
+        umo="qq:GroupMessage:1", platform_name="qq_official"
+    )
+    assert persona_id == SYSTEM_DEFAULT_PERSONA_ID
+    assert persona is not None and is_special is False
+    nonce = persona["_sim_nonce"]
+    assert nonce
+    assert persona["prompt"] == _expected_stage_prompt(SYSTEM_DEFAULT_PERSONA_ID, nonce)
+    assert "【舞台说明】" in persona["prompt"]
+    assert persona["_chat_memory_turns"] == []
+
+    # Same shape when there is no context row at all (service returns None).
+    async def _no_context(_persona_id):
+        return None
+
+    monkeypatch.setattr(mgr.service, "get_persona", _no_context)
+    _, persona, _ = await mgr.resolve_selected_persona(
+        umo="qq:GroupMessage:1", platform_name="qq_official"
+    )
+    assert persona is not None
+    nonce = persona["_sim_nonce"]
+    assert nonce
+    assert persona["prompt"] == _expected_stage_prompt(SYSTEM_DEFAULT_PERSONA_ID, nonce)
+    assert persona["_chat_memory_turns"] == []
+
+
+async def test_resolve_selected_persona_memory_mode_survives_context_failure(
+    tmp_path, monkeypatch
+):
+    """A failing persona lookup degrades to an empty context, never to prompt mode."""
+    acm = _ModeACM("memory", persona_id="p1")
+    mgr = _manager(tmp_path, acm=acm)
+    await mgr.initialize()
+    await mgr.create_persona("p1")
+
+    async def _boom(_persona_id):
+        raise RuntimeError("persona store unavailable")
+
+    monkeypatch.setattr(mgr.service, "get_persona", _boom)
+    persona_id, persona, is_special = await mgr.resolve_selected_persona(
+        umo="qq:GroupMessage:1", platform_name="qq_official"
+    )
+    assert persona_id == "p1"
+    assert persona is not None and is_special is False
+    nonce = persona["_sim_nonce"]
+    assert nonce
+    assert persona["prompt"] == _expected_stage_prompt("p1", nonce)
+    assert "【舞台说明】" in persona["prompt"]
+    assert persona["_chat_memory_turns"] == []

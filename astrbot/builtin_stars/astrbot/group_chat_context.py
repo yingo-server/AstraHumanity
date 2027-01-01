@@ -62,6 +62,8 @@ GROUP_SYNC_COLD_HEADER = (
 )
 GROUP_SYNC_FOOTER = "\n--- END GROUP SYNC ---\n</system_reminder>"
 GROUP_SYNC_MAX_CHARS = 8000
+# How many already-injected history row ids are remembered per message origin.
+SCENE_INJECTED_ID_MAX = 1000
 
 
 def _fit_sync_lines(lines: list[str], budget: int = GROUP_SYNC_MAX_CHARS) -> list[str]:
@@ -124,6 +126,118 @@ def _scene_turns(rows: list) -> list[dict]:
     return turns
 
 
+def _scene_row_id(row) -> Any | None:
+    """Stable identity of a persisted history row, or ``None`` when unknown."""
+    try:
+        row_id = getattr(row, "id", None)
+    except Exception:
+        return None
+    if row_id is None:
+        return None
+    try:
+        hash(row_id)
+    except TypeError:
+        return None
+    return row_id
+
+
+def _uninjected_rows(rows: list, injected) -> list:
+    """Keep only rows whose id was not injected for this origin yet.
+
+    Rows carrying no usable id cannot be deduplicated and are always kept,
+    which preserves the pre-dedupe behaviour for id-less records.
+    """
+    seen = set(injected or ())
+    fresh: list = []
+    for row in rows or []:
+        row_id = _scene_row_id(row)
+        if row_id is not None:
+            if row_id in seen:
+                continue
+            seen.add(row_id)
+        fresh.append(row)
+    return fresh
+
+
+def _injected_id_bucket(state: dict) -> deque:
+    """Return (and lazily create) the bounded list of injected row ids."""
+    bucket = state.get("injected_ids")
+    if not isinstance(bucket, deque) or bucket.maxlen != SCENE_INJECTED_ID_MAX:
+        bucket = deque(state.get("injected_ids") or (), maxlen=SCENE_INJECTED_ID_MAX)
+        state["injected_ids"] = bucket
+    return bucket
+
+
+def _remember_injected_rows(state: dict, rows: list) -> None:
+    """Record the ids of rows whose scene turns were just injected."""
+    bucket = _injected_id_bucket(state)
+    for row in rows or []:
+        row_id = _scene_row_id(row)
+        if row_id is not None:
+            bucket.append(row_id)
+
+
+def _merge_content(left: Any, right: Any) -> Any:
+    """Join two message contents, newline separated when both are plain text."""
+    if isinstance(left, str) and isinstance(right, str):
+        if not left:
+            return right
+        if not right:
+            return left
+        return f"{left}\n{right}"
+    lhs = left if isinstance(left, list) else _as_text_parts(left)
+    rhs = right if isinstance(right, list) else _as_text_parts(right)
+    return [*lhs, *rhs]
+
+
+def _as_text_parts(content: Any) -> list:
+    if content is None:
+        return []
+    text = content if isinstance(content, str) else str(content)
+    if not text:
+        return []
+    return [{"type": "text", "text": text}]
+
+
+def _merge_consecutive_turns(turns: list[dict]) -> list[dict]:
+    """Collapse runs of same-role turns into one turn (newline-joined text).
+
+    Strict alternation is required by endpoints such as Zhipu/GLM, so several
+    group members speaking in a row become a single ``user`` turn and two
+    consecutive bot utterances become a single ``assistant`` turn.
+    """
+    merged: list[dict] = []
+    for turn in turns or []:
+        if merged and merged[-1].get("role") == turn.get("role"):
+            merged[-1]["content"] = _merge_content(
+                merged[-1].get("content"), turn.get("content")
+            )
+            continue
+        merged.append(dict(turn))
+    return merged
+
+
+def _append_scene_turns(req: ProviderRequest, turns: list[dict]) -> None:
+    """Append scene turns to ``req.contexts`` keeping roles alternating.
+
+    Consecutive same-role turns are merged first; when the tail of the existing
+    contexts shares the role of the leading scene turn, both are merged into
+    that existing tail entry so the whole context list stays alternating.
+    """
+    merged = _merge_consecutive_turns(turns)
+    if not merged:
+        return
+    contexts = req.contexts
+    if contexts and contexts[-1].get("role") == merged[0].get("role"):
+        head = dict(contexts[-1])
+        head["content"] = _merge_content(head.get("content"), merged[0].get("content"))
+        if merged[0].get("_no_save"):
+            head.setdefault("_no_save", True)
+        contexts[-1] = head
+        merged = merged[1:]
+    contexts.extend(merged)
+
+
 def _coerce_flag(value, default: bool) -> bool:
     """Interpret a config flag (bool / "0"/"off" / anything else)."""
     if value is None:
@@ -161,7 +275,9 @@ class GroupChatContext:
         self.raw_records: dict[str, deque[str]] = defaultdict(deque)
         self._record_ids: dict[str, deque[str]] = defaultdict(deque)
         # Per-UMO sync state: last_cold_at (monotonic), cold_block + cold_pending,
-        # last_msg_at (monotonic, for the 2-minute continuity gate).
+        # last_msg_at (monotonic, for the 2-minute continuity gate), and
+        # injected_ids (history row ids already injected as scene turns, so a
+        # later sync never repeats them).  Cleared by ``clear_session``.
         self._sync_state: dict[str, dict] = defaultdict(dict)
         self._known_umos: set[str] = set()
         self._cold_sync_task = None
@@ -372,10 +488,15 @@ class GroupChatContext:
                 await self.run_cold_sync(umo)
             if state.get("cold_pending") and state.get("cold_block"):
                 if cfg.get("scene"):
-                    turns = _scene_turns(state.get("cold_rows") or [])
+                    cold_rows = state.get("cold_rows") or []
+                    new_rows = _uninjected_rows(cold_rows, _injected_id_bucket(state))
+                    turns = _scene_turns(new_rows)
+                    _remember_injected_rows(state, new_rows)
                     if turns:
-                        req.contexts.extend(turns)
-                        cold_injected = True
+                        _append_scene_turns(req, turns)
+                    # The snapshot is consumed either way: the hot block would
+                    # only repeat rows this snapshot already covers.
+                    cold_injected = True
                 else:
                     req.extra_user_content_parts.append(
                         TextPart(text=state["cold_block"]).mark_as_temp()
@@ -407,9 +528,11 @@ class GroupChatContext:
                     ]
                 if rows:
                     if cfg.get("scene"):
-                        turns = _scene_turns(rows)
+                        new_rows = _uninjected_rows(rows, _injected_id_bucket(state))
+                        turns = _scene_turns(new_rows)
+                        _remember_injected_rows(state, new_rows)
                         if turns:
-                            req.contexts.extend(turns)
+                            _append_scene_turns(req, turns)
                     else:
                         lines = _fit_sync_lines(
                             [_render_history_row(row) for row in rows]

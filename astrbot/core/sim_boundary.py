@@ -24,7 +24,34 @@ BOUNDARY_SUFFIX = ">>>"
 _META_MARKERS = ("【舞台说明】", "【输出格式】", "【此前确定的人格对话】")
 
 _STRIP_CHARS = "\"'“”‘’「」『』 \t\r\n"
-_ROLE_PREFIX = re.compile(r"^\s*[\w\u4e00-\u9fff]{1,16}\s*[:：]\s*")
+
+#: A speaker prefix is short (at most this many characters), has no
+#: punctuation and is followed by a colon.  Anything longer is prose.
+ROLE_PREFIX_MAX_CHARS = 8
+
+#: Colon-terminated openers that look like a speaker prefix but are ordinary
+#: prose/guidance ("注意：今天下雨" must stay intact).
+NON_ROLE_PREFIXES = frozenset(
+    {
+        "注意",
+        "提示",
+        "备注",
+        "说明",
+        "总结",
+        "结论",
+        "回答",
+        "回复",
+        "译文",
+        "原文",
+        "提示词",
+        "舞台说明",
+    }
+)
+
+_ROLE_PREFIX_PATTERN = (
+    rf"^\s*([0-9A-Za-z\u4e00-\u9fff]{{1,{ROLE_PREFIX_MAX_CHARS}}})\s*[:：]\s*"
+)
+_ROLE_PREFIX = re.compile(_ROLE_PREFIX_PATTERN)
 
 MODES = ("memory", "prompt")
 
@@ -32,6 +59,9 @@ _current_nonce: ContextVar[str | None] = ContextVar("newhuman_sim_nonce", defaul
 
 # Any boundary marker (whatever the nonce) is stripped from fallback output.
 _ANY_MARKER = re.compile(r"<<<(?:SIM|END):[^>]*>>>")
+
+# Blank-line paragraph break in fallback output.
+_PARAGRAPH_BREAK = re.compile(r"\n\s*\n")
 
 
 def new_sim_nonce() -> str:
@@ -108,11 +138,46 @@ def _has_meta(text: str) -> bool:
     return any(marker in text for marker in _META_MARKERS)
 
 
+def strip_role_prefix(text: str) -> str:
+    """Drop a speaker prefix (``小林：``) but keep ordinary prose.
+
+    The prefix must be short, punctuation-free and not one of the known
+    non-name openers (``NON_ROLE_PREFIXES``); otherwise the text is returned
+    unchanged.
+    """
+    match = _ROLE_PREFIX.match(text)
+    if match is None:
+        return text
+    name = match.group(1)
+    if name in NON_ROLE_PREFIXES:
+        return text
+    return text[match.end() :].lstrip()
+
+
+def _fallback_candidate(text: str) -> str:
+    """Best-effort line when the model wrote no boundary.
+
+    Only the **last non-empty paragraph** is kept (prose before it is
+    explanation, not the utterance), and leading guidance lines that end with a
+    colon (``台词如下：``) are dropped.
+    """
+    paragraphs = [part.strip() for part in _PARAGRAPH_BREAK.split(text) if part.strip()]
+    if not paragraphs:
+        return ""
+    candidate = paragraphs[-1]
+    lines = candidate.split("\n")
+    while lines and lines[0].strip().endswith((":", "：")):
+        lines.pop(0)
+    while lines and not lines[0].strip():
+        lines.pop(0)
+    return "\n".join(lines).strip()
+
+
 def extract_simulated_line(raw: Any, nonce: str | None) -> SimExtraction:
     """Pull the simulated line out of a raw model output.
 
     Primary path: the line sits between this turn's boundary markers.
-    Fallback path (no boundary): the whole stripped output is taken as the
+    Fallback path (no boundary): the last non-empty paragraph is taken as the
     line — the probe flags it as ``unbounded`` so it stays visible.  Empty or
     meta-leaking output is never a valid line.
     """
@@ -139,7 +204,8 @@ def extract_simulated_line(raw: Any, nonce: str | None) -> SimExtraction:
     candidate = _strip_wrapping(candidate)
     if _has_meta(candidate):
         return SimExtraction(False, "", "meta_leak")
-    candidate = _ROLE_PREFIX.sub("", candidate, count=1).strip()
+    candidate = _fallback_candidate(candidate)
+    candidate = strip_role_prefix(candidate).strip()
     candidate = _strip_wrapping(candidate)
     if not candidate:
         return SimExtraction(False, "", "empty")
