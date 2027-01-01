@@ -122,7 +122,7 @@ async def test_restart_permission_matrix(
         f for f in handler.event_filters if isinstance(f, PermissionTypeFilter)
     )
     allowed = permission.filter(restart.event, restart.config)
-    assert allowed == (admin or not group or isolated)
+    assert allowed == (admin or (group and isolated))
     if allowed:
         await handler.handler(restart.plugin, restart.event)
     if not allowed:

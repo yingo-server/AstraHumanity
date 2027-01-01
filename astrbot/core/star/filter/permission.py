@@ -55,7 +55,9 @@ class PermissionTypeFilter(HandlerFilter):
         if perm & PermissionType.SHARED_GROUP_ADMIN:
             # The pipeline marks actual isolation, including platform support.
             if not group_id:
-                return False
+                # Private chat: nobody is a group admin there, so only global
+                # admins qualify (fail closed for ordinary users).
+                return event.is_admin()
             return event.is_admin() or bool(event.get_extra("_session_isolated", False))
         # Unknown/empty permission mask: deny rather than silently allow.
         return False

@@ -20,7 +20,7 @@ PERMISSION_CASES = [
     ("group_admin", False, False, False),
     ("group_admin", True, False, False),
     ("shared_group_admin", False, False, False),
-    ("shared_group_admin", True, False, False),
+    ("shared_group_admin", True, False, True),
 ]
 
 

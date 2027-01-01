@@ -35,7 +35,7 @@ def test_permission_matrix(permission, group, admin, isolated):
     elif permission == "group_admin":
         expected = group and admin
     else:  # shared_group_admin
-        expected = group and (admin or isolated)
+        expected = admin if not group else (admin or isolated)
     assert (
         PermissionTypeFilter(COMMAND_PERMISSION_TYPES[permission]).filter(event, {})
         == expected
@@ -53,19 +53,27 @@ def _permission_event(group_id, is_admin=False, isolated=False):
 @pytest.mark.parametrize("group_id", ["", None])
 @pytest.mark.parametrize("is_admin", [False, True])
 @pytest.mark.parametrize("isolated", [False, True])
-@pytest.mark.parametrize(
-    "permission",
-    [
-        PermissionType.GROUP_ADMIN,
-        PermissionType.SHARED_GROUP_ADMIN,
-    ],
-)
-def test_group_permissions_denied_without_group_context(
-    permission, group_id, is_admin, isolated
-):
-    """Private chat (or a platform without group_id) must fail closed."""
+@pytest.mark.parametrize("group_id", ["", None])
+@pytest.mark.parametrize("is_admin", [False, True])
+@pytest.mark.parametrize("isolated", [False, True])
+def test_group_admin_denied_without_group_context(group_id, is_admin, isolated):
+    """GROUP_ADMIN needs a group: private chat (or missing group_id) fails closed."""
     event = _permission_event(group_id, is_admin, isolated)
-    assert PermissionTypeFilter(permission).filter(event, {}) is False
+    assert PermissionTypeFilter(PermissionType.GROUP_ADMIN).filter(event, {}) is False
+
+
+@pytest.mark.parametrize("group_id", ["", None])
+@pytest.mark.parametrize("is_admin", [False, True])
+@pytest.mark.parametrize("isolated", [False, True])
+def test_shared_group_admin_in_private_requires_global_admin(
+    group_id, is_admin, isolated
+):
+    """Private chat: only global admins pass SHARED_GROUP_ADMIN (e.g. /reset)."""
+    event = _permission_event(group_id, is_admin, isolated)
+    assert (
+        PermissionTypeFilter(PermissionType.SHARED_GROUP_ADMIN).filter(event, {})
+        is is_admin
+    )
 
 
 @pytest.mark.parametrize("is_admin", [False, True])
