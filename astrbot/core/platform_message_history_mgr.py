@@ -1,7 +1,7 @@
 from astrbot.core.db import BaseDatabase
 from astrbot.core.db.po import PlatformMessageHistory
-from astrbot.core.message.components import ComponentType
 from astrbot.core.message.message_event_result import MessageChain
+from astrbot.core.message.render import chain_to_parts
 
 
 class PlatformMessageHistoryManager:
@@ -59,46 +59,7 @@ class PlatformMessageHistoryManager:
         Returns:
             The inserted history record, or ``None`` for an empty message chain.
         """
-        parts: list[dict] = []
-        for component in message_chain.chain:
-            raw_component_type = component.type
-            component_type_name = (
-                raw_component_type.value
-                if isinstance(raw_component_type, ComponentType)
-                else str(raw_component_type)
-            )
-            if component.type == ComponentType.Plain:
-                text = str(getattr(component, "text", ""))
-                if text:
-                    parts.append({"type": "plain", "text": text})
-            elif component.type in {
-                ComponentType.Image,
-                ComponentType.Record,
-                ComponentType.Video,
-                ComponentType.File,
-            }:
-                parts.append({"type": "plain", "text": f"[{component_type_name}]"})
-            elif component.type == ComponentType.At:
-                parts.append(
-                    {
-                        "type": "at",
-                        "user_id": str(getattr(component, "qq", "")),
-                        "name": str(getattr(component, "name", "") or ""),
-                    }
-                )
-            elif component.type == ComponentType.Reply:
-                parts.append(
-                    {
-                        "type": "reply",
-                        "message_id": str(getattr(component, "id", "")),
-                        "sender_name": str(
-                            getattr(component, "sender_nickname", "") or ""
-                        ),
-                        "text": str(getattr(component, "message_str", "") or ""),
-                    }
-                )
-            else:
-                parts.append({"type": "plain", "text": f"[{component_type_name}]"})
+        parts = chain_to_parts(message_chain.chain)
 
         if not parts:
             return None
