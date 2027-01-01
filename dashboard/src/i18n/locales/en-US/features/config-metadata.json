@@ -340,6 +340,10 @@
           "enable": {
             "description": "Enable Outbound Reply Guard",
             "hint": "Deterministic checks before sending: collapses repeated sentences and flags echo/empty replies. On by default."
+          },
+          "echo_action": {
+            "description": "Action When Reply Echoes the User",
+            "hint": "pass: send it anyway but record the probe (default); drop: withhold a reply that only repeats the user message."
           }
         },
         "group_sync": {

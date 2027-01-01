@@ -36,7 +36,7 @@ def test_default_config_exposes_newhuman_runtime_namespaces():
         "cold_cnt": DEFAULT_GROUP_SYNC_COLD_CNT,
         "cold_interval_sec": DEFAULT_GROUP_SYNC_COLD_INTERVAL_SEC,
     }
-    assert nh["reply_guard"] == {"enable": True}
+    assert nh["reply_guard"] == {"enable": True, "echo_action": "pass"}
 
 
 def test_sync_cfg_reads_newhuman_group_sync_namespace():

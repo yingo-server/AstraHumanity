@@ -207,7 +207,12 @@ async def test_reply_guard_probe_records_echo_flag(temp_db):
 
     assert probe["echo"] is True
     assert probe["flags"] == ["echo"]
-    assert probe["action"] == "pass"  # guard observes; it does not rewrite yet
+    # Default policy flags the echo, records it, and still lets it out.
+    assert probe["action"] == "pass"
+    assert probe["reason"] == "echo"
+    assert probe["source"] == "rule:pass"
+    assert probe["dropped"] is False
+    assert result.chain[0].text == reply_text
 
     await record_reply_guard_probe(temp_db, event, probe)
 
@@ -215,6 +220,8 @@ async def test_reply_guard_probe_records_echo_flag(temp_db):
     assert len(facts) == 1
     assert facts[0].action == "pass"
     assert facts[0].reason == "echo"
+    assert facts[0].payload["dropped"] is False
+    assert facts[0].payload["source"] == "rule:pass"
 
 
 # --- gateway boundary facts --------------------------------------------

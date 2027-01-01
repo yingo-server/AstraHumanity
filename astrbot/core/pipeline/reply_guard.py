@@ -20,6 +20,15 @@ from sqlalchemy import text
 from astrbot.core import logger
 from astrbot.core.platform.message_session import platform_id_of
 
+#: One outbound reply decision: what the guard did, why, and which rule decided.
+ACTION_PASS = "pass"
+ACTION_COLLAPSE = "collapse"
+ACTION_DROP = "drop"
+
+ECHO_ACTION_DROP = "drop"
+ECHO_ACTION_PASS = "pass"
+_ECHO_ACTIONS = {ECHO_ACTION_DROP, ECHO_ACTION_PASS}
+
 _SENT_SPLIT = re.compile(r"(?<=[。！？!?；;\n])")
 _STRIP_RE = re.compile(r"[\s\W_]+", re.UNICODE)
 
@@ -77,20 +86,9 @@ def _fingerprint(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8", "ignore")).hexdigest()[:12]
 
 
-def reply_guard_enabled(config: Any) -> bool:
-    """Whether the outbound reply guard is enabled in a profile config.
-
-    Reads ``newhuman.reply_guard.enable`` (default ``True``); anything
-    unexpected falls back to enabled so the guard stays always-on unless the
-    operator explicitly turned it off.
-    """
-    if not isinstance(config, dict):
-        return True
-    newhuman = config.get("newhuman")
-    guard = newhuman.get("reply_guard") if isinstance(newhuman, dict) else None
-    if not isinstance(guard, dict) or "enable" not in guard:
-        return True
-    value = guard["enable"]
+def _coerce_flag(value: Any, default: bool) -> bool:
+    if value is None:
+        return default
     if isinstance(value, bool):
         return value
     if isinstance(value, str):
@@ -98,22 +96,70 @@ def reply_guard_enabled(config: Any) -> bool:
     return bool(value)
 
 
-def apply_reply_guard(event: Any, result: Any) -> dict[str, Any]:
+def reply_guard_settings(config: Any) -> dict[str, Any]:
+    """Resolve the reply-guard policy switches for a profile config.
+
+    Reads ``newhuman.reply_guard.enable`` (default ``True``) and
+    ``newhuman.reply_guard.echo_action`` (default ``pass``: observe and record
+    echo replies; ``drop`` withholds them).  Anything unexpected falls back to
+    the defaults so the guard stays always-on and non-destructive.
+    """
+    settings: dict[str, Any] = {
+        "enable": True,
+        "echo_action": ECHO_ACTION_PASS,
+    }
+    if not isinstance(config, dict):
+        return settings
+    newhuman = config.get("newhuman")
+    guard = newhuman.get("reply_guard") if isinstance(newhuman, dict) else None
+    if not isinstance(guard, dict):
+        return settings
+    settings["enable"] = _coerce_flag(guard.get("enable"), True)
+    echo_action = guard.get("echo_action")
+    if isinstance(echo_action, str) and echo_action.strip().lower() in _ECHO_ACTIONS:
+        settings["echo_action"] = echo_action.strip().lower()
+    return settings
+
+
+def reply_guard_enabled(config: Any) -> bool:
+    """Whether the outbound reply guard is enabled in a profile config."""
+    return bool(reply_guard_settings(config)["enable"])
+
+
+def apply_reply_guard(
+    event: Any, result: Any, *, echo_action: str = ECHO_ACTION_PASS
+) -> dict[str, Any]:
     """Sanitize an outbound reply chain in place and log a probe line.
 
     Args:
         event: The message event whose result will be decorated.
         result: The event result holding the outbound ``chain``.
 
+    Policy (default table): duplicated text -> ``collapse`` (the text is
+    rewritten in place); empty reply -> ``drop``; reply that merely echoes the
+    user -> ``echo_action`` (``pass`` by default: flag it and record it;
+    ``drop`` withholds the reply).
+
+    Args:
+        event: The message event whose result will be decorated.
+        result: The event result holding the outbound ``chain``.
+        echo_action: ``drop`` clears the chain when the reply only echoes the
+            user message; ``pass`` leaves it untouched (probe still flags it).
+
     Returns:
-        Probe payload (``dup_removed``, ``echo``, ``empty``, ``length``).
+        Probe payload with the decision (``action`` / ``reason`` / ``source``)
+        plus the observation flags (``dup_removed``, ``echo``, ``empty``,
+        ``length``, ``dropped``, ``flags``, ``fingerprint``).
     """
     probe: dict[str, Any] = {
         "dup_removed": False,
         "echo": False,
         "empty": False,
         "length": 0,
-        "action": "pass",
+        "action": ACTION_PASS,
+        "reason": "",
+        "source": "rule:pass",
+        "dropped": False,
         "flags": [],
         "fingerprint": "",
     }
@@ -156,7 +202,24 @@ def apply_reply_guard(event: Any, result: Any) -> dict[str, Any]:
     probe["fingerprint"] = _fingerprint(final_text) if final_text else ""
     flags = [name for name in ("dup_removed", "echo", "empty") if probe[name]]
     probe["flags"] = flags
-    probe["action"] = "collapse" if probe["dup_removed"] else "pass"
+
+    echo_policy = echo_action if echo_action in _ECHO_ACTIONS else ECHO_ACTION_PASS
+    if not final_text:
+        action, reason, source = ACTION_DROP, "empty", "rule:empty_drop"
+    elif probe["echo"] and echo_policy == ECHO_ACTION_DROP:
+        action, reason, source = ACTION_DROP, "echo", "rule:echo_drop"
+    elif probe["dup_removed"]:
+        action, reason, source = ACTION_COLLAPSE, "dup_removed", "rule:dup_collapse"
+    else:
+        action, reason, source = ACTION_PASS, ",".join(flags), "rule:pass"
+    probe["action"] = action
+    probe["reason"] = reason
+    probe["source"] = source
+    probe["dropped"] = action == ACTION_DROP
+    if probe["dropped"]:
+        chain = getattr(result, "chain", None)
+        if isinstance(chain, list):
+            chain.clear()
 
     logger.info(
         "reply_guard | umo=%s | dup_removed=%s | echo=%s | empty=%s | len=%d | fp=%s",
@@ -199,8 +262,10 @@ async def record_reply_guard_probe(db_helper: Any, event: Any, probe: dict) -> N
             "dup_removed": bool(probe.get("dup_removed")),
             "echo": bool(probe.get("echo")),
             "empty": bool(probe.get("empty")),
+            "dropped": bool(probe.get("dropped")),
             "length": int(probe.get("length") or 0),
             "fingerprint": probe.get("fingerprint") or "",
+            "source": probe.get("source") or "",
         },
     )
     umo = str(getattr(event, "unified_msg_origin", "") or "")
