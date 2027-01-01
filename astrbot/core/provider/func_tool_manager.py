@@ -29,6 +29,19 @@ from astrbot.core.utils.astrbot_path import get_astrbot_data_path
 
 DEFAULT_MCP_CONFIG = {"mcpServers": {}}
 
+
+def _fresh_default_mcp_config() -> dict:
+    """Return a private deep copy of the default MCP configuration.
+
+    ``DEFAULT_MCP_CONFIG`` is a process-wide object. Callers of the MCP config
+    helpers mutate what they get back (``config["mcpServers"][name] = ...``) and
+    write it straight to ``mcp_server.json``, so the shared constant must never
+    escape: a single in-place edit would both corrupt every later default and
+    turn "add one server" into "replace the whole file with the baseline".
+    """
+    return copy.deepcopy(DEFAULT_MCP_CONFIG)
+
+
 DEFAULT_MCP_INIT_TIMEOUT_SECONDS = 180.0
 DEFAULT_ENABLE_MCP_TIMEOUT_SECONDS = 180.0
 MCP_INIT_TIMEOUT_ENV = "ASTRBOT_MCP_INIT_TIMEOUT"
@@ -149,19 +162,24 @@ FuncTool = FunctionTool
 
 
 def _prepare_config(config: dict) -> dict:
-    """准备配置，处理嵌套格式"""
-    if config.get("mcpServers"):
-        first_key = next(iter(config["mcpServers"]))
-        config = config["mcpServers"][first_key]
-    config.pop("active", None)
-    return config
+    """准备配置，处理嵌套格式。
+
+    返回的字典与入参不共享可变状态（深拷贝），避免后续的就地 ``pop``
+    污染调用方（或全局）持有的配置对象。
+    """
+    prepared = copy.deepcopy(config)
+    if prepared.get("mcpServers"):
+        first_key = next(iter(prepared["mcpServers"]))
+        prepared = prepared["mcpServers"][first_key]
+    prepared.pop("active", None)
+    return prepared
 
 
 async def _quick_test_mcp_connection(config: dict) -> tuple[bool, str]:
     """快速测试 MCP 服务器可达性"""
     import aiohttp
 
-    cfg = _prepare_config(config.copy())
+    cfg = _prepare_config(config)
 
     url = cfg["url"]
     headers = cfg.get("headers", {})
@@ -540,9 +558,9 @@ class FunctionToolManager:
 
         mcp_json_file = os.path.join(data_dir, "mcp_server.json")
         if not os.path.exists(mcp_json_file):
-            # 配置文件不存在错误处理
-            with open(mcp_json_file, "w", encoding="utf-8") as f:
-                json.dump(DEFAULT_MCP_CONFIG, f, ensure_ascii=False, indent=4)
+            # 配置文件不存在错误处理：写入一份独立的默认配置（不复用共享常量对象）
+            fresh = _fresh_default_mcp_config()
+            self._write_mcp_config_file(fresh)
             logger.info(f"未找到 MCP 服务配置文件，已创建默认配置文件 {mcp_json_file}")
             return MCPInitSummary(total=0, success=0, failed=[])
 
@@ -1092,11 +1110,20 @@ class FunctionToolManager:
         data_dir = get_astrbot_data_path()
         return os.path.join(data_dir, "mcp_server.json")
 
-    def load_mcp_config(self):
+    def load_mcp_config(self) -> dict:
+        """读取 mcp_server.json，返回调用方独占的对象。
+
+        所有返回路径都不返回共享可变对象：
+        - 文件缺失：写入一份 ``DEFAULT_MCP_CONFIG`` 的深拷贝并返回该副本；
+        - 正常读取：每次 ``json.load`` 都是新对象，天然不与全局常量共享引用；
+        - JSON 损坏 / 根节点不是对象：抛出 ``ValueError``，绝不回退到共享默认常量。
+          调用方（如 ToolsService.add_mcp_server）会就地修改结果并整体写回，
+          以空默认配置为基线写回会把既有服务器配置全部抹掉。
+        """
         if not os.path.exists(self.mcp_config_path):
             # 配置文件不存在，创建默认配置
             os.makedirs(os.path.dirname(self.mcp_config_path), exist_ok=True)
-            fresh = copy.deepcopy(DEFAULT_MCP_CONFIG)
+            fresh = _fresh_default_mcp_config()
             self._write_mcp_config_file(fresh)
             return fresh
 
@@ -1123,8 +1150,13 @@ class FunctionToolManager:
         os.replace(tmp_path, path)
 
     def save_mcp_config(self, config: dict) -> bool:
+        """把配置原子写入 mcp_server.json。
+
+        写入前先取一份深拷贝快照：调用方持有的对象可能在写入过程中继续被
+        就地修改，快照保证落盘内容自洽，也不会把共享默认常量写进文件。
+        """
         try:
-            self._write_mcp_config_file(config)
+            self._write_mcp_config_file(copy.deepcopy(config))
             return True
         except Exception as e:
             logger.error(f"保存 MCP 配置失败: {e}")
