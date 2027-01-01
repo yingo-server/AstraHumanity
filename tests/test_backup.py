@@ -22,14 +22,22 @@ from astrbot.core.backup import (
     MAIN_DB_MODELS,
     ImportPreCheckResult,
 )
+from astrbot.core.backup import exporter as exporter_module
+from astrbot.core.backup import importer as importer_module
 from astrbot.core.backup.constants import EXCLUDED_MAIN_DB_MODELS
 from astrbot.core.backup.exporter import AstrBotExporter
 from astrbot.core.backup.importer import (
+    BACKUP_STREAM_CHUNK_SIZE,
+    MAX_BACKUP_ENTRY_SIZE,
+    MAX_BACKUP_EXTRACT_TOTAL_SIZE,
     PLATFORM_STATS_INVALID_COUNT_WARN_LIMIT,
     AstrBotImporter,
+    BackupExtractionLimitError,
     DatabaseClearError,
     ImportResult,
+    _ExtractionBudget,
     _get_major_version,
+    _stream_extract_entry,
 )
 from astrbot.core.config.default import VERSION
 from astrbot.core.db import po
@@ -293,22 +301,30 @@ class TestAstrBotExporter:
         )
 
     def test_export_lock_files(self, tmp_path, monkeypatch, caplog):
+        source = tmp_path / "source"
+        source.mkdir()
         for name in ("uv.lock", "runtime.lock", "runtime.pid", "module.pyc"):
-            (tmp_path / name).write_text(name)
+            (source / name).write_text(name)
         monkeypatch.setattr(
             "astrbot.core.backup.exporter.get_backup_directories",
-            lambda: {"test": tmp_path},
+            lambda: {"test": source},
         )
+        real_write = exporter_module._write_file_member
 
-        def write(path, _):
-            if str(path).endswith("runtime.lock"):
+        def write_file(zf, file_path, archive_path, checksums=None, **kwargs):
+            if str(file_path).endswith("runtime.lock"):
                 raise PermissionError("locked")
+            return real_write(zf, file_path, archive_path, checksums, **kwargs)
 
-        zf = MagicMock(write=MagicMock(side_effect=write))
+        monkeypatch.setattr(exporter_module, "_write_file_member", write_file)
         caplog.set_level("WARNING")
-        AstrBotExporter(MagicMock())._export_directories(zf)
-        written = {Path(call.args[0]).name for call in zf.write.call_args_list}
-        assert written == {"uv.lock", "runtime.lock"}
+        checksums: dict[str, str] = {}
+        archive = tmp_path / "out.zip"
+        with zipfile.ZipFile(archive, "w") as zf:
+            AstrBotExporter(MagicMock())._export_directories(zf, checksums=checksums)
+            written = {name.rsplit("/", 1)[-1] for name in zf.namelist()}
+        assert written == {"uv.lock"}
+        assert set(checksums) == {"directories/test/uv.lock"}
         assert not caplog.records
 
     def test_add_checksum(self):
@@ -2490,3 +2506,331 @@ async def test_unloaded_kb_export_cleanup_and_sp_cache_invalidation(
         await test_sp.close()
         await kb_db.engine.dispose()
         await db.engine.dispose()
+
+
+class TestBackupArchiveHardening:
+    """Extraction streaming/size caps and attachment checksum coverage."""
+
+    def test_extraction_budget_defaults_match_module_constants(self):
+        budget = _ExtractionBudget()
+        assert BACKUP_STREAM_CHUNK_SIZE == 64 * 1024
+        assert MAX_BACKUP_ENTRY_SIZE == 256 * 1024 * 1024
+        assert MAX_BACKUP_EXTRACT_TOTAL_SIZE == 2 * 1024 * 1024 * 1024
+        assert budget.chunk_size == BACKUP_STREAM_CHUNK_SIZE
+        assert budget.max_entry_size == MAX_BACKUP_ENTRY_SIZE
+        assert budget.max_total_size == MAX_BACKUP_EXTRACT_TOTAL_SIZE
+
+    def test_stream_extract_entry_copies_in_chunks(self, tmp_path):
+        payload = bytes(range(256)) * 1024 + b"tail"
+        archive = tmp_path / "stream.zip"
+        with zipfile.ZipFile(archive, "w") as zf:
+            zf.writestr("files/attachments/blob.bin", payload)
+
+        budget = _ExtractionBudget(chunk_size=1024)
+        target = tmp_path / "out" / "blob.bin"
+        target.parent.mkdir()
+        with zipfile.ZipFile(archive) as zf:
+            written = _stream_extract_entry(
+                zf, "files/attachments/blob.bin", target, budget
+            )
+
+        assert written == len(payload)
+        assert target.read_bytes() == payload
+        assert budget.total_bytes == len(payload)
+        assert not list(target.parent.glob("*.part"))
+
+    def test_stream_extract_entry_rejects_oversized_entry(self, tmp_path):
+        payload = b"x" * (32 * 1024)
+        archive = tmp_path / "big.zip"
+        with zipfile.ZipFile(archive, "w") as zf:
+            zf.writestr("files/attachments/big.bin", payload)
+
+        budget = _ExtractionBudget(max_entry_size=8 * 1024)
+        target = tmp_path / "big.bin"
+        with zipfile.ZipFile(archive) as zf, pytest.raises(BackupExtractionLimitError):
+            _stream_extract_entry(zf, "files/attachments/big.bin", target, budget)
+
+        assert not target.exists()
+        assert not list(tmp_path.glob("*.part"))
+        assert budget.total_bytes == 0
+
+    def test_stream_extract_entry_enforces_caps_while_streaming(self, tmp_path):
+        """Caps also hold while streaming even if the declared size lies."""
+        payload = b"y" * (16 * 1024)
+        archive = tmp_path / "chunks.zip"
+        with zipfile.ZipFile(archive, "w") as zf:
+            zf.writestr("files/attachments/chunks.bin", payload)
+
+        budget = _ExtractionBudget(
+            max_entry_size=32 * 1024, max_total_size=4 * 1024, chunk_size=1024
+        )
+        # Simulate a header that understates the real payload size.
+        budget.check_declared_size = lambda name, size: None
+        target = tmp_path / "chunks.bin"
+        with zipfile.ZipFile(archive) as zf:
+            with pytest.raises(BackupExtractionLimitError, match="总量"):
+                _stream_extract_entry(
+                    zf, "files/attachments/chunks.bin", target, budget
+                )
+
+        assert not target.exists()
+        assert not list(tmp_path.glob("*.part"))
+        assert budget.total_bytes == 0
+
+    @pytest.mark.asyncio
+    async def test_attachment_restore_streams_without_whole_file_read(
+        self, mock_main_db, tmp_path
+    ):
+        payload = os.urandom(200 * 1024)
+        archive = tmp_path / "backup.zip"
+        with zipfile.ZipFile(archive, "w") as zf:
+            zf.writestr("files/attachments/stream-id.bin", payload)
+
+        importer = AstrBotImporter(
+            mock_main_db, config_path=str(tmp_path / "cmd_config.json")
+        )
+        result = ImportResult()
+        budget = _ExtractionBudget(chunk_size=1000)
+        attachments_dir = (tmp_path / "attachments").resolve()
+        attachments = [
+            {
+                "attachment_id": "stream-id",
+                "path": str(attachments_dir / "stream-id.bin"),
+            }
+        ]
+        with zipfile.ZipFile(archive) as zf:
+            count = await importer._import_attachments(
+                zf, attachments, result, budget=budget
+            )
+
+        assert count == 1
+        assert result.success and result.warnings == [] and result.errors == []
+        restored = tmp_path / "attachments" / "stream-id.bin"
+        assert restored.read_bytes() == payload
+        assert budget.total_bytes == len(payload)
+        assert not list((tmp_path / "attachments").glob("*.part"))
+
+    @pytest.mark.asyncio
+    async def test_attachment_restore_rejects_entry_over_single_file_cap(
+        self, mock_main_db, tmp_path, monkeypatch
+    ):
+        monkeypatch.setattr(importer_module, "MAX_BACKUP_ENTRY_SIZE", 4096)
+        archive = tmp_path / "backup.zip"
+        with zipfile.ZipFile(archive, "w") as zf:
+            zf.writestr("files/attachments/big.bin", b"b" * (64 * 1024))
+            zf.writestr("files/attachments/small.bin", b"small payload")
+
+        importer = AstrBotImporter(
+            mock_main_db, config_path=str(tmp_path / "cmd_config.json")
+        )
+        result = ImportResult()
+        attachments_dir = (tmp_path / "attachments").resolve()
+        attachments = [
+            {"attachment_id": "big", "path": str(attachments_dir / "big.bin")},
+            {"attachment_id": "small", "path": str(attachments_dir / "small.bin")},
+        ]
+        with zipfile.ZipFile(archive) as zf:
+            count = await importer._import_attachments(zf, attachments, result)
+
+        assert count == 1
+        assert result.success is False
+        assert any(
+            "files/attachments/big.bin" in err and "上限" in err
+            for err in result.errors
+        )
+        assert not (attachments_dir / "big.bin").exists()
+        assert not list(attachments_dir.glob("big.bin*"))
+        assert not list(attachments_dir.glob("*.part"))
+        assert (attachments_dir / "small.bin").read_bytes() == b"small payload"
+
+    @pytest.mark.asyncio
+    async def test_attachment_restore_rejects_entry_over_total_cap(
+        self, mock_main_db, tmp_path, monkeypatch
+    ):
+        monkeypatch.setattr(importer_module, "MAX_BACKUP_EXTRACT_TOTAL_SIZE", 300)
+        archive = tmp_path / "backup.zip"
+        with zipfile.ZipFile(archive, "w") as zf:
+            zf.writestr("files/attachments/a.bin", b"a" * 200)
+            zf.writestr("files/attachments/b.bin", b"b" * 200)
+
+        importer = AstrBotImporter(
+            mock_main_db, config_path=str(tmp_path / "cmd_config.json")
+        )
+        result = ImportResult()
+        attachments_dir = (tmp_path / "attachments").resolve()
+        attachments = [
+            {"attachment_id": "a", "path": str(attachments_dir / "a.bin")},
+            {"attachment_id": "b", "path": str(attachments_dir / "b.bin")},
+        ]
+        with zipfile.ZipFile(archive) as zf:
+            count = await importer._import_attachments(zf, attachments, result)
+
+        assert count == 1
+        assert result.success is False
+        assert any(
+            "files/attachments/b.bin" in err and "总量" in err for err in result.errors
+        )
+        assert (attachments_dir / "a.bin").read_bytes() == b"a" * 200
+        assert not (attachments_dir / "b.bin").exists()
+        assert not list(attachments_dir.glob("*.part"))
+
+    @pytest.mark.asyncio
+    async def test_extraction_budget_is_shared_across_entries(
+        self, mock_main_db, tmp_path
+    ):
+        archive = tmp_path / "backup.zip"
+        with zipfile.ZipFile(archive, "w") as zf:
+            zf.writestr("files/attachments/a.bin", b"a" * 100)
+            zf.writestr("files/attachments/b.bin", b"b" * 100)
+
+        importer = AstrBotImporter(
+            mock_main_db, config_path=str(tmp_path / "cmd_config.json")
+        )
+        budget = _ExtractionBudget(max_total_size=150)
+        result = ImportResult()
+        attachments_dir = (tmp_path / "attachments").resolve()
+        attachments = [
+            {"attachment_id": "a", "path": str(attachments_dir / "a.bin")},
+            {"attachment_id": "b", "path": str(attachments_dir / "b.bin")},
+        ]
+        with zipfile.ZipFile(archive) as zf:
+            count = await importer._import_attachments(
+                zf, attachments, result, budget=budget
+            )
+
+        assert count == 1
+        assert result.success is False
+        assert budget.total_bytes == 100
+
+    def test_pre_check_warns_on_unregistered_entries(self, mock_main_db, tmp_path):
+        main_payload = json.dumps({"platform_stats": []}).encode()
+        manifest = {
+            "version": BACKUP_MANIFEST_VERSION,
+            "astrbot_version": VERSION,
+            "origin": "exported",
+            "checksums": {
+                "databases/main_db.json": "sha256:"
+                + hashlib.sha256(main_payload).hexdigest()
+            },
+        }
+        archive = tmp_path / "backup.zip"
+        with zipfile.ZipFile(archive, "w") as zf:
+            zf.writestr("manifest.json", json.dumps(manifest))
+            zf.writestr("databases/main_db.json", main_payload)
+            zf.writestr("files/attachments/rogue.txt", "injected")
+
+        check = AstrBotImporter(mock_main_db).pre_check(str(archive))
+
+        assert check.valid and check.can_import
+        assert any(
+            "files/attachments/rogue.txt" in w and "校验和" in w for w in check.warnings
+        )
+
+    def test_pre_check_warns_when_checksum_table_missing(self, mock_main_db, tmp_path):
+        manifest = {
+            "version": BACKUP_MANIFEST_VERSION,
+            "astrbot_version": VERSION,
+            "origin": "uploaded",
+        }
+        archive = tmp_path / "backup.zip"
+        with zipfile.ZipFile(archive, "w") as zf:
+            zf.writestr("manifest.json", json.dumps(manifest))
+            zf.writestr("databases/main_db.json", json.dumps({"platform_stats": []}))
+            zf.writestr("files/attachments/legacy.txt", "legacy")
+
+        check = AstrBotImporter(mock_main_db).pre_check(str(archive))
+
+        assert check.valid and check.can_import
+        assert any("未包含校验和信息" in w and "2 个条目" in w for w in check.warnings)
+
+    @pytest.mark.asyncio
+    async def test_import_all_reports_unregistered_entries(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("ASTRBOT_ROOT", str(tmp_path))
+        db = SQLiteDatabase(str(tmp_path / "main.db"))
+        await db.initialize()
+        try:
+            main_payload = json.dumps({"platform_stats": []}).encode()
+            manifest = {
+                "version": BACKUP_MANIFEST_VERSION,
+                "astrbot_version": VERSION,
+                "origin": "exported",
+                "checksums": {
+                    "databases/main_db.json": "sha256:"
+                    + hashlib.sha256(main_payload).hexdigest()
+                },
+            }
+            archive = tmp_path / "backup.zip"
+            with zipfile.ZipFile(archive, "w") as zf:
+                zf.writestr("manifest.json", json.dumps(manifest))
+                zf.writestr("databases/main_db.json", main_payload)
+                zf.writestr("files/attachments/rogue.txt", "injected")
+
+            result = await AstrBotImporter(
+                db, config_path=str(tmp_path / "cmd_config.json")
+            ).import_all(str(archive))
+
+            assert result.success, result.errors
+            assert any(
+                "files/attachments/rogue.txt" in w and "校验和" in w
+                for w in result.warnings
+            )
+            assert (tmp_path / "attachments" / "rogue.txt").read_bytes() == (
+                b"injected"
+            )
+        finally:
+            await db.engine.dispose()
+
+    @pytest.mark.asyncio
+    async def test_export_registers_attachment_checksum_and_detects_tampering(
+        self, tmp_path, monkeypatch
+    ):
+        monkeypatch.setenv("ASTRBOT_ROOT", str(tmp_path))
+        monkeypatch.setattr(
+            "astrbot.core.backup.exporter.get_backup_directories", lambda: {}
+        )
+        source = SQLiteDatabase(str(tmp_path / "source.db"))
+        try:
+            await source.initialize()
+            attachment_file = tmp_path / "data" / "attachments" / "uploaded.txt"
+            attachment_file.parent.mkdir(parents=True, exist_ok=True)
+            attachment_file.write_bytes(b"attachment payload")
+            record = await source.insert_attachment(
+                str(attachment_file), "file", "text/plain"
+            )
+            zip_path = await AstrBotExporter(
+                source, config_path=str(tmp_path / "missing-config.json")
+            ).export_all(output_dir=str(tmp_path / "backups"))
+
+            member = f"files/attachments/{record.attachment_id}.txt"
+            with zipfile.ZipFile(zip_path) as zf:
+                manifest = json.loads(zf.read("manifest.json"))
+                payload = zf.read(member)
+            assert payload == b"attachment payload"
+            assert manifest["checksums"][member] == (
+                "sha256:" + hashlib.sha256(payload).hexdigest()
+            )
+
+            # Every payload member of an exported archive is now checksummed.
+            with zipfile.ZipFile(zip_path) as zf:
+                assert (
+                    AstrBotImporter(MagicMock())._unregistered_entries(zf, manifest)
+                    == []
+                )
+
+            tampered = tmp_path / "tampered.zip"
+            with (
+                zipfile.ZipFile(zip_path) as src,
+                zipfile.ZipFile(tampered, "w") as dst,
+            ):
+                for info in src.infolist():
+                    data = src.read(info.filename)
+                    if info.filename == member:
+                        data = b"ev1l payload"
+                    dst.writestr(info, data)
+
+            check = AstrBotImporter(MagicMock()).pre_check(str(tampered))
+            assert not check.valid
+            assert "Checksum mismatch" in check.error
+            assert member in check.error
+        finally:
+            await source.engine.dispose()

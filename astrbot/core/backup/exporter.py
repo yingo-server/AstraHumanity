@@ -56,6 +56,51 @@ EXCLUDED_TRANSIENT_FILE_SUFFIXES = (".pyc", ".pyo", ".pid")
 SKIPPED_FILE_SAMPLE_LIMIT = 5
 # Batch size for streaming main SQLite tables into the backup archive
 MAIN_DB_STREAM_BATCH_SIZE = 100
+# Chunk size used when streaming file payloads into the archive while hashing
+FILE_CHECKSUM_CHUNK_SIZE = 64 * 1024
+
+
+def _write_file_member(
+    zf: zipfile.ZipFile,
+    file_path: str | Path,
+    archive_path: str,
+    checksums: dict[str, str] | None = None,
+    *,
+    chunk_size: int = FILE_CHECKSUM_CHUNK_SIZE,
+) -> int:
+    """Stream ``file_path`` into the archive and register its SHA-256 checksum.
+
+    The payload is read in bounded chunks and hashed while it is written, so
+    large attachments, KB media, and plugin directories never need to be fully
+    buffered in memory and their content is checksummed exactly as archived.
+
+    Args:
+        zf: Archive being written.
+        file_path: Source file on disk.
+        archive_path: Member name inside the archive.
+        checksums: Optional checksum table receiving ``sha256:<hex>`` entries.
+            When ``None`` the member is written without registering a checksum.
+        chunk_size: Number of bytes copied per read.
+
+    Returns:
+        Total number of bytes copied.
+    """
+    hasher = hashlib.sha256()
+    total = 0
+    with (
+        open(file_path, "rb") as src,
+        zf.open(archive_path, "w", force_zip64=True) as dst,
+    ):
+        while True:
+            chunk = src.read(chunk_size)
+            if not chunk:
+                break
+            hasher.update(chunk)
+            dst.write(chunk)
+            total += len(chunk)
+    if checksums is not None:
+        checksums[archive_path] = f"sha256:{hasher.hexdigest()}"
+    return total
 
 
 def _should_skip_backup_dir(dir_name: str, parent_dir: Path, subdir_name: str) -> bool:
@@ -439,12 +484,19 @@ class AstrBotExporter:
                     exported_kb_media_dirs[kb_id] = media_dir
                     write_json(zf, f"databases/kb_{kb_id}/documents.json", doc_data)
                     if faiss_snapshot_path is not None:
-                        zf.write(
-                            str(faiss_snapshot_path),
+                        _write_file_member(
+                            zf,
+                            faiss_snapshot_path,
                             f"databases/kb_{kb_id}/index.faiss",
+                            checksums,
                         )
                     self._export_kb_media_files(
-                        zf, kb_id, kb_dir, media_dir, cancel_event=cancel_event
+                        zf,
+                        kb_id,
+                        kb_dir,
+                        media_dir,
+                        cancel_event=cancel_event,
+                        checksums=checksums,
                     )
 
                 total_kbs = len(kb_exports)
@@ -467,13 +519,18 @@ class AstrBotExporter:
             # 4. Export attachments
             emit_progress("attachments", 0, 100, "正在导出附件...")
             self._export_attachments(
-                zf, main_data.get("attachments", []), cancel_event=cancel_event
+                zf,
+                main_data.get("attachments", []),
+                cancel_event=cancel_event,
+                checksums=checksums,
             )
             emit_progress("attachments", 100, 100, "附件导出完成")
 
             # 5. Export plugins and data directories
             emit_progress("directories", 0, 100, "正在导出插件和数据目录...")
-            dir_stats = self._export_directories(zf, cancel_event=cancel_event)
+            dir_stats = self._export_directories(
+                zf, cancel_event=cancel_event, checksums=checksums
+            )
             emit_progress("directories", 100, 100, "目录导出完成")
 
             # 6. Generate manifest
@@ -686,8 +743,9 @@ class AstrBotExporter:
         kb_dir: Path,
         media_dir: Path,
         cancel_event: threading.Event | None = None,
+        checksums: dict[str, str] | None = None,
     ) -> None:
-        """导出知识库的多媒体文件"""
+        """导出知识库的多媒体文件（写入校验和）"""
         if not media_dir.exists():
             return
         for root, _, files in os.walk(media_dir):
@@ -696,12 +754,18 @@ class AstrBotExporter:
                     raise asyncio.CancelledError()
                 file_path = Path(root) / file
                 rel_path = file_path.relative_to(kb_dir)
-                zf.write(str(file_path), f"files/kb_media/{kb_id}/{rel_path}")
+                _write_file_member(
+                    zf,
+                    file_path,
+                    f"files/kb_media/{kb_id}/{rel_path}",
+                    checksums,
+                )
 
     def _export_directories(
         self,
         zf: zipfile.ZipFile,
         cancel_event: threading.Event | None = None,
+        checksums: dict[str, str] | None = None,
     ) -> dict[str, dict[str, int]]:
         """导出插件和其他数据目录
 
@@ -746,8 +810,9 @@ class AstrBotExporter:
                             # Compute relative path and stat before writing so stats match archived files on error
                             rel_path = file_path.relative_to(full_path)
                             archive_path = f"directories/{dir_name}/{rel_path}"
-                            file_size = file_path.stat().st_size
-                            zf.write(str(file_path), archive_path)
+                            file_size = _write_file_member(
+                                zf, file_path, archive_path, checksums
+                            )
                         except Exception as e:
                             if isinstance(e, PermissionError) and file.endswith(
                                 ".lock"
@@ -787,8 +852,9 @@ class AstrBotExporter:
         zf: zipfile.ZipFile,
         attachments: list[dict],
         cancel_event: threading.Event | None = None,
+        checksums: dict[str, str] | None = None,
     ) -> None:
-        """导出附件文件"""
+        """导出附件文件（写入校验和）"""
         for attachment in attachments:
             if cancel_event is not None and cancel_event.is_set():
                 raise asyncio.CancelledError()
@@ -799,7 +865,7 @@ class AstrBotExporter:
                     attachment_id = attachment.get("attachment_id", "")
                     ext = os.path.splitext(file_path)[1]
                     archive_path = f"files/attachments/{attachment_id}{ext}"
-                    zf.write(file_path, archive_path)
+                    _write_file_member(zf, file_path, archive_path, checksums)
             except Exception as e:
                 logger.warning(f"导出附件失败: {e}")
 

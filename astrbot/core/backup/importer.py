@@ -80,6 +80,118 @@ PLATFORM_STATS_INVALID_COUNT_WARN_LIMIT_ENV = (
     "ASTRBOT_PLATFORM_STATS_INVALID_COUNT_WARN_LIMIT"
 )
 
+# ============================================================
+# 解压限制（防止恶意/损坏备份耗尽内存或磁盘）
+# ============================================================
+
+# 流式拷贝块大小：附件/媒体/目录文件按此粒度读写，避免整文件常驻内存
+BACKUP_STREAM_CHUNK_SIZE = 64 * 1024
+# 单个解压文件大小上限（256 MiB）
+MAX_BACKUP_ENTRY_SIZE = 256 * 1024 * 1024
+# 单次导入解压总字节数上限（2 GiB）
+MAX_BACKUP_EXTRACT_TOTAL_SIZE = 2 * 1024 * 1024 * 1024
+# 未登记校验和的条目最多逐条告警的数量，超出后合并为一条汇总告警
+MAX_UNREGISTERED_ENTRY_WARNINGS = 20
+
+
+class BackupExtractionLimitError(RuntimeError):
+    """Raised when an archive entry or a whole import exceeds the size caps."""
+
+
+class _ExtractionBudget:
+    """Track per-entry and total extracted bytes for one import run."""
+
+    def __init__(
+        self,
+        max_entry_size: int | None = None,
+        max_total_size: int | None = None,
+        chunk_size: int | None = None,
+    ) -> None:
+        self.max_entry_size = (
+            MAX_BACKUP_ENTRY_SIZE if max_entry_size is None else max_entry_size
+        )
+        self.max_total_size = (
+            MAX_BACKUP_EXTRACT_TOTAL_SIZE if max_total_size is None else max_total_size
+        )
+        self.chunk_size = BACKUP_STREAM_CHUNK_SIZE if chunk_size is None else chunk_size
+        self.total_bytes = 0
+
+    def check_declared_size(self, name: str, size: int) -> None:
+        if size > self.max_entry_size:
+            raise BackupExtractionLimitError(
+                f"备份条目超过单文件解压上限 ({self.max_entry_size} 字节): {name}"
+            )
+        if self.total_bytes + size > self.max_total_size:
+            raise BackupExtractionLimitError(
+                f"解压总量将超过上限 ({self.max_total_size} 字节)，拒绝提取: {name}"
+            )
+
+    def charge(self, name: str, nbytes: int) -> None:
+        if self.total_bytes + nbytes > self.max_total_size:
+            raise BackupExtractionLimitError(
+                f"解压总量超过上限 ({self.max_total_size} 字节)，拒绝提取: {name}"
+            )
+        self.total_bytes += nbytes
+
+    def refund(self, nbytes: int) -> None:
+        self.total_bytes = max(0, self.total_bytes - nbytes)
+
+
+def _stream_extract_entry(
+    zf: zipfile.ZipFile,
+    name: str,
+    target_path: Path,
+    budget: _ExtractionBudget,
+) -> int:
+    """Stream one archive member to ``target_path`` in bounded chunks.
+
+    The payload is written to a sibling ``.part`` file and atomically moved into
+    place, so any failure (including enforced size limits) leaves no partial
+    output behind and never clobbers an existing file.
+
+    Args:
+        zf: Open backup archive.
+        name: Archive member name to extract.
+        target_path: Destination file path.
+        budget: Shared per-entry / total size budget for this import run.
+
+    Returns:
+        Number of bytes written.
+
+    Raises:
+        BackupExtractionLimitError: If the entry or the run exceeds its cap.
+    """
+    info = zf.getinfo(name)
+    budget.check_declared_size(name, max(info.file_size, 0))
+
+    tmp_path = target_path.with_name(f"{target_path.name}.restore.part")
+    written = 0
+    try:
+        with zf.open(name) as src, open(tmp_path, "wb") as dst:
+            while True:
+                chunk = src.read(budget.chunk_size)
+                if not chunk:
+                    break
+                written += len(chunk)
+                if written > budget.max_entry_size:
+                    raise BackupExtractionLimitError(
+                        f"备份条目超过单文件解压上限 "
+                        f"({budget.max_entry_size} 字节): {name}"
+                    )
+                budget.charge(name, len(chunk))
+                dst.write(chunk)
+            dst.flush()
+            os.fsync(dst.fileno())
+        os.replace(tmp_path, target_path)
+    except BaseException:
+        budget.refund(written)
+        try:
+            tmp_path.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
+    return written
+
 
 def _load_platform_stats_invalid_count_warn_limit() -> int:
     raw_value = os.getenv(PLATFORM_STATS_INVALID_COUNT_WARN_LIMIT_ENV)
@@ -304,6 +416,9 @@ class AstrBotImporter:
 
                 try:
                     self._validate_checksums(zf, manifest)
+                    result.warnings.extend(
+                        self._unregistered_entry_warnings(zf, manifest)
+                    )
                     tables = (
                         {} if manifest.get("tables") is None else manifest["tables"]
                     )
@@ -499,11 +614,16 @@ class AstrBotImporter:
 
                 # Validate manifest, checksums, and KB metadata before any mutation
                 kb_meta_data: dict[str, list[dict]] | None = None
+                # Shared across attachments, KB media, and directory payloads so
+                # a single archive cannot exceed the total extraction cap.
+                budget = _ExtractionBudget()
                 try:
                     if not isinstance(manifest, dict):
                         raise ValueError("manifest.json 格式错误: 必须为 JSON 对象")
                     self._validate_version(manifest)
                     self._validate_checksums(zf, manifest)
+                    for warning in self._unregistered_entry_warnings(zf, manifest):
+                        result.add_warning(warning)
                     directories = manifest.get("directories")
                     if directories is not None and (
                         not isinstance(directories, list)
@@ -597,7 +717,9 @@ class AstrBotImporter:
                         if mode == "replace":
                             await self._clear_kb_data()
 
-                        await self._import_knowledge_bases(zf, kb_meta_data, result)
+                        await self._import_knowledge_bases(
+                            zf, kb_meta_data, result, budget=budget
+                        )
                     except Exception as e:
                         result.add_error(f"导入知识库失败: {e}")
 
@@ -663,7 +785,7 @@ class AstrBotImporter:
                     await progress_callback("attachments", 0, 100, "正在导入附件...")
 
                 attachment_count = await self._import_attachments(
-                    zf, main_data.get("attachments", []), result
+                    zf, main_data.get("attachments", []), result, budget=budget
                 )
                 result.imported_files["attachments"] = attachment_count
 
@@ -676,7 +798,9 @@ class AstrBotImporter:
                         "directories", 0, 100, "正在导入插件和数据目录..."
                     )
 
-                dir_stats = await self._import_directories(zf, manifest, result)
+                dir_stats = await self._import_directories(
+                    zf, manifest, result, budget=budget
+                )
                 result.imported_directories = dir_stats
 
                 if progress_callback:
@@ -711,6 +835,57 @@ class AstrBotImporter:
         # minor_diff 和 match 都允许导入
         if version_check["status"] == "minor_diff":
             logger.warning(f"版本差异警告: {version_check['message']}")
+
+    def _unregistered_entries(self, zf: zipfile.ZipFile, manifest: dict) -> list[str]:
+        """Return payload members that have no checksum entry in ``manifest``.
+
+        ``manifest.json`` itself and directory markers are not payload and are
+        therefore excluded.
+
+        Args:
+            zf: Open backup ZIP archive.
+            manifest: Parsed ``manifest.json`` dictionary.
+
+        Returns:
+            Archive member names lacking a declared SHA-256 checksum.
+        """
+        checksums = manifest.get("checksums")
+        registered = set(checksums) if isinstance(checksums, dict) else set()
+        missing: list[str] = []
+        for info in zf.infolist():
+            name = info.filename
+            if name == "manifest.json" or info.is_dir() or name.endswith("/"):
+                continue
+            if name not in registered:
+                missing.append(name)
+        return missing
+
+    def _unregistered_entry_warnings(
+        self, zf: zipfile.ZipFile, manifest: dict
+    ) -> list[str]:
+        """Build user-visible warnings for archive members without a checksum.
+
+        Entries that are not registered in ``manifest.checksums`` cannot be
+        integrity-checked, so they must never be skipped silently. The caller
+        is expected to surface every returned message (``pre_check`` warnings
+        and ``ImportResult.warnings``).
+        """
+        missing = self._unregistered_entries(zf, manifest)
+        if not missing:
+            return []
+
+        checksums = manifest.get("checksums")
+        if not isinstance(checksums, dict) or not checksums:
+            return [f"备份文件未包含校验和信息，{len(missing)} 个条目无法验证完整性"]
+
+        warnings = [
+            f"备份条目未登记校验和，无法验证完整性: {name}"
+            for name in missing[:MAX_UNREGISTERED_ENTRY_WARNINGS]
+        ]
+        remaining = len(missing) - MAX_UNREGISTERED_ENTRY_WARNINGS
+        if remaining > 0:
+            warnings.append(f"另有 {remaining} 个未登记校验和的备份条目未逐一列出")
+        return warnings
 
     def _validate_checksums(self, zf: zipfile.ZipFile, manifest: dict) -> None:
         """Verify archive uniqueness and SHA-256 checksums declared in ``manifest``.
@@ -1180,10 +1355,13 @@ class AstrBotImporter:
         zf: zipfile.ZipFile,
         kb_meta_data: dict[str, list[dict]],
         result: ImportResult,
+        budget: _ExtractionBudget | None = None,
     ) -> None:
         """导入知识库数据"""
         if not self.kb_manager:
             return
+        if budget is None:
+            budget = _ExtractionBudget()
 
         # 1. 导入知识库元数据
         async with self.kb_manager.kb_db.get_db() as session:
@@ -1228,8 +1406,7 @@ class AstrBotImporter:
             faiss_path = f"databases/kb_{kb_id}/index.faiss"
             if faiss_path in zf.namelist():
                 target_path = kb_dir / "index.faiss"
-                with zf.open(faiss_path) as src, open(target_path, "wb") as dst:
-                    dst.write(src.read())
+                _stream_extract_entry(zf, faiss_path, target_path, budget)
 
             # 导入媒体文件（限制在 medias 子目录下）
             media_prefix = f"files/kb_media/{kb_id}/"
@@ -1247,9 +1424,10 @@ class AstrBotImporter:
                         ):
                             logger.warning(f"媒体文件路径越界，已跳过: {target_path}")
                             continue
+                        if zf.getinfo(name).is_dir():
+                            continue
                         target_path.parent.mkdir(parents=True, exist_ok=True)
-                        with zf.open(name) as src, open(target_path, "wb") as dst:
-                            dst.write(src.read())
+                        _stream_extract_entry(zf, name, target_path, budget)
                     except Exception as e:
                         result.add_warning(f"导入媒体文件 {name} 失败: {e}")
 
@@ -1296,18 +1474,25 @@ class AstrBotImporter:
         zf: zipfile.ZipFile,
         attachments: list[dict],
         result: ImportResult,
+        budget: _ExtractionBudget | None = None,
     ) -> int:
         """Restore attachments and rebase paths when the data directory changes.
+
+        Payloads are streamed in chunks under a shared size budget so a hostile
+        or corrupt archive cannot exhaust memory or disk.
 
         Args:
             zf: Open backup archive.
             attachments: Attachment records containing their original paths.
             result: Import result used to report attachment failures.
+            budget: Optional shared extraction budget for the running import.
 
         Returns:
             Number of files restored with their database paths updated.
         """
         count = 0
+        if budget is None:
+            budget = _ExtractionBudget()
 
         attachments_dir = (Path(self.config_path).parent / "attachments").resolve()
         attachments_dir.mkdir(parents=True, exist_ok=True)
@@ -1339,8 +1524,7 @@ class AstrBotImporter:
                         continue
 
                     target_path.parent.mkdir(parents=True, exist_ok=True)
-                    with zf.open(name) as src, open(target_path, "wb") as dst:
-                        dst.write(src.read())
+                    _stream_extract_entry(zf, name, target_path, budget)
                     if original_path != str(target_path):
                         async with self.main_db.get_db() as session:
                             async with session.begin():
@@ -1360,6 +1544,7 @@ class AstrBotImporter:
         zf: zipfile.ZipFile,
         manifest: dict,
         result: ImportResult,
+        budget: _ExtractionBudget | None = None,
     ) -> dict[str, int]:
         """导入插件和其他数据目录
 
@@ -1367,11 +1552,14 @@ class AstrBotImporter:
             zf: ZIP 文件对象
             manifest: 备份清单
             result: 导入结果对象
+            budget: 导入过程共享的解压大小预算
 
         Returns:
             dict: 每个目录导入的文件数量
         """
         dir_stats: dict[str, int] = {}
+        if budget is None:
+            budget = _ExtractionBudget()
 
         # 检查备份版本是否支持目录备份（需要版本 >= 1.1）
         backup_version = manifest.get("version", "1.0")
@@ -1434,8 +1622,7 @@ class AstrBotImporter:
 
                         target_path.parent.mkdir(parents=True, exist_ok=True)
 
-                        with zf.open(name) as src, open(target_path, "wb") as dst:
-                            dst.write(src.read())
+                        _stream_extract_entry(zf, name, target_path, budget)
                         file_count += 1
                     except Exception as e:
                         result.add_error(f"导入文件 {name} 失败: {e}")
