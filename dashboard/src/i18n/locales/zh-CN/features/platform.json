@@ -160,7 +160,8 @@
     "routingUpdateFailed": "更新路由表失败: {message}",
     "createConfigFailed": "创建新配置文件失败: {message}",
     "platformIdMissing": "无法获取平台 ID。",
-    "routingSaveFailed": "保存路由表失败: {message}"
+    "routingSaveFailed": "保存路由表失败: {message}",
+    "operationFailed": "操作失败"
   },
   "status": {
     "enabled": "已启用",

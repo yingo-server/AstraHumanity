@@ -15,6 +15,10 @@
  * Usage:
  *   node scripts/check-i18n-keys.mjs            # exit 1 on any problem
  *   node scripts/check-i18n-keys.mjs --verbose  # list every drift key
+ *
+ * CI: the `Dashboard tests and typecheck` job in
+ * .github/workflows/full-verification.yml runs this via `pnpm run i18n:check`.
+ * It only depends on node built-ins, so it needs no installed dependencies.
  */
 
 import fs from 'node:fs';
@@ -80,7 +84,8 @@ function buildTree(lang) {
         i += m[0].length;
         const rel = varToFile.get(m[0]);
         if (!rel) throw new Error(`unresolved reference ${m[0]} in ${lang}/index.ts`);
-        // ~29/37 ru-RU bundles carry a UTF-8 BOM, which JSON.parse rejects.
+        // Defensive: JSON.parse rejects a UTF-8 BOM. The ru-RU bundles used to
+        // carry one, so keep stripping it here to survive a regression.
         const raw = fs.readFileSync(path.join(dir, rel), 'utf8').replace(/^\uFEFF/, '');
         out[key] = JSON.parse(raw);
       }

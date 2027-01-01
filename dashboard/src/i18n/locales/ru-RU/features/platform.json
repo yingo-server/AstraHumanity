@@ -160,7 +160,8 @@
     "routingUpdateFailed": "Ошибка обновления маршрутов: {message}",
     "createConfigFailed": "Ошибка создания профиля: {message}",
     "platformIdMissing": "Не удалось получить ID платформы.",
-    "routingSaveFailed": "Ошибка сохранения маршрутов: {message}"
+    "routingSaveFailed": "Ошибка сохранения маршрутов: {message}",
+    "operationFailed": "Ошибка операции"
   },
   "status": {
     "enabled": "Включен",
@@ -296,5 +297,38 @@
     "history": "История · сохраняется по умолчанию",
     "selectAll": "Выбрать всё",
     "deselectAll": "Снять выбор"
+  },
+  "capabilityTest": {
+    "button": "Тест возможностей",
+    "title": "Тест возможностей бота",
+    "subtitle": "Проверка реальных возможностей бота (QQ Official не предоставляет API для запроса прав).",
+    "running": "Тестирование…",
+    "refresh": "Повторить тест",
+    "close": "Закрыть",
+    "checkName": {
+      "configured": "Конфигурация присутствует",
+      "enabled": "Включено",
+      "running": "Запущено",
+      "qq_credentials_configured": "QQ AppID/Secret настроены",
+      "qq_access_token": "Получение QQ Access Token",
+      "qq_gateway": "QQ-шлюз доступен"
+    },
+    "capabilities": {
+      "title": "Возможности",
+      "streaming_message": "Потоковые сообщения",
+      "proactive_message": "Проактивные сообщения",
+      "group_c2c": "Групповой / личный чат",
+      "guild_direct_message": "Личные сообщения канала",
+      "group_proactive_send": "Проактивная отправка в группу"
+    },
+    "result": {
+      "ok": "Пройдено",
+      "fail": "Не пройдено",
+      "unknown": "Неизвестно",
+      "lastError": "Последняя ошибка",
+      "noLastError": "Нет",
+      "errorCount": "Ошибок: {count}",
+      "requestFailed": "Ошибка теста возможностей: {error}"
+    }
   }
 }

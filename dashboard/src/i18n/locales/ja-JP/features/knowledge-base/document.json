@@ -20,6 +20,7 @@
     "index": "番号",
     "content": "内容",
     "charCount": "文字数",
+    "charCountValue": "{count} 文字",
     "actions": "操作",
     "view": "表示",
     "edit": "編集",
