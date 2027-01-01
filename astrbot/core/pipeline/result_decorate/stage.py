@@ -16,6 +16,7 @@ from astrbot.core.star.star_handler import EventType, star_handlers_registry
 from astrbot.core.utils.plugin_scope import plugin_scope
 
 from ..context import PipelineContext
+from ..reply_guard import apply_reply_guard
 from ..stage import Stage, register_stage, registered_stages
 
 
@@ -198,6 +199,13 @@ class ResultDecorateStage(Stage):
         result = event.get_result()
         if result is None:
             return
+
+        # Zero-trust guard on the outbound reply: collapse duplicated sentences
+        # and probe for echo/empty replies before anything is sent.
+        try:
+            event.set_extra("_reply_guard_probe", apply_reply_guard(event, result))
+        except Exception:
+            logger.warning("reply guard failed", exc_info=True)
 
         if len(result.chain) > 0:
             # 回复前缀

@@ -319,6 +319,19 @@ class GroupChatContext:
             gap = state.get("last_gap", float("inf"))
             if gap > cfg["hot_min_gap_sec"]:
                 rows = await self._fetch_recent_history(umo, cfg["hot_cnt"])
+                # Never repeat the message that triggered this request: it is
+                # already the current user turn in the prompt, and duplicating
+                # it makes the model echo/repeat itself.
+                try:
+                    current_id = event.get_extra(
+                        "_current_platform_message_history_id", None
+                    )
+                except Exception:
+                    current_id = None
+                if current_id is not None:
+                    rows = [
+                        row for row in rows if getattr(row, "id", None) != current_id
+                    ]
                 if rows:
                     lines = [_render_history_row(row) for row in rows]
                     block = (
