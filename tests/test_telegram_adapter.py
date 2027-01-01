@@ -1614,3 +1614,173 @@ async def test_adapter_rebuilds_pool_and_receives_update(monkeypatch):
         await asyncio.wait_for(task, timeout=5)
     assert len(polling_requests) == 2
     assert all(client.is_closed for client in clients)
+
+
+def _make_streaming_event(send_side_effect, edit_side_effect=None):
+    TelegramPlatformEvent = _load_telegram_platform_event()
+    client = MagicMock()
+    client.send_message = AsyncMock(side_effect=send_side_effect)
+    client.edit_message_text = AsyncMock(
+        side_effect=edit_side_effect, return_value=True
+    )
+    client.send_chat_action = AsyncMock()
+    event = TelegramPlatformEvent("msg", MagicMock(), MagicMock(), "session", client)
+    return event, client
+
+
+def _text_chunks(*texts):
+    async def _gen():
+        for text in texts:
+            yield MessageChain(chain=[Comp.Plain(text)])
+
+    return _gen()
+
+
+@pytest.mark.asyncio
+async def test_telegram_group_streaming_sends_only_remaining_delta_past_limit():
+    """超过 MAX_MESSAGE_LENGTH 后只发余量，不再重发已发送过的全文。"""
+    TelegramPlatformEvent = _load_telegram_platform_event()
+    max_len = TelegramPlatformEvent.MAX_MESSAGE_LENGTH
+    sent: list[str] = []
+    edited: list[str] = []
+
+    async def fake_send(**kwargs):
+        sent.append(kwargs["text"])
+        return SimpleNamespace(message_id=len(sent))
+
+    async def fake_edit(**kwargs):
+        edited.append(kwargs["text"])
+        return True
+
+    event, client = _make_streaming_event(fake_send, fake_edit)
+    first = "A" * (max_len - 100)
+    second = "B" * 400
+
+    await event._send_streaming_edit(
+        "-100123",
+        None,
+        {"chat_id": "-100123"},
+        _text_chunks(first, second),
+    )
+
+    full = first + second
+    assert len(full) > max_len
+    # 第一条消息先承载未满额的首段
+    assert sent[0] == first
+    # 写满后只把余量作为新消息发出
+    assert sent[1] == full[max_len:]
+    assert len(sent[1]) == len(full) - max_len == 300
+    # 任何一条消息都不包含重复的全文
+    for text in sent:
+        assert len(text) <= max_len
+    assert full not in sent
+    assert sent[1].startswith("B")
+    # 第一条消息被补满到上限（只含它自己那 4096 字），没有丢字
+    assert edited[0] == full[:max_len]
+    assert len(edited[0]) == max_len
+    assert edited[0] + sent[1] == full
+    # 落盘前没有整篇重发：send 调用里不出现首段以外的已发送内容
+    assert all(first not in text for text in sent[1:])
+
+
+@pytest.mark.asyncio
+async def test_telegram_group_streaming_send_message_failure_does_not_raise():
+    """send_message 抛异常时不出现 UnboundLocalError，后续 delta 仍能发出。"""
+    sent: list[str] = []
+    attempts = {"count": 0}
+
+    async def flaky_send(**kwargs):
+        attempts["count"] += 1
+        if attempts["count"] == 1:
+            raise RuntimeError("boom")
+        sent.append(kwargs["text"])
+        return SimpleNamespace(message_id=99)
+
+    event, client = _make_streaming_event(flaky_send)
+
+    await event._send_streaming_edit(
+        "-100123",
+        None,
+        {"chat_id": "-100123"},
+        _text_chunks("第一段", "第二段"),
+    )
+
+    assert attempts["count"] == 2
+    assert sent == ["第一段第二段"]
+    # 首条消息从未发送成功，因此不应尝试编辑未绑定的消息 id
+    client.edit_message_text.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_telegram_group_streaming_retries_overflow_send_after_failure():
+    """超长分口的 send 失败后不丢内容：下个 delta / 收尾把余量补发出来。"""
+    TelegramPlatformEvent = _load_telegram_platform_event()
+    max_len = TelegramPlatformEvent.MAX_MESSAGE_LENGTH
+    sent: list[str] = []
+    edited: list[str] = []
+    attempts = {"count": 0}
+
+    async def flaky_send(**kwargs):
+        attempts["count"] += 1
+        if attempts["count"] == 2:
+            raise RuntimeError("boom on new chunk")
+        sent.append(kwargs["text"])
+        return SimpleNamespace(message_id=len(sent) + 10)
+
+    async def fake_edit(**kwargs):
+        edited.append(kwargs["text"])
+        return True
+
+    event, _client = _make_streaming_event(flaky_send, fake_edit)
+    first = "C" * (max_len - 10)
+    second = "D" * 50
+
+    await event._send_streaming_edit(
+        "-100123",
+        None,
+        {"chat_id": "-100123"},
+        _text_chunks(first, second),
+    )
+
+    full = first + second
+    assert len(full) > max_len
+    assert sent[0] == first
+    assert edited[0] == full[:max_len]
+    # 第 2 次 send 失败后，收尾阶段把余量补发成新消息，内容完整且不重复
+    assert sent[1] == full[max_len:]
+    for text in sent:
+        assert len(text) <= max_len
+    assert full not in sent
+    assert edited[0] + sent[1] == full
+
+
+@pytest.mark.asyncio
+async def test_telegram_group_streaming_resets_offsets_on_break():
+    """break 之后重新累计，不会因旧的 chunk_start 吞掉新分段开头的文字。"""
+    sent: list[str] = []
+    edited: list[str] = []
+
+    async def fake_send(**kwargs):
+        sent.append(kwargs["text"])
+        return SimpleNamespace(message_id=len(sent))
+
+    async def fake_edit(**kwargs):
+        edited.append(kwargs["text"])
+        return True
+
+    event, _client = _make_streaming_event(fake_send, fake_edit)
+
+    async def gen():
+        yield MessageChain(chain=[Comp.Plain("甲")])
+        yield MessageChain(type="break")
+        yield MessageChain(chain=[Comp.Plain("乙")])
+
+    await event._send_streaming_edit(
+        "-100123",
+        None,
+        {"chat_id": "-100123"},
+        gen(),
+    )
+
+    assert sent == ["甲", "乙"]
+    assert edited == ["甲"]

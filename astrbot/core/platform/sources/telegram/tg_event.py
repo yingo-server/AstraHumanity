@@ -817,6 +817,40 @@ class TelegramPlatformEvent(AstrMessageEvent):
             )
             await self._send_final_segment(delta, payload)
 
+    async def _stream_send_chunk(
+        self,
+        segment: str,
+        payload: dict[str, Any],
+    ) -> Any:
+        """发送一条新的流式分片消息，返回消息 id；发送失败时返回 None。"""
+        msg = None
+        try:
+            msg = await self.client.send_message(text=segment, **cast(Any, payload))
+        except Exception as e:
+            logger.warning(f"发送消息失败(streaming): {e!s}")
+        if msg is None:
+            return None
+        return getattr(msg, "message_id", None)
+
+    async def _stream_edit_chunk(
+        self,
+        message_id: Any,
+        segment: str,
+        payload: dict[str, Any],
+        stage: str = "streaming",
+    ) -> bool:
+        """编辑流式消息（只传当前消息自己的分片），返回是否成功。"""
+        try:
+            await self.client.edit_message_text(
+                text=segment,
+                chat_id=payload["chat_id"],
+                message_id=message_id,
+            )
+        except Exception as e:
+            logger.warning(f"编辑消息失败({stage}): {e!s}")
+            return False
+        return True
+
     async def _send_streaming_edit(
         self,
         user_name: str,
@@ -824,7 +858,16 @@ class TelegramPlatformEvent(AstrMessageEvent):
         payload: dict[str, Any],
         generator,
     ) -> None:
-        """使用 send_message + edit_message_text 进行流式推送（群聊 fallback）。"""
+        """使用 send_message + edit_message_text 进行流式推送（群聊 fallback）。
+
+        状态机（长回答超过 MAX_MESSAGE_LENGTH 时只发增量，绝不重发全文）：
+        - ``delta``：当前分段（两次 ``break`` 之间）累计的全文；
+        - ``chunk_start``：当前（最后一条）消息在 ``delta`` 中的起点偏移，
+          写满单条上限后向前推进并另开一条新消息；
+        - ``current_content``：当前消息已写入的文本（``delta[chunk_start:]`` 的快照）；
+        - ``message_id``：当前消息 id；发送失败时保持 ``None``，下个 delta 再重试。
+        """
+        max_len = self.MAX_MESSAGE_LENGTH
         delta = ""
         current_content = ""
         message_id = None
@@ -847,107 +890,117 @@ class TelegramPlatformEvent(AstrMessageEvent):
                 continue
 
             if chain.type == "break":
-                # 分割符
+                # 分割符：收尾当前消息（只含该消息自己的分片），然后重置状态
                 if message_id:
-                    try:
-                        await self.client.edit_message_text(
-                            text=delta,
-                            chat_id=payload["chat_id"],
-                            message_id=message_id,
-                        )
-                    except Exception as e:
-                        logger.warning(f"编辑消息失败(streaming-break): {e!s}")
+                    await self._stream_edit_chunk(
+                        message_id,
+                        delta[chunk_start:],
+                        payload,
+                        stage="streaming-break",
+                    )
                 message_id = None
                 delta = ""
+                chunk_start = 0
+                current_content = ""
                 continue
 
             await self._process_chain_items(
                 chain, payload, user_name, message_thread_id, _append_text
             )
 
-            # 编辑或发送消息
-            if message_id and len(delta) - chunk_start <= self.MAX_MESSAGE_LENGTH:
-                segment = delta[chunk_start:]
-                current_time = asyncio.get_running_loop().time()
-                time_since_last_edit = current_time - last_edit_time
+            # 编辑或发送消息：只推送当前消息自己的分片，绝不重发已发出的全文
+            now = asyncio.get_running_loop().time()
+            stalled = False
 
-                if time_since_last_edit >= throttle_interval:
-                    current_time = asyncio.get_running_loop().time()
-                    if current_time - last_chat_action_time >= chat_action_interval:
+            # 1) 当前消息已写满（余量超过单条上限）→ 封口当前消息并另开新消息
+            while len(delta) - chunk_start > max_len:
+                segment = delta[chunk_start : chunk_start + max_len]
+                if message_id is None:
+                    if now - last_chat_action_time >= chat_action_interval:
                         await self._ensure_typing(user_name, message_thread_id)
-                        last_chat_action_time = current_time
-                    try:
-                        await self.client.edit_message_text(
-                            text=segment,
-                            chat_id=payload["chat_id"],
-                            message_id=message_id,
-                        )
-                        current_content = segment
-                    except Exception as e:
-                        logger.warning(f"编辑消息失败(streaming): {e!s}")
-                    last_edit_time = asyncio.get_running_loop().time()
-            else:
-                # 当前消息已满（或尚未发送）：仅把溢出的增量作为新消息发送
-                try:
+                        last_chat_action_time = now
+                    message_id = await self._stream_send_chunk(segment, payload)
                     if message_id is None:
-                        segment = delta[chunk_start:][: self.MAX_MESSAGE_LENGTH]
-                        current_time = asyncio.get_running_loop().time()
-                        if current_time - last_chat_action_time >= chat_action_interval:
-                            await self._ensure_typing(user_name, message_thread_id)
-                            last_chat_action_time = current_time
-                        msg = None
-                        try:
-                            msg = await self.client.send_message(
-                                text=segment, **cast(Any, payload)
-                            )
-                            current_content = segment
-                        except Exception as e:
-                            logger.warning(f"发送消息失败(streaming): {e!s}")
-                        chunk_start += len(segment)
-                        message_id = msg.message_id if msg is not None else None
-                        last_edit_time = asyncio.get_running_loop().time()
-                    while len(delta) - chunk_start > self.MAX_MESSAGE_LENGTH:
-                        # 封口当前消息（已含满额内容），再为新分段开一条新消息
-                        chunk_start += self.MAX_MESSAGE_LENGTH
-                        segment = delta[
-                            chunk_start : chunk_start + self.MAX_MESSAGE_LENGTH
-                        ]
-                        current_time = asyncio.get_running_loop().time()
-                        if current_time - last_chat_action_time >= chat_action_interval:
-                            await self._ensure_typing(user_name, message_thread_id)
-                            last_chat_action_time = current_time
-                        msg = None
-                        try:
-                            msg = await self.client.send_message(
-                                text=segment, **cast(Any, payload)
-                            )
-                            current_content = segment
-                        except Exception as e:
-                            logger.warning(f"发送消息失败(streaming): {e!s}")
-                        message_id = msg.message_id if msg is not None else None
-                        last_edit_time = asyncio.get_running_loop().time()
+                        stalled = True
+                        break
+                    current_content = segment
+                elif current_content != segment:
+                    # 这条消息之前被节流跳过，先补全到满额再封口
+                    if not await self._stream_edit_chunk(message_id, segment, payload):
+                        stalled = True
+                        break
+                    current_content = segment
+                chunk_start += max_len
+                message_id = None
+                current_content = ""
+                now = asyncio.get_running_loop().time()
+                last_edit_time = now
+
+            if stalled:
+                # 发送/编辑失败：保持 chunk_start 不动，下个 delta 再重试这段余量
+                continue
+
+            # 2) 当前未满的消息：没有消息就新开一条，已有消息则节流后编辑
+            segment = delta[chunk_start:]
+            if not segment or segment == current_content:
+                continue
+
+            if message_id is None:
+                if now - last_chat_action_time >= chat_action_interval:
+                    await self._ensure_typing(user_name, message_thread_id)
+                    last_chat_action_time = now
+                message_id = await self._stream_send_chunk(segment, payload)
+                if message_id is not None:
+                    current_content = segment
+                last_edit_time = asyncio.get_running_loop().time()
+            elif now - last_edit_time >= throttle_interval:
+                if now - last_chat_action_time >= chat_action_interval:
+                    await self._ensure_typing(user_name, message_thread_id)
+                    last_chat_action_time = now
+                if await self._stream_edit_chunk(message_id, segment, payload):
+                    current_content = segment
+                last_edit_time = asyncio.get_running_loop().time()
+
+        # 流式结束：把当前消息的剩余内容补全（MarkdownV2 优先，失败回退纯文本）
+        final_segment = delta[chunk_start:]
+        if not final_segment:
+            return
+
+        if message_id is None or len(final_segment) > max_len:
+            # 之前发送/封口失败导致分片未推进：把「当前消息尚未写入的部分」
+            # 按上限分片补发为新消息（current_content 始终是 final_segment 的前缀）
+            pending = (
+                final_segment
+                if message_id is None
+                else final_segment[len(current_content) :]
+            )
+            if pending:
+                try:
+                    await self._send_final_segment(pending, payload)
                 except Exception as e:
                     logger.warning(f"发送消息失败(streaming): {e!s}")
+            return
+
+        if current_content == final_segment:
+            return
 
         try:
-            final_segment = delta[chunk_start:]
-            if final_segment and message_id and current_content != final_segment:
-                try:
-                    markdown_text = telegramify_markdown.markdownify(
-                        final_segment,
-                    )
-                    await self.client.edit_message_text(
-                        text=markdown_text,
-                        chat_id=payload["chat_id"],
-                        message_id=message_id,
-                        parse_mode="MarkdownV2",
-                    )
-                except Exception as e:
-                    logger.warning(f"Markdown转换失败，使用普通文本: {e!s}")
-                    await self.client.edit_message_text(
-                        text=final_segment,
-                        chat_id=payload["chat_id"],
-                        message_id=message_id,
-                    )
+            markdown_text = telegramify_markdown.markdownify(
+                final_segment,
+            )
+            await self.client.edit_message_text(
+                text=markdown_text,
+                chat_id=payload["chat_id"],
+                message_id=message_id,
+                parse_mode="MarkdownV2",
+            )
         except Exception as e:
-            logger.warning(f"编辑消息失败(streaming): {e!s}")
+            logger.warning(f"Markdown转换失败，使用普通文本: {e!s}")
+            try:
+                await self.client.edit_message_text(
+                    text=final_segment,
+                    chat_id=payload["chat_id"],
+                    message_id=message_id,
+                )
+            except Exception as e:
+                logger.warning(f"编辑消息失败(streaming): {e!s}")
