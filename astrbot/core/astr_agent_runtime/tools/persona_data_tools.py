@@ -117,17 +117,23 @@ class PersonaDataQueryTool(FunctionTool[AstrAgentContext]):
         if not persona_id or persona_id == "[%None]":
             return "No persona is selected for this session."
         if persona_id == "_chatui_default_":
+            # WebChat's implicit default has no stored persona of its own; the
+            # dynamic default persona is the one that actually shapes replies.
             persona_id = DEFAULT_PERSONA_ID
+        # ``resolve_selected_persona`` only hands back a v3 snapshot
+        # (name/prompt/begin_dialogs/...).  The objective notes (O) and the
+        # creation dialogue (A) live in the dynamic persona context, so re-read
+        # that context by the resolved id instead of inspecting the snapshot.
+        get_persona = getattr(service, "get_persona", None)
+        if not callable(get_persona):
+            return "Persona data is not available."
         try:
-            service = getattr(persona_mgr, "service", None)
-            get_persona = getattr(service, "get_persona", None)
-            if callable(get_persona):
-                persona = await get_persona(persona_id)
+            persona = await get_persona(persona_id)
         except Exception:
             logger.warning("query_persona_data: persona lookup failed", exc_info=True)
             return "error: persona lookup failed."
         if persona is None:
-            return "No persona is selected for this session."
+            return "No persona data is stored for this session."
 
         if kind == "objectives":
             items = [
