@@ -233,3 +233,23 @@ def render_objective_summary_user_prompt(
         )
     )
     return "\n\n".join(parts)
+
+
+def content_to_text(content) -> str:
+    """Flatten an OpenAI-style message content (str or block list) to text.
+
+    Block lists may carry ``text`` / ``input_text`` / ``output_text`` blocks;
+    anything else (images, tool payloads) is ignored so the reviewer never
+    receives opaque blobs.
+    """
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        chunks = [
+            str(part.get("text", ""))
+            for part in content
+            if isinstance(part, dict)
+            and part.get("type") in {"text", "input_text", "output_text"}
+        ]
+        return " ".join(chunk for chunk in chunks if chunk)
+    return ""

@@ -11,21 +11,16 @@ from astrbot.api import star
 from astrbot.api.event import AstrMessageEvent
 from astrbot.api.message_components import (
     At,
-    AtAll,
-    Face,
-    File,
-    Forward,
     Image,
     Json,
     Plain,
-    Record,
     Reply,
-    Video,
 )
 from astrbot.api.platform import MessageType
 from astrbot.api.provider import Provider, ProviderRequest
 from astrbot.core.agent.message import TextPart
 from astrbot.core.astrbot_config_mgr import AstrBotConfigManager
+from astrbot.core.message.render import describe_chain, parts_to_text
 from astrbot.core.platform.message_session import platform_id_of
 
 """
@@ -77,39 +72,11 @@ def _render_history_row(record) -> str:
     """Render one stored platform message as a single context line."""
     content = getattr(record, "content", None)
     role = "用户"
-    text_parts: list[str] = []
+    parts = content
     if isinstance(content, dict):
         role = str(content.get("type", "user"))
         parts = content.get("message")
-    else:
-        parts = content
-    if isinstance(parts, list):
-        for part in parts:
-            if not isinstance(part, dict):
-                continue
-            part_type = str(part.get("type", "")).lower()
-            if part_type == "plain":
-                text_parts.append(str(part.get("text", "")))
-            elif part_type == "image":
-                text_parts.append("[Image]")
-            elif part_type == "record":
-                text_parts.append("[Voice]")
-            elif part_type == "video":
-                text_parts.append("[Video]")
-            elif part_type == "file":
-                text_parts.append(f"[File: {part.get('filename') or 'file'}]")
-            elif part_type == "at":
-                text_parts.append(f"@{part.get('name') or part.get('user_id') or ''}")
-            elif part_type == "reply":
-                sender = str(part.get("sender_name", "") or "")
-                quoted = str(part.get("text", "") or "")
-                detail = ": ".join(v for v in (sender, quoted) if v)
-                text_parts.append(f"[Reply: {detail}]" if detail else "[Reply]")
-            else:
-                fallback = str(part.get("text") or part.get("title") or "")
-                if fallback:
-                    text_parts.append(fallback)
-    text = " ".join(p for p in text_parts if p).strip()
+    text = parts_to_text(parts)
     sender = (
         getattr(record, "sender_name", None) or getattr(record, "sender_id", None) or ""
     )
@@ -601,32 +568,7 @@ _MAX_REPLY_TEXT_LENGTH = 200
 
 def _describe_chain(chain: list) -> str:
     """Summarize message chain content for quoted reply display."""
-    desc = []
-    for c in chain:
-        if isinstance(c, Plain) and getattr(c, "text", None):
-            desc.append(c.text)
-        elif isinstance(c, Image):
-            desc.append("[Image]")
-        elif isinstance(c, At):
-            name = getattr(c, "name", "") or getattr(c, "qq", "")
-            desc.append(f"[At: {name}]")
-        elif isinstance(c, Record):
-            desc.append("[Voice]")
-        elif isinstance(c, Video):
-            desc.append("[Video]")
-        elif isinstance(c, File):
-            desc.append(f"[File: {getattr(c, 'name', '') or ''}]")
-        elif isinstance(c, Forward):
-            desc.append("[Forward]")
-        elif isinstance(c, AtAll):
-            desc.append("[At: All]")
-        elif isinstance(c, Face):
-            desc.append(f"[Sticker: {getattr(c, 'id', '')}]")
-        elif isinstance(c, Reply):
-            desc.append("[Quote]")
-        else:
-            desc.append(f"[{c.__class__.__name__}]")
-    return "".join(desc) or "[Unknown]"
+    return describe_chain(chain)
 
 
 def _truncate_reply_text(text: str) -> str:

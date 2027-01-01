@@ -31,7 +31,7 @@ from typing import Any
 from ._log import get_logger
 from .postprocess import Decision, PostprocessResult, parse_postprocess_result
 from .prompts import PromptTemplates
-from .render import MAX_CANDIDATE_CHARS, render_repair_user_prompt
+from .render import MAX_CANDIDATE_CHARS, content_to_text, render_repair_user_prompt
 from .service import DEFAULT_PERSONA_ID
 from .settings import bool_setting, int_setting, newhuman_settings
 
@@ -147,14 +147,8 @@ def _build_review_context(event: Any, req: Any = None) -> str:
                 who = "人格"
             else:
                 continue
-            content = item.get("content")
-            if isinstance(content, list):
-                content = " ".join(
-                    part.get("text", "")
-                    for part in content
-                    if isinstance(part, dict) and part.get("type") == "text"
-                )
-            if not isinstance(content, str) or not content.strip():
+            content = content_to_text(item.get("content"))
+            if not content.strip():
                 continue
             dialog.append((who, content.strip()))
         for who, content in dialog[-REVIEW_CONTEXT_MAX_MESSAGES:]:
