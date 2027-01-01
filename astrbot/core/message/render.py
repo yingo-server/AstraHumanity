@@ -7,6 +7,7 @@ drift apart on how media, mentions or quotes are rendered.
 
 from __future__ import annotations
 
+from datetime import UTC
 from typing import Any
 
 from astrbot.core.message.components import (
@@ -129,3 +130,39 @@ def describe_chain(chain: list[Any] | None) -> str:
 def render_chain(chain: list[Any] | None) -> str:
     """Render message components into one text body (history / review style)."""
     return parts_to_text(chain_to_parts(chain))
+
+
+def render_history_row(record: Any) -> str:
+    """Render one stored history record as a single context line (``#id [who]: text``)."""
+    content = getattr(record, "content", None)
+    role = "用户"
+    parts = content
+    if isinstance(content, dict):
+        role = str(content.get("type", "user"))
+        parts = content.get("message")
+    text = parts_to_text(parts)
+    sender = (
+        getattr(record, "sender_name", None) or getattr(record, "sender_id", None) or ""
+    )
+    if str(role).lower() == "bot":
+        sender = sender or "机器人"
+    created_at = getattr(record, "created_at", None)
+    stamp = ""
+    if hasattr(created_at, "strftime"):
+        try:
+            dt = created_at
+            if getattr(dt, "tzinfo", None) is None:
+                dt = dt.replace(tzinfo=UTC)
+            stamp = dt.astimezone().strftime("%H:%M:%S")
+        except Exception:
+            stamp = created_at.strftime("%H:%M:%S")
+    who = f"{sender}/{stamp}" if sender and stamp else (sender or stamp)
+    head = (
+        f"#{getattr(record, 'id', '?')} [{who}]:"
+        if who
+        else f"#{getattr(record, 'id', '?')}:"
+    )
+    line = f"{head} {text}".rstrip()
+    if len(line) > 300:
+        line = line[:299] + "…"
+    return line

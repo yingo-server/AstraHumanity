@@ -21,7 +21,8 @@ from astrbot.api.platform import MessageType
 from astrbot.api.provider import Provider, ProviderRequest
 from astrbot.core.agent.message import TextPart
 from astrbot.core.astrbot_config_mgr import AstrBotConfigManager
-from astrbot.core.message.render import describe_chain, parts_to_text
+from astrbot.core.group_transcript import GroupTranscript
+from astrbot.core.message.render import describe_chain, render_history_row
 from astrbot.core.platform.message_session import platform_id_of
 
 """
@@ -71,38 +72,7 @@ def _fit_sync_lines(lines: list[str], budget: int = GROUP_SYNC_MAX_CHARS) -> lis
 
 def _render_history_row(record) -> str:
     """Render one stored platform message as a single context line."""
-    content = getattr(record, "content", None)
-    role = "用户"
-    parts = content
-    if isinstance(content, dict):
-        role = str(content.get("type", "user"))
-        parts = content.get("message")
-    text = parts_to_text(parts)
-    sender = (
-        getattr(record, "sender_name", None) or getattr(record, "sender_id", None) or ""
-    )
-    if str(role).lower() == "bot":
-        sender = sender or "机器人"
-    created_at = getattr(record, "created_at", None)
-    stamp = ""
-    if hasattr(created_at, "strftime"):
-        try:
-            dt = created_at
-            if getattr(dt, "tzinfo", None) is None:
-                dt = dt.replace(tzinfo=datetime.UTC)
-            stamp = dt.astimezone().strftime("%H:%M:%S")
-        except Exception:
-            stamp = created_at.strftime("%H:%M:%S")
-    who = f"{sender}/{stamp}" if sender and stamp else (sender or stamp)
-    head = (
-        f"#{getattr(record, 'id', '?')} [{who}]:"
-        if who
-        else f"#{getattr(record, 'id', '?')}:"
-    )
-    line = f"{head} {text}".rstrip()
-    if len(line) > 300:
-        line = line[:299] + "…"
-    return line
+    return render_history_row(record)
 
 
 def _coerce_flag(value, default: bool) -> bool:
@@ -216,21 +186,38 @@ class GroupChatContext:
             ),
         }
 
+    def _transcript(self) -> GroupTranscript:
+        """Read model over the persisted group history (single source of truth)."""
+        return GroupTranscript(getattr(self.context, "message_history_manager", None))
+
     async def _fetch_recent_history(self, umo: str, limit: int) -> list:
-        manager = getattr(self.context, "message_history_manager", None)
-        if manager is None:
+        transcript = self._transcript()
+        if not transcript.available:
             return []
-        platform_id = platform_id_of(umo)
         try:
-            rows = await manager.get(
-                platform_id=platform_id,
-                user_id=umo,
-                page_size=max(1, min(limit, 200)),
-            )
+            return await transcript.recent(umo, limit=limit)
         except Exception as exc:
             logger.warning("group sync: history fetch failed for %s: %s", umo, exc)
             return []
-        return list(rows)[-limit:]
+
+    async def _fetch_window(self, umo: str, cfg: dict) -> list:
+        """Rows for a cold snapshot: the configured time window, else last N rows.
+
+        A quiet group has nothing inside the window; falling back to the latest
+        ``cold_cnt`` rows keeps the snapshot useful instead of empty.
+        """
+        transcript = self._transcript()
+        if not transcript.available:
+            return []
+        minutes = max(1, round(cfg["cold_interval_sec"] / 60))
+        try:
+            rows = await transcript.window(umo, minutes=minutes, limit=cfg["cold_cnt"])
+        except Exception as exc:
+            logger.warning("group sync: cold window fetch failed for %s: %s", umo, exc)
+            rows = []
+        if rows:
+            return rows
+        return await self._fetch_recent_history(umo, cfg["cold_cnt"])
 
     async def run_cold_sync(self, umo: str) -> bool:
         """Snapshot the most recent group messages for one origin (cold sync)."""
@@ -243,7 +230,7 @@ class GroupChatContext:
         state["cold_syncing"] = True
         state["last_cold_at"] = time.monotonic()
         try:
-            rows = await self._fetch_recent_history(umo, cfg["cold_cnt"])
+            rows = await self._fetch_window(umo, cfg)
         finally:
             state["cold_syncing"] = False
         if not rows:
