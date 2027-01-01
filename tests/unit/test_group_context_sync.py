@@ -106,10 +106,13 @@ async def test_cold_sync_snapshot_injected_once_and_cleared_session():
 
     req = ProviderRequest(prompt="hi")
     await gcc._inject_sync_blocks(event, req)
-    assert len(req.contexts) == 50
+    # 50 consecutive member messages collapse into one alternating ``user`` turn.
+    assert len(req.contexts) == 1
     assert all(turn["_no_save"] is True for turn in req.contexts)
     assert "m60" in req.contexts[-1]["content"]
     assert "m11" in req.contexts[0]["content"]
+    assert "m10" not in req.contexts[0]["content"]
+    assert "\n" in req.contexts[0]["content"]
     assert gcc._sync_state[umo]["cold_pending"] is False
 
     # A second request must not re-inject the same snapshot.
@@ -172,3 +175,129 @@ def test_render_history_row_handles_media_placeholders():
     line = _render_history_row(row)
     assert line.startswith("#7 ")
     assert "[Image]" in line and "@bot" in line and "看图" in line
+
+
+@pytest.mark.asyncio
+async def test_hot_sync_only_injects_new_rows_across_requests():
+    rows = [_row(1, "第一条"), _row(2, "第二条", role="bot", sender="机器人")]
+    gcc, _, _ = _make_gcc(rows=rows, overrides={"group_sync_cold_enable": False})
+    event, _ = _make_event()
+    umo = event.unified_msg_origin
+
+    req1 = ProviderRequest(prompt="hi")
+    await gcc._inject_sync_blocks(event, req1)
+    assert [turn["role"] for turn in req1.contexts] == ["user", "assistant"]
+    assert set(gcc._sync_state[umo]["injected_ids"]) == {1, 2}
+
+    # A new group message arrives; the next request injects only that row.
+    rows.append(_row(3, "第三条"))
+    req2 = ProviderRequest(prompt="hi2")
+    await gcc._inject_sync_blocks(event, req2)
+    assert len(req2.contexts) == 1
+    assert req2.contexts[0]["role"] == "user"
+    assert "第三条" in req2.contexts[0]["content"]
+    assert "第一条" not in req2.contexts[0]["content"]
+    assert "第二条" not in req2.contexts[0]["content"]
+    assert set(gcc._sync_state[umo]["injected_ids"]) == {1, 2, 3}
+
+    # Nothing new: a further request injects nothing at all.
+    req3 = ProviderRequest(prompt="hi3")
+    await gcc._inject_sync_blocks(event, req3)
+    assert req3.contexts == []
+
+
+@pytest.mark.asyncio
+async def test_consecutive_user_turns_are_merged_into_one():
+    rows = [_row(1, "甲说"), _row(2, "乙说", sender="李四")]
+    gcc, _, _ = _make_gcc(rows=rows, overrides={"group_sync_cold_enable": False})
+    event, _ = _make_event()
+    req = ProviderRequest(prompt="hi")
+
+    await gcc._inject_sync_blocks(event, req)
+
+    assert [turn["role"] for turn in req.contexts] == ["user"]
+    content = req.contexts[0]["content"]
+    assert "甲说" in content and "乙说" in content
+    assert content.index("甲说") < content.index("乙说")
+    assert all(turn["_no_save"] is True for turn in req.contexts)
+
+
+@pytest.mark.asyncio
+async def test_injected_contexts_alternate_roles():
+    rows = [
+        _row(1, "甲说"),
+        _row(2, "乙说", sender="李四"),
+        _row(3, "机器人第一句", role="bot", sender="机器人"),
+        _row(4, "机器人第二句", role="bot", sender="机器人"),
+        _row(5, "丙说"),
+    ]
+    gcc, _, _ = _make_gcc(rows=rows, overrides={"group_sync_cold_enable": False})
+    event, _ = _make_event()
+    req = ProviderRequest(prompt="hi")
+
+    await gcc._inject_sync_blocks(event, req)
+
+    roles = [turn["role"] for turn in req.contexts]
+    assert roles == ["user", "assistant", "user"]
+    assert all(left != right for left, right in zip(roles, roles[1:]))
+    assert "机器人第一句" in req.contexts[1]["content"]
+    assert "机器人第二句" in req.contexts[1]["content"]
+    assert "丙说" in req.contexts[2]["content"]
+
+
+def test_append_scene_turns_merges_with_existing_tail_role():
+    from astrbot.builtin_stars.astrbot.group_chat_context import _append_scene_turns
+
+    req = ProviderRequest(prompt="hi")
+    req.contexts.append({"role": "assistant", "content": "上一条回复"})
+    _append_scene_turns(
+        req,
+        [
+            {"role": "assistant", "content": "机器人A", "_no_save": True},
+            {"role": "assistant", "content": "机器人B", "_no_save": True},
+            {"role": "user", "content": "张三：你好", "_no_save": True},
+        ],
+    )
+
+    assert [turn["role"] for turn in req.contexts] == ["assistant", "user"]
+    assert req.contexts[0]["content"] == "上一条回复\n机器人A\n机器人B"
+    assert req.contexts[1]["content"] == "张三：你好"
+
+
+@pytest.mark.asyncio
+async def test_cold_snapshot_ids_are_not_reinjected_by_hot_sync():
+    rows = [_row(1, "甲说"), _row(2, "机器人说", role="bot", sender="机器人")]
+    gcc, _, _ = _make_gcc(rows=rows)  # both cold and hot sync enabled
+    event, _ = _make_event()
+    umo = event.unified_msg_origin
+
+    req1 = ProviderRequest(prompt="hi")
+    await gcc._inject_sync_blocks(event, req1)
+    assert [turn["role"] for turn in req1.contexts] == ["user", "assistant"]
+    assert gcc._sync_state[umo]["cold_pending"] is False
+
+    # The next request may run hot sync, but those rows are already covered.
+    req2 = ProviderRequest(prompt="hi2")
+    await gcc._inject_sync_blocks(event, req2)
+    assert req2.contexts == []
+
+
+@pytest.mark.asyncio
+async def test_clear_session_drops_injected_ids():
+    rows = [_row(1, "甲说")]
+    gcc, _, _ = _make_gcc(rows=rows, overrides={"group_sync_cold_enable": False})
+    event, _ = _make_event()
+    umo = event.unified_msg_origin
+
+    req1 = ProviderRequest(prompt="hi")
+    await gcc._inject_sync_blocks(event, req1)
+    assert len(req1.contexts) == 1
+
+    gcc.clear_session(umo)
+    assert umo not in gcc._sync_state
+
+    # Fresh state after a session clear: the rows may be injected again.
+    req2 = ProviderRequest(prompt="hi2")
+    await gcc._inject_sync_blocks(event, req2)
+    assert len(req2.contexts) == 1
+    assert "甲说" in req2.contexts[0]["content"]
