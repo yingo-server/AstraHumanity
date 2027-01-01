@@ -16,10 +16,11 @@ PERMISSION_CASES = [
     ("admin", False, False, False),
     ("admin", True, False, True),
     ("admin", True, True, True),
-    ("group_admin", False, False, True),
-    ("group_admin", True, False, True),
-    ("shared_group_admin", False, False, True),
-    ("shared_group_admin", True, False, True),
+    ("group_admin", False, True, False),
+    ("group_admin", False, False, False),
+    ("group_admin", True, False, False),
+    ("shared_group_admin", False, False, False),
+    ("shared_group_admin", True, False, False),
 ]
 
 
@@ -39,9 +40,11 @@ def _permission_event(*, admin: bool, group: str):
         ("admin", False, False, False),
         ("admin", True, False, True),
         ("admin", True, True, True),
-        ("group_admin", False, "", True),
+        ("group_admin", False, "", False),
+        ("group_admin", False, "g", False),
         ("group_admin", True, "g", True),
-        ("shared_group_admin", False, "", True),
+        ("shared_group_admin", False, "", False),
+        ("shared_group_admin", False, "g", False),
         ("shared_group_admin", True, "g", True),
     ],
 )
@@ -51,7 +54,7 @@ def test_permission_gate_matrix(permission, is_admin, in_group, expected):
         PermissionTypeFilter,
     )
 
-    event = _permission_event(admin=is_admin, group="g" if in_group is True else "")
+    event = _permission_event(admin=is_admin, group="g" if in_group else "")
     filter_ = PermissionTypeFilter(COMMAND_PERMISSION_TYPES[permission])
     assert filter_.filter(event, {}) is expected
 

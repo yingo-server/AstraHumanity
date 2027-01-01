@@ -28,16 +28,78 @@ def test_permission_matrix(permission, group, admin, isolated):
     event.get_group_id.return_value = "group" if group else ""
     event.is_admin.return_value = admin
     event.get_extra.side_effect = {"_session_isolated": isolated}.get
-    expected = (
-        admin
-        or permission == "member"
-        or (permission == "group_admin" and not group)
-        or (permission == "shared_group_admin" and (not group or isolated))
-    )
+    if permission == "member":
+        expected = True
+    elif permission == "admin":
+        expected = admin
+    elif permission == "group_admin":
+        expected = group and admin
+    else:  # shared_group_admin
+        expected = group and (admin or isolated)
     assert (
         PermissionTypeFilter(COMMAND_PERMISSION_TYPES[permission]).filter(event, {})
         == expected
     )
+
+
+def _permission_event(group_id, is_admin=False, isolated=False):
+    event = MagicMock()
+    event.get_group_id.return_value = group_id
+    event.is_admin.return_value = is_admin
+    event.get_extra.side_effect = {"_session_isolated": isolated}.get
+    return event
+
+
+@pytest.mark.parametrize("group_id", ["", None])
+@pytest.mark.parametrize("is_admin", [False, True])
+@pytest.mark.parametrize("isolated", [False, True])
+@pytest.mark.parametrize(
+    "permission",
+    [
+        PermissionType.GROUP_ADMIN,
+        PermissionType.SHARED_GROUP_ADMIN,
+    ],
+)
+def test_group_permissions_denied_without_group_context(
+    permission, group_id, is_admin, isolated
+):
+    """Private chat (or a platform without group_id) must fail closed."""
+    event = _permission_event(group_id, is_admin, isolated)
+    assert PermissionTypeFilter(permission).filter(event, {}) is False
+
+
+@pytest.mark.parametrize("is_admin", [False, True])
+def test_group_admin_allowed_only_for_group_admin_sender(is_admin):
+    event = _permission_event("group", is_admin)
+    assert (
+        PermissionTypeFilter(PermissionType.GROUP_ADMIN).filter(event, {}) is is_admin
+    )
+
+
+def test_group_admin_denied_for_regular_group_member():
+    event = _permission_event("group", is_admin=False)
+    assert PermissionTypeFilter(PermissionType.GROUP_ADMIN).filter(event, {}) is False
+
+
+def test_shared_group_admin_allowed_for_isolated_group_admin_sender():
+    event = _permission_event("group", is_admin=True, isolated=False)
+    assert (
+        PermissionTypeFilter(PermissionType.SHARED_GROUP_ADMIN).filter(event, {})
+        is True
+    )
+    event = _permission_event("group", is_admin=False, isolated=True)
+    assert (
+        PermissionTypeFilter(PermissionType.SHARED_GROUP_ADMIN).filter(event, {})
+        is True
+    )
+
+
+@pytest.mark.parametrize("group_id", ["", None])
+@pytest.mark.parametrize("is_admin", [False, True])
+def test_admin_and_member_unchanged_without_group_context(group_id, is_admin):
+    event = _permission_event(group_id, is_admin)
+    assert PermissionTypeFilter(PermissionType.ADMIN).filter(event, {}) is is_admin
+    assert PermissionTypeFilter(PermissionType.MEMBER).filter(event, {}) is True
 
 
 def test_shared_group_permission_requires_actual_isolation():
