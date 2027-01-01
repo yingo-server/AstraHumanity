@@ -16,6 +16,7 @@ AstraHumanity 是 [AstrBot](https://github.com/AstrBotDevs/AstrBot)（AGPL-3.0-o
 ├── ARCHITECTURE.md              # 本文档
 ├── ENGINEERING.md               # 工程与开发指南
 ├── NEWHUMAN.md                  # 动态人格层说明与配置
+├── CHANGELOG.md                 # 按日期/主题的变更记录
 ├── brand/                       # 品牌资产与规范（logo/favicon/wordmark/banner/BRAND.md）
 ├── openspec/
 │   └── openapi-v1.yaml          # API v1 OpenAPI 契约源文件
@@ -136,10 +137,10 @@ AstraHumanity 是 [AstrBot](https://github.com/AstrBotDevs/AstrBot)（AGPL-3.0-o
 | `sqlite_store.py` | SQLite 存储实现与 schema 迁移（`nh_*` 表） |
 | `manager.py` | 运行时适配层：兼容上游 `PersonaManager` 接口、按配置档案/会话（umo）解析默认人格、模板覆盖、`resolve_selected_persona`、`append_requirement_with_llm` 等 |
 | `conversation.py` | 人格创建对话：调用 LLM 生成回复与客观要点摘要 |
-| `render.py` | 将人格上下文渲染为系统提示词（创建/聊天/审查） |
+| `render.py` | 将人格上下文渲染为系统提示词（创建/聊天/审查）；`chat_context_mode=memory` 时另产出舞台说明与回放轮次（`render_chat_stage_instruction` / `render_chat_memory_turns`） |
 | `prompts.py` | 引用宿主级默认提示词（`astrbot/core/persona_defaults.py`）并提供模板对象 |
 | `postprocess_hook.py` | 可选回复审查实现：`pass` / `rewrite` / `refuse`（仅在显式启用时生效） |
-| `response_guard.py` | 将审查实现注册到宿主通用 `ResponseGuard` 扩展点 |
+| `response_guard.py` | 向宿主通用 `ResponseGuard` 扩展点注册常开的 `SimulationResponseGuard`（模拟台词抽取门）与可选的 `PersonaResponseGuard`（审查器） |
 | `backend.py` | 动态人格后端工厂：装配 SQLite 存储与响应守卫，供 `persona_backends` 注册表调用 |
 | `settings.py` | 读取 `newhuman` 配置命名空间（provider、超时、重试、分段、提示词） |
 | `brand.py` / `_log.py` | `brand.py` 仅为宿主 `astrbot/core/brand.py` 的兼容转出；`_log.py` 为日志封装 |
@@ -147,7 +148,7 @@ AstraHumanity 是 [AstrBot](https://github.com/AstrBotDevs/AstrBot)（AGPL-3.0-o
 人格生命周期：
 
 - **创建对话**：用户在人格表单/详情中发送要求 → `append_requirement_with_llm` 加锁处理 → 追加 A 对话 → 生成 O 客观要点（可单独模型）→ 返回更新后的对话记录与要点。
-- **聊天**：`PersonaSelector` 或会话覆盖（`session_overrides.py`）决定当前人格；`resolve_selected_persona` 读取当前配置档案；`render_chat_system_prompt` 渲染系统提示词注入 Agent；仅当显式开启 `newhuman.postprocess.enable` 时，才通过通用 `ResponseGuard` 在回复发送前审查（可使用独立的审查模型，按长度分段，重写/拒绝策略）。
+- **聊天**：`PersonaSelector` 或会话覆盖（`session_overrides.py`）决定当前人格；`resolve_selected_persona` 读取当前配置档案；`render_chat_system_prompt` 渲染系统提示词注入 Agent（默认 `chat_context_mode=memory` 时系统提示词只保留舞台说明与输出格式、A 作为 `_no_save` 回放轮次，见 2.12；`prompt` 模式仍是该函数的 ①+②+A 渲染）；仅当显式开启 `newhuman.postprocess.enable` 时，才通过通用 `ResponseGuard` 在回复发送前审查（可使用独立的审查模型，按长度分段，重写/拒绝策略）。
 - **多配置档案**：不同配置档案（profile）可以有自己的 `newhuman.*` 场景模型、超时、提示词；`templates_for(umo)` 按会话/档案读取，避免全局缓存互相污染。
 - **默认人格**：配置路径优先 `agent.config.persona.persona_id`（追平上游语义，非 astrbot 运行时回退到 `agent.config.persona_id`），历史/会话覆盖会过滤无效值；默认人格有内置 `default`。
 - **导入导出**：支持人格 JSON（v1 三字段兼容；v2 带 `schema_version: 2`、消息记录 A、客观要点 O、提示词覆盖）；后端创建/更新接口接受 A/O/提示词覆盖。
@@ -163,7 +164,7 @@ AstraHumanity 是 [AstrBot](https://github.com/AstrBotDevs/AstrBot)（AGPL-3.0-o
 }
 ```
 
-`DEFAULT_CONFIG` 中四段 prompts 默认填入内置常量；配置加载迁移会把旧空值补齐。
+`DEFAULT_CONFIG` 中四段 prompts 默认填入内置常量；配置加载迁移会把旧空值补齐。该 JSON 只是人格场景相关的子集；`chat_context_mode`、`group_sync`、`reply_guard`、`facts_retention_days` 等完整命名空间清单见 2.11。
 
 ### 2.4 配置系统
 
@@ -206,6 +207,130 @@ AstraHumanity 是 [AstrBot](https://github.com/AstrBotDevs/AstrBot)（AGPL-3.0-o
 ### 2.8 平台适配器
 
 `astrbot/core/platform/sources/` 下按 `register_platform_adapter` 注册（`qqofficial`、`aiocqhttp`、`telegram`、`lark`、`discord`、`wecom`、`weixin` 等）。平台配置在 `data/cmd_config.json` 的 `platform` 列表；Dashboard 通过 `astrbot/dashboard/services/platform_service.py` 与 `api/platform.py` 展示/注册。QQ 官方机器人在配置里使用 `type: qq_official`，字段 `appid` / `secret`。
+
+### 2.9 事实账本与观测（L0 / L6）
+
+底层是一张只追加的事实表 `fact_events`（`astrbot/core/db/po.py::FactEvent`，`astrbot/core/fact_ledger.py` 负责写入）：所有网关边界、探针与信任判定都落一行不可变记录，聚合统计只是它的派生视图——需要回答「何时、对谁、发生了什么、为什么」时读事实表，而不是各自维护计数器。
+
+`fact_events` 字段（与 `FactEvent` 定义一致）：
+
+| 列 | 含义 |
+|---|---|
+| `id` | 自增主键 |
+| `ts` | 事件时间（naive UTC） |
+| `kind` | 事实类型（见下表，最长 32） |
+| `stage` | 产生位置（如 `pipeline_ingress`、`pipeline_egress`、`simulation`） |
+| `umo` / `platform_id` / `session_id` / `message_type` | 会话身份四元组，由 `session_fields(umo)` 经 `split_umo` 拆出（见 2.10） |
+| `action` / `reason` | 结果与原因（如 `accept`/`sent`/`pass`/`drop`，`unbounded`/`meta_leak`） |
+| `trust` | 来源信任级：`TRUST_OPERATOR`/`TRUST_ADMIN`/`TRUST_MEMBER`/`TRUST_PLUGIN`/`TRUST_SYSTEM`（`trust_of_event(event)` 推断） |
+| `trace_id` | 取自事件 trace（`trace_id_of(event)`），可关联链路 |
+| `payload` | JSON 扩展字段（组件类型、`bounded`/`raw_chars` 等） |
+
+索引：`ix_fact_events_kind_ts (kind, ts)`、`ix_fact_events_umo_ts (umo, ts)`。写入入口为 `build_fact(...)` + `record_fact(db_helper, **fields)` / `record_event_fact(db_helper, ...)`，写失败只降级为 debug 日志，不阻塞业务。
+
+事实类型（`fact_ledger` 常量）与写入点：
+
+| kind | 写入点 | 说明 |
+|---|---|---|
+| `gateway_inbound` | `pipeline/scheduler.py::_record_gateway_ingress` | 每个进入管道的事件一行，`stage=pipeline_ingress`、`action=accept`，payload 含 `message_id`/`self_id`/`sender_id`/`wake`/`text_len` |
+| `gateway_outbound` | `pipeline/scheduler.py::_record_gateway_egress` | 仅当事件确实发送过（`_has_send_oper`）时写一行，`stage=pipeline_egress`、`action=sent`，payload 含 `components`/`component_types` |
+| `reply_guard` | `pipeline/reply_guard.py::record_reply_guard_probe` | 每次出站守卫决策一行（含 `action`/`flags`/`fingerprint`），同时写小时计数表 `reply_guard_stats`（派生视图） |
+| `tool_call` | `astrbot/core/astr_agent_runtime/tool_executor.py` | 工具调用探针（成功/错误） |
+| `cron_run` | `astrbot/core/cron/manager.py` | 定时任务执行探针（completed/failed/cancelled/dispatched） |
+| `kb_retrieval` | `astrbot/core/knowledge_base/kb_mgr.py` | 每次知识库检索一行（ok/empty/error） |
+| `plugin_handler` | `astrbot/core/pipeline/context_utils.py` | 插件事件处理器探针（解包被包装的 handler） |
+| `sim_line` | `astrbot/core/newhuman/simulation.py::record_sim_fact` | 模拟台词抽取结果，`action=ok|fail`，`reason=unbounded|empty|meta_leak|unterminated`，`stage=simulation`、`trust=system`，payload 含 `bounded`/`raw_chars` |
+| `trust` | 预留常量 `FACT_TRUST` | 信任判定类事实 |
+
+保留期：`cleanup_old_facts(db_helper, days)` 执行 `DELETE FROM fact_events WHERE ts < :cutoff`；`run_fact_retention(...)` 按 `FACT_RETENTION_INTERVAL_SECONDS`（6 小时）周期调用，配置项 `newhuman.facts_retention_days`（默认 `30`，`0` 表示不清理、永久保留）。保留期循环不登记进 `curr_tasks`，`lifecycle.start()` 不会等待这个 6 小时循环。
+
+观测读模型：`astrbot/dashboard/services/stat_service.py::get_usage_overview(range_key)` 支撑 `GET /api/v1/stats/usage-overview`（已登记进 `openspec/openapi-v1.yaml`）。响应除请求/Token/延迟/会话/模型排行/趋势外，还含两块与事实表相关的数据：
+
+- `probes`（`_probe_overview`）：`tool_call`（total/ok/error）、`cron_run`（total/completed/failed/cancelled/dispatched）、`kb_retrieval`（total/ok/empty/error）、`sim_line`（total/ok/fail）、`gateway`（total/inbound/outbound）。
+- `reply_guard`（`_guard_overview`）：从 `fact_events` 的 `reply_guard` 行聚合 `total`/`dup_removed`/`echo`/`empty`/`dropped`/`by_platform`；窗口内尚无 fact 行时回退到旧计数表 `reply_guard_stats`，并以 `source="counter"` 标记。
+
+### 2.10 身份、渲染与群聊读模型（L1 / L2 / L4）
+
+| 模块 | 主要导出 | 职责 |
+|---|---|---|
+| `astrbot/core/platform/message_session.py` | `MessageSession`（`from_str`）、`split_umo`、`platform_id_of`、`umo_belongs_to_platform` | **全仓唯一的 UMO 解析点**：`split_umo` 按 `split(":", 2)` 返回 `(platform_id, message_type, session_id)`（`session_id` 允许含冒号），空串/少于三段/平台 id 为空返回 `None`；`platform_id_of` 返回平台适配器实例 id（缺失为 `""`）。`fact_ledger`、`group_transcript`、`reply_guard`、`group_chat_context`、会话管理/清理服务都经它取平台 id，不再自己切字符串 |
+| `astrbot/core/message/render.py` | `chain_to_parts`、`parts_to_text`、`describe_chain`、`render_chain`、`render_history_row` | 统一的消息链渲染：`chain_to_parts` 把消息链转成可序列化部件（`platform_message_history_mgr.py` 入库时使用），`parts_to_text` 摊平为纯文本（群聊场景轮次），`describe_chain`/`render_chain` 用于日志与历史行，`render_history_row` 产出 `#id [who]: text` 形式的历史行（群同步块与 `GroupTranscript.lines`） |
+| `astrbot/core/group_transcript.py` | `GroupTranscript(history_manager)`：`available`、`recent(umo, limit=10)`、`window(umo, minutes=10, limit=50)`、静态 `lines(rows)` | **群聊历史唯一读模型**：`recent` 返回最近 N 条（最旧在前，单页上限 `MAX_PAGE_SIZE=200`）；`window` 在 `recent` 基础上按 `created_at` 过滤最近 N 分钟（无可用时间戳的行被丢弃）；`lines` 调 `render_history_row`。底表是 `platform_message_history`，群同步冷/热快照与审查上下文都读同一份、同一顺序 |
+
+### 2.11 回复守卫策略与配置命名空间（L3 / L5）
+
+`astrbot/core/pipeline/reply_guard.py` 是「对模型输出零信任」的确定性出站检查，始终挂在 `ResultDecorateStage`（`astrbot/core/pipeline/result_decorate/stage.py`）的回复定稿前：
+
+| 符号 | 说明 |
+|---|---|
+| `ACTION_PASS` / `ACTION_COLLAPSE` / `ACTION_DROP` | 三种决策动作：原样放行 / 折叠重复句后放行 / 丢弃（清空 `result.chain`） |
+| `ECHO_ACTION_PASS` / `ECHO_ACTION_DROP` | `echo_action` 两个合法取值，默认 `pass`（只观察并记录回显，`drop` 为显式选择） |
+| `apply_reply_guard(event, result, *, echo_action="pass")` | 对最终文本做空回复/回显/重复检查，返回决策字典（`action`、`reason`、`source`、`dropped`、`flags`、`fingerprint`、`length`、`dup_removed`、`echo`、`empty`）；`source` 取 `rule:pass` / `rule:empty_drop` / `rule:echo_drop` / `rule:dup_collapse` |
+| `reply_guard_settings(config)` / `reply_guard_enabled(config)` | 读取 `newhuman.reply_guard.enable`（默认 `True`）与 `newhuman.reply_guard.echo_action`；非法值一律回退默认，保证守卫「常开且非破坏性」 |
+| `collapse_repeated_text(text)` | 句级去重对任意长度回复生效（只丢弃与紧邻前一句规范化后相同的句子）；整条回复重复的检测限制在固定尾部窗口（最多 80 字符），因此随回复长度保持 O(1) |
+| `is_echo_of_user(reply, user_text)` | 判定回复是否只是复述用户消息（规范化后长度 ≥ 8 且相等，或包含且占比 ≥ 60%） |
+| `schedule_reply_guard_probe(db_helper, event, probe)` / `pending_probe_tasks()` | 异步写事实行与小时计数，不阻塞管道；任务句柄保存在模块级强引用集合 `_REPLY_GUARD_PROBE_TASKS`，避免 asyncio 弱引用导致任务被 GC 而丢写 |
+
+`newhuman` 配置命名空间（`data/cmd_config.json` 的 `newhuman` 段，`astrbot/core/config/default.py` 与设置页元数据同源；2.3 中的 JSON 只是其中的人格场景子集）：
+
+| 键 | 默认 | 作用 |
+|---|---|---|
+| `newhuman.chat_context_mode` | `memory` | 人格进入聊天窗的方式：`memory`（A 作前文轮次回放）或 `prompt`（旧行为：整段渲染进系统提示词），见 2.12 |
+| `newhuman.creation` / `summary` | `provider_id=""`、`timeout_seconds` 60 / 0 | 人格创建与客观要点摘要的场景模型 |
+| `newhuman.postprocess` | `enable=false`、`timeout_seconds=20`、`max_attempts=2`、`max_review_segments=8`、`on_error="pass"` | 回复审查器（默认关闭） |
+| `newhuman.group_sync.enable` | `true` | 群聊上下文同步总开关 |
+| `newhuman.group_sync.scene_injection` | `true` | 场景式注入：同步行作为同窗口轮次注入（见 2.12）；`false` 时退回文本块注入 |
+| `newhuman.group_sync.hot_enable` / `hot_cnt` / `hot_min_gap_sec` | `true` / `10` / `120` | 热同步：距上一条群消息超过 `hot_min_gap_sec` 才拉最近 `hot_cnt` 条 |
+| `newhuman.group_sync.cold_enable` / `cold_cnt` / `cold_interval_sec` | `true` / `50` / `600` | 冷同步：每 `cold_interval_sec` 重建一次最近 `cold_cnt` 条的快照 |
+| `newhuman.reply_guard.enable` / `echo_action` | `true` / `pass` | 出站回复守卫与回显策略 |
+| `newhuman.facts_retention_days` | `30` | 事实账本保留天数（`0` = 不清理） |
+| `newhuman.prompts.{base,chat_prefix,postprocess,objective_summary}` | 内置常量 | 全局提示词模板 |
+| `newhuman.simulation` | 无 | **没有独立开关**：模拟边界/抽取随每轮 nonce 生效（见 2.12） |
+
+旧配置 `provider_ltm_settings.group_sync_*` 会在加载配置时迁移到 `newhuman.group_sync.*`（迁移补齐全部默认键，包含 `scene_injection`）。
+
+### 2.12 上下文内模拟（人格回放 / 模拟边界 / 发布门）
+
+上下文内模拟把「人格的对话记录 A」当作同一对话窗口里已发生的前文轮次来回放，模型在同一窗口里续写人格台词（下称模拟台词 / simulated line），再由发布门抽取、清洗后才允许发送。
+
+**1）`chat_context_mode` 的两种模式**
+
+| 模式 | 系统提示词 | 对话窗口 | 进入方式 |
+|---|---|---|---|
+| `memory`（默认） | 只有舞台说明（`render_chat_stage_instruction`：`你在推演的是「<人格名>」。` + `STAGE_INSTRUCTION`）与输出格式（`sim_format_instruction(nonce)`）；不出现人格正文 | A 经 `render_chat_memory_turns(context)` 回放为同窗口轮次，全部带 `_no_save`，不进历史存储 | `NewPersonaManager._with_chat_context_mode` 改写 persona 字典：`prompt` 换成舞台说明、附带 `_chat_memory_turns` 与 `_sim_nonce`（返回副本，不污染缓存快照）；`astrbot/core/astr_agent_runtime/main_agent/persona.py` 在应用人格时 `set_sim_nonce(nonce)`、`event.set_extra("_sim_nonce", nonce)`，并把回放轮次放在 begin-dialogs 之前 |
+| `prompt`（旧） | `render_chat_system_prompt`：① 基础模板 + ② 聊天前缀 + A 整段 | 无回放轮次 | 与改造前完全一致 |
+
+`memory` 模式对所有人生效，包括没有 A 行的内置系统默认人格（用空 `PersonaContext` 渲染舞台说明，因此系统提示词形状不依赖 A 是否存在）；读取人格上下文失败时记 warning 并降级为空上下文，不会静默退回 `prompt` 模式。
+
+**2）模拟边界与抽取（`astrbot/core/sim_boundary.py`，纯标准库、宿主无关）**
+
+- 边界格式：`<<<SIM:nonce>>>…<<<END:nonce>>>`（`BOUNDARY_PREFIX`/`BOUNDARY_END_PREFIX`/`BOUNDARY_SUFFIX`，`begin_marker(nonce)`/`end_marker(nonce)`）。
+- 每轮 nonce：`new_sim_nonce()`（`secrets.token_hex(4)`），经 ContextVar 传递：`set_sim_nonce`/`get_sim_nonce`/`clear_sim_nonce`；`resolve_sim_nonce(event)` 先读 ContextVar，再从事件 extra `_sim_nonce` 兜底（跨 asyncio 任务时用）。`apply_persona` 入口会先 `set_sim_nonce(None)`，保证不会继承上一轮的 nonce。
+- 抽取：`extract_simulated_line(raw, nonce)` 返回 `SimExtraction(ok, text, reason, bounded)`，判定如下：
+  1. 空输出 → `ok=False, reason="empty"`；
+  2. 找到本轮起止标记 → 取中间文本、去掉包裹引号/空白；空则 `empty`，含元标记（`【舞台说明】`/`【输出格式】`/`【此前确定的人格对话】`）则 `meta_leak`，否则 `ok=True`（`bounded=True`）；
+  3. 只有起始标记没有结束标记 → `ok=False, reason="unterminated"`（`bounded=True`）；
+  4. 无边界 → 先剥掉任何 nonce 的残留标记（`_ANY_MARKER`），再取最后一个非空段落、去首行引导语、按 `strip_role_prefix` 剥说话人前缀（前缀须 ≤ `ROLE_PREFIX_MAX_CHARS`=8 个字符、不含标点、不在 `NON_ROLE_PREFIXES` 里，`注意：`/`回答：` 之类原样保留），成功则 `ok=True, reason="unbounded", bounded=False`（探针会把它标出来）；
+  5. 回退结果含元标记或为空 → `meta_leak` / `empty`。
+- `astrbot/core/newhuman/simulation.py` 只是把上述符号从 `astrbot.core.sim_boundary` 转出，并附加 `record_sim_fact(...)` 写 `sim_line` 事实（惰性导入宿主 db，无宿主时安全空操作）。
+
+**3）发布门：`SimulationResponseGuard`**
+
+`astrbot/core/newhuman/response_guard.py::SimulationResponseGuard`（`name="newhuman.simulation"`）是常开的抽取守卫：`is_active` 仅看本轮是否有 nonce（`resolve_sim_nonce(event) is not None`），因此**没有独立配置开关**，`prompt` 模式不产生 nonce 也就不会触发。`process_response` 抽取后先记 `sim_line` 事实，成功则把 `llm_response.completion_text` 替换为抽取后的台词；失败则把 `completion_text` 置空并返回 `blocked=True`、`reason="simulation:<reason>"`，绝不发布线格式或元标记；`role == "err"` 的响应直接放行。`process_tool_call` 对 `send_message_to_user` 工具参数里的文本同样抽取，失败返回 `False` 拦截。注册顺序上 `register_simulation_response_guard()` **先于** `register_persona_response_guard()`，所以回应审查器看到的是抽取后的台词，而不是带边界的原始输出。
+
+**4）场景式注入（`astrbot/builtin_stars/astrbot/group_chat_context.py::GroupChatContext`）**
+
+`group_sync.scene_injection=True` 时，冷/热同步得到的群聊行不再以临时 `TextPart` 文本块追加，而是转成同一对话窗口里的轮次：
+
+- 轮次形态：群友消息 → `user` 轮，内容为 `[HH:MM] 说话人：文本`（无时间戳时省略 `[HH:MM] `，无发言人时用 `群友`）；机器人/人格自己的历史发言 → `assistant` 轮，裸文本；全部带 `_no_save`，不入库。
+- 去重：每个 umo 的状态里保存已注入行的 `injected_ids`（`deque(maxlen=SCENE_INJECTED_ID_MAX)`，上限 1000），`_uninjected_rows` 只保留没注入过的行；无 id 的行无法去重，保持注入。
+- 合并：`_merge_consecutive_turns` 把连续同 role 的轮次合并成一条（换行拼接纯文本），满足 Zhipu/GLM 等端点的严格交替要求；`_append_scene_turns` 在追加前若 `req.contexts` 末条与场景首条同 role，则合并进末条。
+- 状态上限：每个 umo 的同步状态放在 `_UmoStateStore(OrderedDict)`（LRU）里，最多跟踪 `GROUP_SYNC_MAX_TRACKED_UMOS = 512` 个 umo；冷快照行用 `_slim_row`/`_ColdRow` 只保留渲染所需字段。
+- `scene_injection=False` 时回到旧路径：行经 `_fit_sync_lines` 裁剪后拼成带表头尾注的临时文本块。
+
+**5）token 预算（`astrbot/core/context_budget.py`）**
+
+字符预算无法约束提示词长度（1 个 CJK 字符≈1 token，英文/代码≈4 字符 1 token），因此统一改用估算 token 预算，且只用标准库：`estimate_tokens(text)`（CJK 字符 1 token，其他按 4 字符 1 token，整数单位 `_UNITS_PER_TOKEN=4` 保证求和精确）、`fit_text_to_tokens(text, max_tokens, *, keep="tail")`、`fit_lines_to_tokens(lines, max_tokens, *, keep="tail")`（整行丢弃最旧行、保留最近行；只剩一行仍超预算时对该行调 `fit_text_to_tokens` 裁剪）。现有两个调用点：群同步行 `GROUP_SYNC_MAX_TOKENS = 1600`（`_fit_sync_lines`；常量 `GROUP_SYNC_MAX_CHARS = 1600 * 4` 保留为字符口径的等价参考值），人格回放 `MAX_MEMORY_TURNS_TOKENS = 1200`（`newhuman/render.py::_fit_memory_turns`，之前先取最后 `MAX_CONTEXT_MESSAGES` 条、单条裁剪到 `MAX_MESSAGE_CHARS`）。
 
 ## 3. 动态人格调用时序（简图）
 
@@ -279,6 +404,7 @@ Pipeline → ProcessStage → AgentRuntime（system prompt = 渲染(A, chat_pref
 
 - 工程与开发：`ENGINEERING.md`
 - 动态人格层：`NEWHUMAN.md`
+- 变更记录：`CHANGELOG.md`
 - 品牌规范：`brand/BRAND.md`
 - API 契约：`openspec/openapi-v1.yaml`、`docs/public/openapi.json`、`docs/zh/dev/openapi-scopes.md`
 - 端口与部署备注：`docs/PORTS.md`
