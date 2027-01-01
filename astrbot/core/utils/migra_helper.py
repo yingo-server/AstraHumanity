@@ -404,6 +404,12 @@ def _migrate_group_sync_config(config: dict[str, Any]) -> bool:
         )
         group_sync[key] = default if value is None else value
         changed = True
+    for key, default in defaults.items():
+        if key not in group_sync:
+            # Namespace keys added after this migration shipped (e.g.
+            # scene_injection) still get their defaults.
+            group_sync[key] = default
+            changed = True
 
     if changed:
         logger.info(
