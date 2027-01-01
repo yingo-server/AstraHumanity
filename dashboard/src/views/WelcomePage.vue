@@ -71,7 +71,9 @@
         </div>
       </div>
       <div v-if="usage?.reply_guard" class="usage-guard">
-        {{ tm('usage.guardLabel') }}: {{ tm('usage.guardDup') }} {{ usage.reply_guard.dup_removed }} · {{ tm('usage.guardEcho') }} {{ usage.reply_guard.echo }} · {{ tm('usage.guardTotal') }} {{ usage.reply_guard.total }}
+        {{ tm('usage.guardLabel') }}: {{ tm('usage.guardDup') }} {{ usage.reply_guard.dup_removed }} · {{ tm('usage.guardEcho') }} {{ usage.reply_guard.echo }} · {{ tm('usage.guardDropped') }} {{ usage.reply_guard.dropped ?? 0 }} · {{ tm('usage.guardTotal') }} {{ usage.reply_guard.total }}<template v-if="usage.reply_guard.by_platform?.length">
+          · {{ tm('usage.guardByPlatform') }}:<template v-for="(item, index) in usage.reply_guard.by_platform.slice(0, 3)" :key="item.platform_id"><span v-if="index > 0"> · </span> {{ item.platform_id }} {{ item.total }}</template>
+        </template>
       </div>
       <div v-if="usage?.by_model?.length" class="usage-models">
         <h3>{{ tm('usage.byModel') }}</h3>

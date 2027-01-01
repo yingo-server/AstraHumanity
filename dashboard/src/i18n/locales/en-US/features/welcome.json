@@ -186,6 +186,8 @@
     "guardDup": "Duplicates collapsed",
     "guardEcho": "Echo flags",
     "guardTotal": "Outbound replies",
-    "trend": "24h trend"
+    "trend": "24h trend",
+    "guardDropped": "Withheld",
+    "guardByPlatform": "by platform"
   }
 }
