@@ -301,3 +301,202 @@ async def test_clear_session_drops_injected_ids():
     await gcc._inject_sync_blocks(event, req2)
     assert len(req2.contexts) == 1
     assert "甲说" in req2.contexts[0]["content"]
+
+
+@pytest.mark.asyncio
+async def test_tracked_umos_are_bounded_and_evict_least_recently_used():
+    from astrbot.builtin_stars.astrbot.group_chat_context import (
+        GROUP_SYNC_MAX_TRACKED_UMOS,
+    )
+
+    gcc, _, _ = _make_gcc(rows=[_row(1, "x")])
+    assert GROUP_SYNC_MAX_TRACKED_UMOS == 512
+    assert gcc.max_tracked_umos == GROUP_SYNC_MAX_TRACKED_UMOS
+    gcc.max_tracked_umos = 3
+
+    umos = [f"aiocqhttp:GroupMessage:g{i}" for i in range(1, 5)]
+    for umo in umos[:3]:
+        assert await gcc.run_cold_sync(umo) is True
+    assert gcc.tracked_umos() == umos[:3]
+    assert gcc._known_umos == set(umos[:3])
+
+    # Touching the oldest origin makes it the most recent one again.
+    await gcc.run_cold_sync(umos[0])
+    assert gcc.tracked_umos() == [umos[1], umos[2], umos[0]]
+
+    # A fourth origin overflows the budget: the least recently used origin is
+    # dropped, the others keep their state.
+    await gcc.run_cold_sync(umos[3])
+    assert gcc.tracked_umos() == [umos[2], umos[0], umos[3]]
+    assert umos[1] not in gcc._sync_state
+    assert umos[1] not in gcc._known_umos
+    assert gcc._known_umos == set(gcc._sync_state)
+    assert len(gcc._sync_state) == 3
+    for umo in (umos[2], umos[0], umos[3]):
+        assert gcc._sync_state[umo]["cold_block"]
+        assert gcc._sync_state[umo]["cold_rows"]
+
+
+@pytest.mark.asyncio
+async def test_eviction_drops_every_piece_of_state_for_the_old_umo():
+    gcc, _, _ = _make_gcc(
+        rows=[_row(1, "甲说")], overrides={"group_sync_hot_enable": False}
+    )
+    gcc.max_tracked_umos = 1
+    old_umo = "aiocqhttp:GroupMessage:old"
+    new_umo = "aiocqhttp:GroupMessage:new"
+
+    event, _ = _make_event(old_umo)
+    await gcc.run_cold_sync(old_umo)
+    req = ProviderRequest(prompt="hi")
+    await gcc._inject_sync_blocks(event, req)
+    assert gcc._sync_state[old_umo]["injected_ids"]
+    gcc.raw_records[old_umo].append("old buffered message")
+
+    await gcc.run_cold_sync(new_umo)
+
+    assert old_umo not in gcc._sync_state
+    assert old_umo not in gcc._known_umos
+    assert old_umo not in gcc.raw_records
+    assert gcc._known_umos == {new_umo}
+    assert gcc.tracked_umos() == [new_umo]
+    assert gcc._sync_state[new_umo]["cold_block"]
+
+
+@pytest.mark.asyncio
+async def test_known_umos_set_stays_in_sync_with_sync_state():
+    gcc, _, _ = _make_gcc(rows=[_row(1, "x")])
+    gcc.max_tracked_umos = 2
+    for name in ("a", "b", "c"):
+        gcc._touch_umo(f"aiocqhttp:GroupMessage:{name}")
+
+    assert gcc._known_umos == {
+        "aiocqhttp:GroupMessage:b",
+        "aiocqhttp:GroupMessage:c",
+    }
+    assert gcc.tracked_umos() == [
+        "aiocqhttp:GroupMessage:b",
+        "aiocqhttp:GroupMessage:c",
+    ]
+
+
+@pytest.mark.asyncio
+async def test_cold_rows_store_minimal_fields_not_orm_records():
+    from astrbot.builtin_stars.astrbot.group_chat_context import (
+        GROUP_SYNC_COLD_HEADER,
+        GROUP_SYNC_FOOTER,
+        _ColdRow,
+        _fit_sync_lines,
+        _render_history_row,
+    )
+
+    rows = [_row(i, f"m{i}") for i in range(1, 6)]
+    for row in rows:
+        # Only a live ORM record carries heavy payload like this.
+        row.orm_payload = object()
+
+    gcc, _, _ = _make_gcc(rows=rows)
+    umo = "aiocqhttp:GroupMessage:g1"
+    assert await gcc.run_cold_sync(umo) is True
+
+    cold_rows = gcc._sync_state[umo]["cold_rows"]
+    assert len(cold_rows) == len(rows)
+    for stored, source in zip(cold_rows, rows, strict=True):
+        assert isinstance(stored, _ColdRow)
+        assert stored is not source
+        assert not hasattr(stored, "orm_payload")
+        assert stored.id == source.id
+        assert stored.created_at == source.created_at
+        assert set(stored.content) == {"type", "message"}
+
+    # The rendered block is unchanged by slimming the rows.
+    expected_lines = _fit_sync_lines([_render_history_row(row) for row in rows])
+    expected_block = (
+        GROUP_SYNC_COLD_HEADER.format(minutes=10, count=len(expected_lines))
+        + "\n".join(expected_lines)
+        + GROUP_SYNC_FOOTER
+    )
+    assert gcc._sync_state[umo]["cold_block"] == expected_block
+
+
+@pytest.mark.asyncio
+async def test_cold_scene_injection_content_survives_slimming():
+    from astrbot.builtin_stars.astrbot.group_chat_context import (
+        _merge_consecutive_turns,
+        _scene_turns,
+    )
+
+    rows = [
+        _row(1, "甲说"),
+        _row(2, "乙说", sender="李四"),
+        _row(3, "机器人第一句", role="bot", sender="机器人"),
+        _row(4, "丙说"),
+    ]
+    gcc, _, _ = _make_gcc(rows=rows, overrides={"group_sync_hot_enable": False})
+    event, _ = _make_event()
+    req = ProviderRequest(prompt="hi")
+
+    await gcc._inject_sync_blocks(event, req)
+
+    expected = _merge_consecutive_turns(_scene_turns(rows))
+    assert [turn["role"] for turn in req.contexts] == [
+        turn["role"] for turn in expected
+    ]
+    assert [turn["content"] for turn in req.contexts] == [
+        turn["content"] for turn in expected
+    ]
+    assert all(turn.get("_no_save") is True for turn in req.contexts)
+
+
+@pytest.mark.asyncio
+async def test_restarted_instance_rebuilds_cold_snapshot_on_first_request():
+    rows = [_row(i, f"m{i}") for i in range(1, 11)]
+    umo = "aiocqhttp:GroupMessage:g1"
+    overrides = {"group_sync_hot_enable": False}
+
+    first, _, _ = _make_gcc(rows=rows, overrides=overrides)
+    assert await first.run_cold_sync(umo) is True
+    original_block = first._sync_state[umo]["cold_block"]
+    assert "#10 " in original_block
+
+    # Simulated process restart: brand new instance, empty in-memory state.
+    restarted, _, _ = _make_gcc(rows=rows, overrides=overrides)
+    assert restarted._known_umos == set()
+    assert not restarted.tracked_umos()
+
+    event, _ = _make_event(umo)
+    req = ProviderRequest(prompt="hi")
+    await restarted._inject_sync_blocks(event, req)
+
+    state = restarted._sync_state[umo]
+    assert umo in restarted._known_umos
+    assert state["cold_block"] == original_block
+    assert state["cold_rows"]
+    assert state["cold_pending"] is False
+    content = "\n".join(str(turn.get("content", "")) for turn in req.contexts)
+    assert "m1" in content and "m10" in content
+
+
+@pytest.mark.asyncio
+async def test_pending_cold_state_without_rows_is_rebuilt_before_injection():
+    rows = [_row(1, "甲说"), _row(2, "乙说", sender="李四")]
+    gcc, _, _ = _make_gcc(rows=rows, overrides={"group_sync_hot_enable": False})
+    event, _ = _make_event()
+    umo = event.unified_msg_origin
+
+    # Half-restored state: a pending snapshot with no rows left to inject, and
+    # a fresh timestamp so the staleness check alone would not refetch.
+    state = gcc._sync_state[umo]
+    state["last_cold_at"] = time.monotonic()
+    state["cold_pending"] = True
+    state["cold_block"] = "<stale>"
+
+    req = ProviderRequest(prompt="hi")
+    await gcc._inject_sync_blocks(event, req)
+
+    state = gcc._sync_state[umo]
+    assert state["cold_block"] != "<stale>"
+    assert state["cold_rows"]
+    assert state["cold_pending"] is False
+    content = "\n".join(str(turn.get("content", "")) for turn in req.contexts)
+    assert "甲说" in content and "乙说" in content

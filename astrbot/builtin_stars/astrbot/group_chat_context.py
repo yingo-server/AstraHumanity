@@ -4,7 +4,7 @@ import json
 import random
 import time
 import uuid
-from collections import defaultdict, deque
+from collections import OrderedDict, defaultdict, deque
 from typing import Any
 
 from astrbot import logger
@@ -64,6 +64,55 @@ GROUP_SYNC_FOOTER = "\n--- END GROUP SYNC ---\n</system_reminder>"
 GROUP_SYNC_MAX_CHARS = 8000
 # How many already-injected history row ids are remembered per message origin.
 SCENE_INJECTED_ID_MAX = 1000
+# How many message origins keep per-origin sync state.  Eviction order is
+# "least recently used": an origin is touched when a group message arrives and
+# when its sync blocks are injected, so abandoned groups are dropped first.
+GROUP_SYNC_MAX_TRACKED_UMOS = 512
+
+
+class _ColdRow:
+    """ORM-free snapshot of one persisted history row, kept for cold sync.
+
+    Only the fields read by ``render_history_row`` and ``_scene_turn`` are
+    retained, so a long-lived ``cold_rows`` list never pins database record
+    objects (and their session / identity map) in memory.
+    """
+
+    __slots__ = ("id", "sender_id", "sender_name", "content", "created_at")
+
+    def __init__(self, row: Any) -> None:
+        self.id = getattr(row, "id", None)
+        self.sender_id = getattr(row, "sender_id", None)
+        self.sender_name = getattr(row, "sender_name", None)
+        content = getattr(row, "content", None)
+        if isinstance(content, dict):
+            # Keep exactly the keys the renderers read: role + message parts.
+            content = {k: content[k] for k in ("type", "message") if k in content}
+        self.content = content
+        self.created_at = getattr(row, "created_at", None)
+
+    def __repr__(self) -> str:  # pragma: no cover - debugging aid
+        return f"_ColdRow(id={self.id!r}, sender={self.sender_name!r})"
+
+
+def _slim_row(row: Any) -> _ColdRow:
+    """Detach one history row from the ORM into its rendering fields only."""
+    if isinstance(row, _ColdRow):
+        return row
+    return _ColdRow(row)
+
+
+class _UmoStateStore(OrderedDict):
+    """LRU-ordered per-origin sync state that auto-creates missing buckets.
+
+    Behaves like the former ``defaultdict(dict)`` for ``state[umo]`` reads while
+    remembering access order, so the oldest origin can be evicted.
+    """
+
+    def __missing__(self, key):
+        value: dict = {}
+        self[key] = value
+        return value
 
 
 def _fit_sync_lines(lines: list[str], budget: int = GROUP_SYNC_MAX_CHARS) -> list[str]:
@@ -275,12 +324,37 @@ class GroupChatContext:
         self.raw_records: dict[str, deque[str]] = defaultdict(deque)
         self._record_ids: dict[str, deque[str]] = defaultdict(deque)
         # Per-UMO sync state: last_cold_at (monotonic), cold_block + cold_pending,
-        # last_msg_at (monotonic, for the 2-minute continuity gate), and
-        # injected_ids (history row ids already injected as scene turns, so a
-        # later sync never repeats them).  Cleared by ``clear_session``.
-        self._sync_state: dict[str, dict] = defaultdict(dict)
+        # last_msg_at (monotonic, for the 2-minute continuity gate), cold_rows
+        # (lightweight ``_ColdRow`` snapshot of the cold window) and injected_ids
+        # (history row ids already injected as scene turns, so a later sync never
+        # repeats them).  Bounded: at most ``max_tracked_umos`` origins, evicted
+        # least-recently-used together with ``_known_umos``.
+        self._sync_state: _UmoStateStore = _UmoStateStore()
         self._known_umos: set[str] = set()
+        self.max_tracked_umos = GROUP_SYNC_MAX_TRACKED_UMOS
         self._cold_sync_task = None
+
+    def _forget_umo(self, umo: str) -> int:
+        """Drop every piece of per-origin state; return discarded observations."""
+        records = self.raw_records.pop(umo, None)
+        self._record_ids.pop(umo, None)
+        self._sync_state.pop(umo, None)
+        self._known_umos.discard(umo)
+        return len(records) if records else 0
+
+    def _evict_umo_state(self) -> None:
+        """Drop least-recently-used origins once the tracked set is over budget."""
+        while len(self._sync_state) > self.max_tracked_umos:
+            oldest = next(iter(self._sync_state))
+            self._forget_umo(oldest)
+
+    def _touch_umo(self, umo: str) -> dict:
+        """Mark one origin as recently used and return its (bounded) state."""
+        state = self._sync_state[umo]
+        self._sync_state.move_to_end(umo)
+        self._known_umos.add(umo)
+        self._evict_umo_state()
+        return state
 
     def sync_cfg(self, umo: str) -> dict:
         """Return the group sync configuration for one message origin.
@@ -387,6 +461,15 @@ class GroupChatContext:
 
     async def run_cold_sync(self, umo: str) -> bool:
         """Snapshot the most recent group messages for one origin (cold sync)."""
+        self._touch_umo(umo)
+        return await self._cold_sync(umo)
+
+    async def _cold_sync(self, umo: str) -> bool:
+        """Refresh the cold snapshot without marking the origin as accessed.
+
+        The background loop refreshes every tracked origin; counting that as an
+        access would turn the LRU order into the loop's iteration order.
+        """
         cfg = self.sync_cfg(umo)
         if not (cfg["enabled"] and cfg["cold_enabled"]):
             return False
@@ -401,10 +484,13 @@ class GroupChatContext:
             state["cold_syncing"] = False
         if not rows:
             state.pop("cold_block", None)
+            state.pop("cold_rows", None)
             state["cold_pending"] = False
             return False
-        state["cold_rows"] = list(rows)
-        lines = _fit_sync_lines([_render_history_row(row) for row in rows])
+        # Keep only the rendering fields, never the ORM record objects.
+        slim_rows = [_slim_row(row) for row in rows]
+        state["cold_rows"] = slim_rows
+        lines = _fit_sync_lines([_render_history_row(row) for row in slim_rows])
         minutes = max(1, round(cfg["cold_interval_sec"] / 60))
         state["cold_block"] = (
             GROUP_SYNC_COLD_HEADER.format(minutes=minutes, count=len(lines))
@@ -428,11 +514,11 @@ class GroupChatContext:
                     state = self._sync_state[umo]
                     due_at = state.get("next_cold_at", 0.0)
                     if now >= due_at:
-                        await self.run_cold_sync(umo)
-                        state["next_cold_at"] = (
-                            time.monotonic() + cfg["cold_interval_sec"]
-                        )
-                        due_at = state["next_cold_at"]
+                        await self._cold_sync(umo)
+                        due_at = time.monotonic() + cfg["cold_interval_sec"]
+                        # The origin may have been evicted while we awaited.
+                        if umo in self._sync_state:
+                            self._sync_state[umo]["next_cold_at"] = due_at
                     next_due.append(due_at)
                 sleep_for = 60.0
                 if next_due:
@@ -475,7 +561,7 @@ class GroupChatContext:
         if not cfg["enabled"]:
             return
         setattr(req, "_group_sync_injected", True)
-        state = self._sync_state[umo]
+        state = self._touch_umo(umo)
         now = time.monotonic()
         cold_injected = False
 
@@ -484,7 +570,13 @@ class GroupChatContext:
                 now - state.get("last_cold_at", float("-inf"))
                 > cfg["cold_interval_sec"]
             )
-            if stale or "cold_block" not in state:
+            # A pending snapshot without rows cannot be injected (e.g. state
+            # restored from an older layout, or a fresh process): rebuild it
+            # from the current configuration before giving up on cold sync.
+            pending_without_rows = state.get("cold_pending") and not state.get(
+                "cold_rows"
+            )
+            if stale or "cold_block" not in state or pending_without_rows:
                 await self.run_cold_sync(umo)
             if state.get("cold_pending") and state.get("cold_block"):
                 if cfg.get("scene"):
@@ -639,11 +731,11 @@ class GroupChatContext:
         Returns:
             Number of discarded observations.
         """
-        records = self.raw_records.pop(umo, None)
-        self._record_ids.pop(umo, None)
-        self._sync_state.pop(umo, None)
-        self._known_umos.discard(umo)
-        return len(records) if records else 0
+        return self._forget_umo(umo)
+
+    def tracked_umos(self) -> list[str]:
+        """Tracked origins, least recently used first (bounded by capacity)."""
+        return list(self._sync_state)
 
     def clear_platform(self, platform_id: str) -> None:
         """Discard all buffered observations owned by one adapter instance.
@@ -661,8 +753,10 @@ class GroupChatContext:
 
         umo = event.unified_msg_origin
         cfg = self.cfg(event)
+        # Touch first: the origin is the most recent one, so eviction can only
+        # drop older origins and never the buffer grabbed right below.
+        self._touch_umo(umo)
         records = self.raw_records[umo]
-        self._known_umos.add(umo)
         now = time.monotonic()
         state = self._sync_state[umo]
         previous = state.get("last_msg_at")
