@@ -32,7 +32,7 @@ from astrbot.core.dashboard_assets import (
 )
 from astrbot.core.db import BaseDatabase
 from astrbot.core.db.chat_usage import chat_usage
-from astrbot.core.db.po import PlatformStat, ReplyGuardStat
+from astrbot.core.db.po import FactEvent, PlatformStat, ReplyGuardStat
 from astrbot.core.desktop_runtime import (
     DESKTOP_MANAGED_RESTART_MESSAGE,
     is_desktop_managed_backend,
@@ -637,19 +637,7 @@ class StatService:
                     )
                 )
             ).scalar_one()
-            guard_row = (
-                await session.execute(
-                    select(
-                        func.coalesce(func.sum(ReplyGuardStat.total), 0),
-                        func.coalesce(func.sum(ReplyGuardStat.dup_removed), 0),
-                        func.coalesce(func.sum(ReplyGuardStat.echo), 0),
-                        func.coalesce(func.sum(ReplyGuardStat.empty), 0),
-                    ).where(
-                        ReplyGuardStat.timestamp >= start_utc,
-                        ReplyGuardStat.timestamp < now_utc_naive,
-                    )
-                )
-            ).one()
+            guard_stats = await self._guard_overview(session, start_utc, now_utc_naive)
 
         success_rate = (completed / attempts) if attempts else 0.0
         cache_hit_rate = (cached_input / input_tokens) if input_tokens else 0.0
@@ -698,15 +686,108 @@ class StatService:
                 }
                 for provider_id, model, calls, tokens in by_model_rows
             ],
-            "reply_guard": {
-                "total": int(guard_row[0]),
-                "dup_removed": int(guard_row[1]),
-                "echo": int(guard_row[2]),
-                "empty": int(guard_row[3]),
-            },
+            "reply_guard": guard_stats,
             "trend": self._fill_trend_buckets(
                 key, start_utc, now_utc_naive, offset, trend_rows
             ),
+        }
+
+    @staticmethod
+    async def _guard_overview(session, start_utc: datetime, end_utc: datetime) -> dict:
+        """Reply-guard totals for a window, read from the fact ledger.
+
+        The ledger (``fact_events`` kind ``reply_guard``) is the source of
+        truth; the hourly counter ``reply_guard_stats`` is only a derived view
+        kept for older installs, so it is used as a fallback when the window
+        holds no fact rows yet.
+        """
+        rows = (
+            await session.execute(
+                select(
+                    func.count(),
+                    func.coalesce(
+                        func.sum(case((FactEvent.action == "collapse", 1), else_=0)),
+                        0,
+                    ),
+                    func.coalesce(
+                        func.sum(case((FactEvent.reason.contains("echo"), 1), else_=0)),
+                        0,
+                    ),
+                    func.coalesce(
+                        func.sum(
+                            case((FactEvent.reason.contains("empty"), 1), else_=0)
+                        ),
+                        0,
+                    ),
+                    func.coalesce(
+                        func.sum(case((FactEvent.action == "drop", 1), else_=0)), 0
+                    ),
+                ).where(
+                    FactEvent.kind == "reply_guard",
+                    FactEvent.ts >= start_utc,
+                    FactEvent.ts < end_utc,
+                )
+            )
+        ).one()
+        total = int(rows[0] or 0)
+        if total == 0:
+            legacy = (
+                await session.execute(
+                    select(
+                        func.coalesce(func.sum(ReplyGuardStat.total), 0),
+                        func.coalesce(func.sum(ReplyGuardStat.dup_removed), 0),
+                        func.coalesce(func.sum(ReplyGuardStat.echo), 0),
+                        func.coalesce(func.sum(ReplyGuardStat.empty), 0),
+                    ).where(
+                        ReplyGuardStat.timestamp >= start_utc,
+                        ReplyGuardStat.timestamp < end_utc,
+                    )
+                )
+            ).one()
+            return {
+                "total": int(legacy[0] or 0),
+                "dup_removed": int(legacy[1] or 0),
+                "echo": int(legacy[2] or 0),
+                "empty": int(legacy[3] or 0),
+                "dropped": 0,
+                "source": "counter",
+                "by_platform": [],
+            }
+
+        platform_rows = (
+            await session.execute(
+                select(
+                    func.coalesce(FactEvent.platform_id, "unknown"),
+                    func.count(),
+                    func.coalesce(
+                        func.sum(case((FactEvent.action == "drop", 1), else_=0)), 0
+                    ),
+                )
+                .where(
+                    FactEvent.kind == "reply_guard",
+                    FactEvent.ts >= start_utc,
+                    FactEvent.ts < end_utc,
+                )
+                .group_by(func.coalesce(FactEvent.platform_id, "unknown"))
+                .order_by(func.count().desc())
+                .limit(10)
+            )
+        ).all()
+        return {
+            "total": total,
+            "dup_removed": int(rows[1] or 0),
+            "echo": int(rows[2] or 0),
+            "empty": int(rows[3] or 0),
+            "dropped": int(rows[4] or 0),
+            "source": "facts",
+            "by_platform": [
+                {
+                    "platform_id": platform_id,
+                    "total": int(count),
+                    "dropped": int(dropped or 0),
+                }
+                for platform_id, count, dropped in platform_rows
+            ],
         }
 
     @staticmethod
