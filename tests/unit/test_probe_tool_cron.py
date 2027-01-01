@@ -22,7 +22,7 @@ async def test_tool_call_fact_recorded(temp_db):
     run_context = SimpleNamespace(context=SimpleNamespace(event=_event()))
     tool = SimpleNamespace(name="web_search")
 
-    task = _record_tool_call_fact(
+    await _record_tool_call_fact(
         tool,
         run_context,
         outcome="error",
@@ -30,8 +30,6 @@ async def test_tool_call_fact_recorded(temp_db):
         elapsed=1.5,
         db_helper=temp_db,
     )
-    assert task is not None
-    await task
 
     rows = await temp_db.list_fact_events(kind="tool_call")
     assert len(rows) == 1
@@ -53,7 +51,7 @@ async def test_tool_call_fact_never_raises(temp_db):
         def name(self):
             raise RuntimeError("boom")
 
-    task = _record_tool_call_fact(
+    await _record_tool_call_fact(
         BrokenTool(),
         SimpleNamespace(),
         outcome="ok",
@@ -61,7 +59,7 @@ async def test_tool_call_fact_never_raises(temp_db):
         elapsed=0.01,
         db_helper=temp_db,
     )
-    assert task is None
+    assert await temp_db.list_fact_events(kind="tool_call") == []
 
 
 @pytest.mark.asyncio

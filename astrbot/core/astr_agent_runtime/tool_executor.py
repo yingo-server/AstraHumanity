@@ -67,10 +67,7 @@ BACKGROUND_TASK_RESULT_WOKE_USER_PROMPT = (
 )
 
 
-_TOOL_FACT_TASKS: set = set()
-
-
-def _record_tool_call_fact(
+async def _record_tool_call_fact(
     tool,
     run_context,
     *,
@@ -78,17 +75,18 @@ def _record_tool_call_fact(
     error_type: str | None,
     elapsed: float,
     db_helper=None,
-):
+) -> None:
     """Append one tool_call fact (best effort, never raises into the caller).
 
-    Returns the scheduled task so tests can await it.
+    Awaited inline: the tool loop owns its task lifetime, and leaving a
+    detached task behind breaks callers that assert a clean loop.
     """
     try:
         if db_helper is None:
             core_mod = sys.modules.get("astrbot.core")
             db_helper = getattr(core_mod, "db_helper", None)
         if db_helper is None:
-            return None
+            return
         from astrbot.core.fact_ledger import FACT_TOOL_CALL, record_event_fact
 
         context = getattr(run_context, "context", None)
@@ -97,22 +95,16 @@ def _record_tool_call_fact(
             "tool": str(getattr(tool, "name", "") or type(tool).__name__),
             "duration_ms": int(max(0.0, elapsed) * 1000),
         }
-        task = asyncio.create_task(
-            record_event_fact(
-                db_helper,
-                kind=FACT_TOOL_CALL,
-                event=event,
-                action=outcome,
-                reason=error_type,
-                payload=payload,
-            )
+        await record_event_fact(
+            db_helper,
+            kind=FACT_TOOL_CALL,
+            event=event,
+            action=outcome,
+            reason=error_type,
+            payload=payload,
         )
-        _TOOL_FACT_TASKS.add(task)
-        task.add_done_callback(_TOOL_FACT_TASKS.discard)
-        return task
     except Exception:
         logger.debug("tool call fact failed", exc_info=True)
-        return None
 
 
 class FunctionToolExecutor(BaseFunctionToolExecutor[AstrAgentContext]):
@@ -215,7 +207,7 @@ class FunctionToolExecutor(BaseFunctionToolExecutor[AstrAgentContext]):
             error_type = type(exc).__name__
             raise
         finally:
-            _record_tool_call_fact(
+            await _record_tool_call_fact(
                 tool,
                 run_context,
                 outcome=outcome,
