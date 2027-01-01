@@ -957,19 +957,32 @@ class NewPersonaManager:
         instruction; A is replayed as prior turns of the same window.  ``prompt``
         keeps the legacy behaviour (whole persona rendered into the system
         prompt).  Returns a copy; cached snapshots are not mutated.
+
+        ``memory`` applies to *every* persona, including ones without an A row
+        (e.g. the built-in system default): the stage instruction is rendered
+        from an empty context there, so the shape of the system prompt never
+        depends on whether A exists or on the store being reachable.
         """
         if self._chat_context_mode(umo) != CHAT_CONTEXT_MODE_MEMORY:
             return persona
-        persona_id = persona.get("name")
+        persona_id = persona.get("name") or SYSTEM_DEFAULT_PERSONA_ID
         context = None
         try:
             context = await self.service.get_persona(persona_id)
         except Exception:
+            # A store failure must not silently downgrade the persona back to
+            # prompt mode; log it and degrade to the empty memory context.
+            logger.warning(
+                "chat_context_mode=memory: failed to load the persona context for "
+                "%r; degrading to an empty context.",
+                persona_id,
+                exc_info=True,
+            )
             context = None
         if context is None:
-            # No A for this persona (e.g. the built-in system default): keep
-            # whatever prompt it has, nothing to replay.
-            return persona
+            # No A for this persona (e.g. the built-in system default): memory
+            # mode still applies, rendered from an empty context.
+            context = PersonaContext(persona_id=persona_id, name=persona_id)
         from .simulation import new_sim_nonce
 
         nonce = new_sim_nonce()
