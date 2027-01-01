@@ -42,6 +42,12 @@ from .prompts import (
     DEFAULT_POSTPROCESS_PROMPT,
     PromptTemplates,
 )
+from .render import (
+    CHAT_CONTEXT_MODE_MEMORY,
+    CHAT_CONTEXT_MODES,
+    render_chat_memory_turns,
+    render_chat_stage_instruction,
+)
 from .service import (
     DEFAULT_PERSONA_ID,
     PersonaAlreadyExistsError,
@@ -929,7 +935,49 @@ class NewPersonaManager:
         if not persona and platform_name == "webchat" and persona_id != "[%None]":
             persona_id = "_chatui_default_"
             use_webchat_special_default = True
+        if persona is not None:
+            persona = await self._with_chat_context_mode(persona, umo)
         return persona_id, persona, use_webchat_special_default
+
+    def _chat_context_mode(self, umo: Any = None) -> str:
+        """Which way the persona reaches the chat window: memory | prompt."""
+        try:
+            mode = newhuman_settings(self._config_for(umo)).get("chat_context_mode")
+        except Exception:
+            mode = None
+        mode = str(mode or "").strip().lower()
+        if mode not in CHAT_CONTEXT_MODES:
+            return CHAT_CONTEXT_MODE_MEMORY
+        return mode
+
+    async def _with_chat_context_mode(self, persona: dict, umo: Any = None) -> dict:
+        """Rewrite a chat persona dict according to ``newhuman.chat_context_mode``.
+
+        ``memory`` (default, the spec): the system prompt carries only the stage
+        instruction; A is replayed as prior turns of the same window.  ``prompt``
+        keeps the legacy behaviour (whole persona rendered into the system
+        prompt).  Returns a copy; cached snapshots are not mutated.
+        """
+        if self._chat_context_mode(umo) != CHAT_CONTEXT_MODE_MEMORY:
+            return persona
+        persona_id = persona.get("name")
+        context = None
+        try:
+            context = await self.service.get_persona(persona_id)
+        except Exception:
+            context = None
+        if context is None:
+            # No A for this persona (e.g. the built-in system default): keep
+            # whatever prompt it has, nothing to replay.
+            return persona
+        from .simulation import new_sim_nonce
+
+        nonce = new_sim_nonce()
+        rewritten = dict(persona)
+        rewritten["prompt"] = render_chat_stage_instruction(context, sim_nonce=nonce)
+        rewritten["_chat_memory_turns"] = render_chat_memory_turns(context)
+        rewritten["_sim_nonce"] = nonce
+        return rewritten
 
     def _build_v3_data(
         self,

@@ -22,7 +22,11 @@ from astrbot.api.provider import Provider, ProviderRequest
 from astrbot.core.agent.message import TextPart
 from astrbot.core.astrbot_config_mgr import AstrBotConfigManager
 from astrbot.core.group_transcript import GroupTranscript
-from astrbot.core.message.render import describe_chain, render_history_row
+from astrbot.core.message.render import (
+    describe_chain,
+    parts_to_text,
+    render_history_row,
+)
 from astrbot.core.platform.message_session import platform_id_of
 
 """
@@ -73,6 +77,51 @@ def _fit_sync_lines(lines: list[str], budget: int = GROUP_SYNC_MAX_CHARS) -> lis
 def _render_history_row(record) -> str:
     """Render one stored platform message as a single context line."""
     return render_history_row(record)
+
+
+def _scene_turn(record) -> dict:
+    """One scene turn: who said it, when, and what (invariant I5).
+
+    Group members are ``user`` turns prefixed with speaker and time; the
+    persona's own past utterances are ``assistant`` turns carrying the bare
+    text (they are its H).  ``_no_save`` keeps scene turns out of history.
+    """
+    content = getattr(record, "content", None)
+    role = "user"
+    parts = content
+    if isinstance(content, dict):
+        role = str(content.get("type", "user"))
+        parts = content.get("message")
+    text = parts_to_text(parts)
+    if str(role).lower() == "bot":
+        return {"role": "assistant", "content": text, "_no_save": True}
+    sender = (
+        getattr(record, "sender_name", None)
+        or getattr(record, "sender_id", None)
+        or "群友"
+    )
+    created_at = getattr(record, "created_at", None)
+    stamp = ""
+    if hasattr(created_at, "strftime"):
+        try:
+            stamp = created_at.strftime("%H:%M")
+        except Exception:
+            stamp = ""
+    head = f"[{stamp}] {sender}" if stamp else sender
+    return {"role": "user", "content": f"{head}：{text}", "_no_save": True}
+
+
+def _scene_turns(rows: list) -> list[dict]:
+    """Build scene turns from persisted rows (order preserved, empties skipped)."""
+    turns: list[dict] = []
+    for row in rows or []:
+        try:
+            turn = _scene_turn(row)
+        except Exception:
+            continue
+        if str(turn.get("content") or "").strip():
+            turns.append(turn)
+    return turns
 
 
 def _coerce_flag(value, default: bool) -> bool:
@@ -169,6 +218,7 @@ class GroupChatContext:
 
         return {
             "enabled": _bool("enable", True),
+            "scene": _bool("scene_injection", True),
             "hot_enabled": _bool("hot_enable", True),
             "hot_cnt": _int("hot_cnt", DEFAULT_GROUP_SYNC_HOT_CNT, maximum=200),
             "hot_min_gap_sec": _int(
@@ -237,6 +287,7 @@ class GroupChatContext:
             state.pop("cold_block", None)
             state["cold_pending"] = False
             return False
+        state["cold_rows"] = list(rows)
         lines = _fit_sync_lines([_render_history_row(row) for row in rows])
         minutes = max(1, round(cfg["cold_interval_sec"] / 60))
         state["cold_block"] = (
@@ -320,11 +371,17 @@ class GroupChatContext:
             if stale or "cold_block" not in state:
                 await self.run_cold_sync(umo)
             if state.get("cold_pending") and state.get("cold_block"):
-                req.extra_user_content_parts.append(
-                    TextPart(text=state["cold_block"]).mark_as_temp()
-                )
+                if cfg.get("scene"):
+                    turns = _scene_turns(state.get("cold_rows") or [])
+                    if turns:
+                        req.contexts.extend(turns)
+                        cold_injected = True
+                else:
+                    req.extra_user_content_parts.append(
+                        TextPart(text=state["cold_block"]).mark_as_temp()
+                    )
+                    cold_injected = True
                 state["cold_pending"] = False
-                cold_injected = True
 
         # The cold snapshot already holds the newest messages, so skip the hot
         # block on the same request to avoid duplicate payloads.
@@ -349,15 +406,22 @@ class GroupChatContext:
                         row for row in rows if getattr(row, "id", None) != current_id
                     ]
                 if rows:
-                    lines = _fit_sync_lines([_render_history_row(row) for row in rows])
-                    block = (
-                        GROUP_SYNC_HOT_HEADER.format(count=len(lines))
-                        + "\n".join(lines)
-                        + GROUP_SYNC_FOOTER
-                    )
-                    req.extra_user_content_parts.append(
-                        TextPart(text=block).mark_as_temp()
-                    )
+                    if cfg.get("scene"):
+                        turns = _scene_turns(rows)
+                        if turns:
+                            req.contexts.extend(turns)
+                    else:
+                        lines = _fit_sync_lines(
+                            [_render_history_row(row) for row in rows]
+                        )
+                        block = (
+                            GROUP_SYNC_HOT_HEADER.format(count=len(lines))
+                            + "\n".join(lines)
+                            + GROUP_SYNC_FOOTER
+                        )
+                        req.extra_user_content_parts.append(
+                            TextPart(text=block).mark_as_temp()
+                        )
 
     def cfg(self, event: AstrMessageEvent):
         cfg = self.context.get_config(umo=event.unified_msg_origin)

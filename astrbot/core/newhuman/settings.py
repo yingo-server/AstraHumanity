@@ -9,6 +9,10 @@ from typing import Any
 logger = logging.getLogger(__name__)
 
 DEFAULT_NEWHUMAN_SETTINGS: dict[str, Any] = {
+    # How the persona reaches the chat window.  "memory": A is replayed as prior
+    # turns of the same window and the system prompt only carries the stage
+    # instruction (the spec).  "prompt": legacy rendered system prompt.
+    "chat_context_mode": "memory",
     "creation": {
         "provider_id": "",
         "timeout_seconds": 60,

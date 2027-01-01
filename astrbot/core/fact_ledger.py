@@ -33,6 +33,7 @@ FACT_TRUST = "trust"
 FACT_TOOL_CALL = "tool_call"
 FACT_CRON_RUN = "cron_run"
 FACT_KB_RETRIEVAL = "kb_retrieval"
+FACT_SIM_LINE = "sim_line"
 FACT_PLUGIN_HANDLER = "plugin_handler"
 
 # Trust labels -----------------------------------------------------------

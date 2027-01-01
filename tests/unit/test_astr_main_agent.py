@@ -200,7 +200,7 @@ def test_append_system_reminders_includes_weekday(mock_event):
         8,
         12,
         34,
-        tzinfo=datetime.timezone.utc,
+        tzinfo=datetime.UTC,
     )
 
     class FixedDateTime(datetime.datetime):
@@ -1018,6 +1018,37 @@ class TestEnsurePersonaAndSkills:
             call.args[0] == "sel_persona"
             for call in mock_event.trace.record.call_args_list
         )
+
+    @pytest.mark.asyncio
+    async def test_memory_turns_precede_begin_dialogs(self, mock_event, mock_context):
+        """Memory mode: A turns are injected as prior context, before begin dialogs."""
+        persona = {
+            "name": "test-persona",
+            "prompt": "【舞台说明】",
+            "_chat_memory_turns": [
+                {"role": "user", "content": "要求A", "_no_save": True},
+                {"role": "assistant", "content": "记住了", "_no_save": True},
+            ],
+            "_begin_dialogs_processed": [
+                {"role": "user", "content": "预设1", "_no_save": True},
+                {"role": "assistant", "content": "预设2", "_no_save": True},
+            ],
+        }
+        mock_context.persona_manager.resolve_selected_persona = AsyncMock(
+            return_value=("test-persona", persona, False)
+        )
+        mock_event.trace = MagicMock(record=MagicMock())
+        req = ProviderRequest()
+        req.conversation = MagicMock(persona_id=None)
+
+        await _apply_persona_capabilities(req, {}, mock_context, mock_event)
+
+        assert [item.get("content") for item in req.contexts[:4]] == [
+            "要求A",
+            "记住了",
+            "预设1",
+            "预设2",
+        ]
 
     @pytest.mark.asyncio
     async def test_ensure_persona_from_conversation(self, mock_event, mock_context):

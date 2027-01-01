@@ -120,6 +120,60 @@ def render_chat_system_prompt(
     return "\n\n".join(parts)
 
 
+CHAT_CONTEXT_MODE_MEMORY = "memory"
+CHAT_CONTEXT_MODE_PROMPT = "prompt"
+CHAT_CONTEXT_MODES = (CHAT_CONTEXT_MODE_MEMORY, CHAT_CONTEXT_MODE_PROMPT)
+
+#: The only persona-independent text allowed into the system prompt.
+STAGE_INSTRUCTION = (
+    "【舞台说明】你不在和任何人对话，而是在推演一个聊天窗口里接下来会冒出来的那一句话。\n"
+    "- 上文中以人格身份说过的话，是这个人在此前说过的话；其后出现的消息，是刚刚发生的事。\n"
+    "- 只输出这一句话本身：不要写角色名，不要加引号或代码块，不要解释，不要旁白。"
+)
+
+
+def render_chat_stage_instruction(
+    persona: PersonaContext, sim_nonce: str | None = None
+) -> str:
+    """System prompt for chat in memory mode: stage instruction only.
+
+    The persona itself never appears here (invariant I4): it is replayed as
+    prior turns via :func:`render_chat_memory_turns`.  With a ``sim_nonce`` the
+    output format boundary for the simulated line is appended.
+    """
+    from .simulation import sim_format_instruction
+
+    name = (persona.name or persona.persona_id or "").strip()
+    head = f"你在推演的是「{name}」。\n" if name else ""
+    parts = [head + STAGE_INSTRUCTION]
+    if sim_nonce:
+        parts.append(sim_format_instruction(sim_nonce))
+    return "\n".join(parts)
+
+
+def render_chat_memory_turns(persona: PersonaContext) -> list[dict]:
+    """Replay the persona dialogue (A) as prior turns of the same window.
+
+    These turns carry the persona's own past utterances (H) and the operator's
+    requirements.  They are flagged ``_no_save`` so they stay out of the stored
+    conversation history.
+    """
+    items = list(persona.messages)[-MAX_CONTEXT_MESSAGES:]
+    turns: list[dict] = []
+    for message in items:
+        text = str(message.content or "").strip()
+        if not text:
+            continue
+        turns.append(
+            {
+                "role": "user" if message.role == ROLE_USER else "assistant",
+                "content": clip_text(text, MAX_MESSAGE_CHARS),
+                "_no_save": True,
+            }
+        )
+    return turns
+
+
 def render_postprocess_system_prompt(
     persona: PersonaContext, templates: PromptTemplates
 ) -> str:

@@ -57,17 +57,18 @@ async def test_hot_sync_injects_recent_messages_as_temp_parts():
 
     await gcc._inject_sync_blocks(event, req)
 
-    texts = [getattr(p, "text", "") for p in req.extra_user_content_parts]
-    assert any("HOT SYNC" in t for t in texts)
-    block = next(t for t in texts if "HOT SYNC" in t)
-    assert "#1 " in block and "#2 " in block
-    assert "去重" in block
-    assert all(getattr(p, "_no_save", False) for p in req.extra_user_content_parts)
+    # Scene mode: the recent messages become turns of the same window.
+    assert req.extra_user_content_parts == []
+    assert [turn["role"] for turn in req.contexts] == ["user", "assistant"]
+    assert "第一条" in req.contexts[0]["content"]
+    assert "张三" in req.contexts[0]["content"]
+    assert req.contexts[1]["content"] == "第二条"
+    assert all(turn["_no_save"] is True for turn in req.contexts)
     assert history.get.await_count >= 1
     # Idempotent for the same request object.
-    count = len(req.extra_user_content_parts)
+    count = len(req.contexts)
     await gcc._inject_sync_blocks(event, req)
-    assert len(req.extra_user_content_parts) == count
+    assert len(req.contexts) == count
 
 
 @pytest.mark.asyncio
@@ -85,8 +86,8 @@ async def test_hot_sync_skipped_within_two_minute_continuity_window():
 
     await gcc._inject_sync_blocks(event, req)
 
-    texts = [getattr(p, "text", "") for p in req.extra_user_content_parts]
-    assert not any("HOT SYNC" in t for t in texts)
+    assert req.extra_user_content_parts == []
+    assert req.contexts == []
     history.get.assert_not_awaited()
 
 
@@ -105,16 +106,16 @@ async def test_cold_sync_snapshot_injected_once_and_cleared_session():
 
     req = ProviderRequest(prompt="hi")
     await gcc._inject_sync_blocks(event, req)
-    texts = [getattr(p, "text", "") for p in req.extra_user_content_parts]
-    assert any("COLD SYNC" in t for t in texts)
+    assert len(req.contexts) == 50
+    assert all(turn["_no_save"] is True for turn in req.contexts)
+    assert "m60" in req.contexts[-1]["content"]
+    assert "m11" in req.contexts[0]["content"]
     assert gcc._sync_state[umo]["cold_pending"] is False
 
     # A second request must not re-inject the same snapshot.
     req2 = ProviderRequest(prompt="hi2")
     await gcc._inject_sync_blocks(event, req2)
-    assert not any(
-        "COLD SYNC" in getattr(p, "text", "") for p in req2.extra_user_content_parts
-    )
+    assert req2.contexts == []
 
     gcc.clear_session(umo)
     assert umo not in gcc._sync_state
@@ -129,6 +130,7 @@ async def test_sync_disabled_injects_nothing():
     req = ProviderRequest(prompt="hi")
     await gcc._inject_sync_blocks(event, req)
     assert req.extra_user_content_parts == []
+    assert req.contexts == []
     assert not await gcc.run_cold_sync(event.unified_msg_origin)
     history.get.assert_not_awaited()
 
@@ -145,7 +147,7 @@ async def test_sync_state_is_isolated_per_umo():
 
     req_b = ProviderRequest(prompt="hi")
     await gcc._inject_sync_blocks(event_b, req_b)
-    texts_b = [getattr(p, "text", "") for p in req_b.extra_user_content_parts]
+    texts_b = [str(turn.get("content", "")) for turn in req_b.contexts]
     assert not any("group_a" in t for t in texts_b)
     assert history.get.await_args.kwargs["user_id"] == event_b.unified_msg_origin
 

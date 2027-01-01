@@ -102,6 +102,10 @@ async def apply_persona(
     event.set_extra("_trace_persona_id", None)
     if req.system_prompt is None:
         req.system_prompt = ""
+    from astrbot.core.sim_boundary import set_sim_nonce
+
+    # Never inherit a previous turn's boundary nonce.
+    set_sim_nonce(None)
 
     if event.get_extra("enable_inline_genui"):
         req.system_prompt += CHATUI_INLINE_GENUI_SYSTEM_PROMPT
@@ -130,8 +134,24 @@ async def apply_persona(
             req.system_prompt += (
                 f"\n<persona_instructions>\n{prompt}\n</persona_instructions>\n"
             )
+        # The simulated-line boundary nonce travels with this turn so the
+        # stage instruction and the extraction step agree (step 2).
+        set_sim_nonce(persona.get("_sim_nonce"))
+        try:
+            event.set_extra("_sim_nonce", persona.get("_sim_nonce"))
+        except Exception:
+            pass
+
+        # Memory mode: the persona's dialogue (A) arrives as prior turns of this
+        # same window (its own past utterances), ahead of begin-dialogs.
+        prefix_turns: list = []
+        memory_turns = copy.deepcopy(persona.get("_chat_memory_turns") or [])
+        if memory_turns:
+            prefix_turns.extend(memory_turns)
         if begin_dialogs := copy.deepcopy(persona.get("_begin_dialogs_processed")):
-            req.contexts[:0] = begin_dialogs
+            prefix_turns.extend(begin_dialogs)
+        if prefix_turns:
+            req.contexts[:0] = prefix_turns
     elif (
         use_webchat_special_default
         and event.get_extra("enable_default_system_prompt") is not False

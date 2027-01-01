@@ -26,9 +26,10 @@ def _gcc(cfg):
 
 def test_default_config_exposes_newhuman_runtime_namespaces():
     nh = DEFAULT_CONFIG["newhuman"]
-    sync = nh["group_sync"]
-    assert sync == {
+    assert nh["chat_context_mode"] == "memory"
+    assert nh["group_sync"] == {
         "enable": True,
+        "scene_injection": True,
         "hot_enable": True,
         "hot_cnt": DEFAULT_GROUP_SYNC_HOT_CNT,
         "hot_min_gap_sec": DEFAULT_GROUP_SYNC_HOT_MIN_GAP_SEC,
@@ -57,6 +58,7 @@ def test_sync_cfg_reads_newhuman_group_sync_namespace():
     )
     assert gcc.sync_cfg(UMO) == {
         "enabled": True,
+        "scene": True,
         "hot_enabled": False,
         "hot_cnt": 3,
         "hot_min_gap_sec": 0,

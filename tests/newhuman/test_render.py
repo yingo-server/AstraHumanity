@@ -11,8 +11,11 @@ from astrbot.core.newhuman.models import (
 )
 from astrbot.core.newhuman.prompts import PromptTemplates
 from astrbot.core.newhuman.render import (
+    STAGE_INSTRUCTION,
     content_to_text,
     fenced,
+    render_chat_memory_turns,
+    render_chat_stage_instruction,
     render_chat_system_prompt,
     render_objective_summary_user_prompt,
     render_postprocess_user_prompt,
@@ -89,3 +92,45 @@ def test_content_to_text_flattens_blocks_and_skips_non_text():
         )
         == "第一段 第二段"
     )
+
+
+def _persona_with_dialogue():
+    return PersonaContext(
+        persona_id="p1",
+        name="小林",
+        messages=[
+            PersonaMessage(role="user", content="说话要短", seq=1),
+            PersonaMessage(role="assistant", content="好的，我记住了。", seq=2),
+            PersonaMessage(role="assistant", content="   ", seq=3),
+        ],
+    )
+
+
+def test_chat_stage_instruction_carries_no_persona_content():
+    prompt = render_chat_stage_instruction(_persona_with_dialogue())
+    assert STAGE_INSTRUCTION in prompt
+    assert "小林" in prompt
+    assert "说话要短" not in prompt
+    assert "我记住了" not in prompt
+
+
+def test_chat_memory_turns_replay_the_dialogue():
+    turns = render_chat_memory_turns(_persona_with_dialogue())
+    assert [t["role"] for t in turns] == ["user", "assistant"]
+    assert turns[0]["content"] == "说话要短"
+    assert turns[1]["content"] == "好的，我记住了。"
+    assert all(t["_no_save"] is True for t in turns)
+
+
+def test_chat_memory_turns_skip_blank_and_clip_long_content():
+    persona = PersonaContext(
+        persona_id="p1",
+        messages=[
+            PersonaMessage(role="user", content="  ", seq=1),
+            PersonaMessage(role="user", content="长" * 5000, seq=2),
+        ],
+    )
+    turns = render_chat_memory_turns(persona)
+    assert len(turns) == 1
+    assert turns[0]["content"].endswith("…（已截断）")
+    assert len(turns[0]["content"]) < 5000

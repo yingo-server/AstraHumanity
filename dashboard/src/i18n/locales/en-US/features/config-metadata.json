@@ -374,11 +374,19 @@
           "cold_interval_sec": {
             "description": "Cold Sync Interval (s)",
             "hint": "Minimum seconds between two cold syncs (≥30)."
+          },
+          "scene_injection": {
+            "description": "Inject group chat as a scene",
+            "hint": "On: recent group messages become turns of the same window (speaker + time). Off: legacy reference block."
           }
         },
         "facts_retention_days": {
           "description": "Fact Ledger Retention (days)",
           "hint": "Fact ledger (fact_events) rows older than this many days are deleted periodically; default 30. Set 0 to keep every row (no cleanup)."
+        },
+        "chat_context_mode": {
+          "description": "How the persona enters the chat context",
+          "hint": "memory (default): the persona dialogue is replayed as prior turns of the same window and the system prompt keeps only the stage instruction; prompt: legacy, the whole persona is rendered into the system prompt."
         }
       }
     },

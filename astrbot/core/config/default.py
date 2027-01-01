@@ -149,6 +149,7 @@ DEFAULT_CONFIG = {
     "provider_sources": [],  # provider sources
     "provider": [],  # models from provider_sources
     "newhuman": {
+        "chat_context_mode": "memory",
         "creation": {"provider_id": "", "timeout_seconds": 60},
         "summary": {"provider_id": "", "timeout_seconds": 0},
         "postprocess": {
@@ -161,6 +162,7 @@ DEFAULT_CONFIG = {
         },
         "group_sync": {
             "enable": True,
+            "scene_injection": True,
             "hot_enable": True,
             "hot_cnt": 10,
             "hot_min_gap_sec": 120,
@@ -4002,6 +4004,12 @@ CONFIG_METADATA_3 = {
                             "newhuman.postprocess.enable": True,
                         },
                     },
+                    "newhuman.chat_context_mode": {
+                        "description": "人格进入聊天上下文的方式",
+                        "type": "string",
+                        "options": ["memory", "prompt"],
+                        "hint": "memory（默认）：人格对话记录作为同一窗口的前文回放，系统提示词只留舞台说明；prompt：旧行为，把人格整段渲染进系统提示词。",
+                    },
                     "newhuman.reply_guard.enable": {
                         "description": "启用出站回复守卫",
                         "type": "bool",
@@ -4013,6 +4021,12 @@ CONFIG_METADATA_3 = {
                         "options": ["pass", "drop"],
                         "hint": "pass：照常发送但记录探针（默认）；drop：回复只是复述用户消息时直接不发。",
                         "condition": {"newhuman.reply_guard.enable": True},
+                    },
+                    "newhuman.group_sync.scene_injection": {
+                        "description": "群聊以场景方式注入",
+                        "type": "bool",
+                        "hint": "开启时：最近群消息作为同一窗口里的对话轮次（带说话人与时间）注入；关闭时回到旧的“参考资料块”。",
+                        "condition": {"newhuman.group_sync.enable": True},
                     },
                     "newhuman.group_sync.enable": {
                         "description": "启用群聊上下文同步",

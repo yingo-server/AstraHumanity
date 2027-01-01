@@ -38,6 +38,7 @@ def test_legacy_values_move_into_new_namespace():
         assert sync[key] == LEGACY_VALUES[old_key]
         assert type(sync[key]) is type(LEGACY_VALUES[old_key])
     assert sync == {
+        **DEFAULTS,
         "enable": False,
         "hot_enable": False,
         "hot_cnt": 4,
