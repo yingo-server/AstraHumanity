@@ -1,4 +1,6 @@
+import functools
 import inspect
+import random
 import sys
 import time
 import traceback
@@ -13,30 +15,97 @@ from astrbot.core.star.star_handler import EventType, star_handlers_registry
 from astrbot.core.utils.plugin_scope import plugin_id_for_callback, plugin_scope
 
 
+def _unwrap_handler(handler: T.Any) -> T.Any:
+    """Peel wrapper layers off a handler callable, best effort.
+
+    Handles ``functools.partial`` (``.func``), decorator wrappers exposing
+    ``__wrapped__`` and objects carrying a ``.func`` attribute.  The walk is
+    cycle-safe: revisiting an object stops the unwrapping.  Never raises (any
+    attribute error just ends the walk) and returns the original object when
+    nothing can be unwrapped.
+    """
+    seen: set[int] = set()
+    target = handler
+    while id(target) not in seen:
+        seen.add(id(target))
+        nxt = None
+        if isinstance(target, functools.partial):
+            nxt = target.func
+        else:
+            wrapped = getattr(target, "__wrapped__", None)
+            if wrapped is not None and wrapped is not target:
+                nxt = wrapped
+            else:
+                func = getattr(target, "func", None)
+                if callable(func) and func is not target:
+                    nxt = func
+        if nxt is None or nxt is target:
+            break
+        target = nxt
+    return target
+
+
 def _handler_identity(handler: T.Any) -> tuple[str, str]:
     """Best-effort ``(plugin_name, handler_name)`` for a plugin handler callable.
 
-    Handlers reaching :func:`call_handler` are usually plain functions
-    (``handler.handler`` of a ``StarHandlerMetadata``), so the module path is
-    taken from ``handler_module_path`` when present and from ``__module__``
-    otherwise.  Anything unresolvable degrades to an empty plugin name and the
-    callable's name -- this never raises.
+    ``StarHandlerMetadata``-like objects answer directly through
+    ``handler_module_path`` / ``handler_name``.  For plain callables -- which
+    may be ``functools.partial`` objects or decorator wrappers -- wrapper layers
+    are peeled off first (:func:`_unwrap_handler`) so the *wrapped* function
+    supplies ``__module__`` / ``__name__``; otherwise the wrapper's own name
+    would be reported.  Unresolvable handlers degrade to an empty plugin name
+    and ``type(handler).__name__``.
     """
     module_path = getattr(handler, "handler_module_path", None)
-    if not module_path:
-        module_path = getattr(handler, "__module__", None)
+    handler_name = getattr(handler, "handler_name", None)
+
+    if not module_path or not handler_name:
+        target = _unwrap_handler(handler)
+        if not module_path:
+            module_path = getattr(target, "__module__", None) or getattr(
+                handler, "__module__", None
+            )
+        if not handler_name:
+            handler_name = getattr(target, "__name__", None) or getattr(
+                handler, "__name__", None
+            )
+
     plugin_name = ""
     if module_path:
         metadata = star_map.get(str(module_path))
         name = getattr(metadata, "name", None)
         if name:
             plugin_name = str(name)
-    handler_name = getattr(handler, "handler_name", None)
-    if not handler_name:
-        handler_name = getattr(handler, "__name__", None)
     if not handler_name:
         handler_name = type(handler).__name__
     return plugin_name, str(handler_name)
+
+
+# Share of *successful* plugin handler calls that write a ``plugin_handler``
+# fact.  Failures are always recorded; successes are sampled because the write
+# (an INSERT plus commit) sits in the handler hot path -- one DB write per
+# handler call is what this probe was flagged for.  0.2 keeps a representative
+# 1-in-5 sample of the ok trajectory (enough to see which handlers run and
+# their latency distribution) while cutting success writes by 5x.  Set to 1.0
+# for full recording, or 0.0 to record failures only.  Tunable at runtime /
+# from tests because it is read on every call.
+PLUGIN_HANDLER_PROBE_SAMPLE_RATE = 0.2
+
+
+def _should_record_handler_fact(outcome: str) -> bool:
+    """Whether a fact should be written for a call with ``outcome``."""
+    if outcome != "ok":
+        return True
+    rate = PLUGIN_HANDLER_PROBE_SAMPLE_RATE
+    try:
+        rate = float(rate)
+    except (TypeError, ValueError):
+        return True
+    if rate >= 1.0:
+        return True
+    if rate <= 0.0:
+        return False
+    return random.random() < rate
 
 
 async def _record_handler_fact(
@@ -52,7 +121,8 @@ async def _record_handler_fact(
 
     Awaited inline from :func:`call_handler`: the handler loop owns its task
     lifetime, and leaving a detached task behind breaks callers that assert a
-    clean event loop.
+    clean event loop.  Sampling (see ``PLUGIN_HANDLER_PROBE_SAMPLE_RATE``) is
+    decided by the caller, so this writer always writes.
     """
     try:
         if db_helper is None:
@@ -187,8 +257,10 @@ async def call_handler(
         error_type = type(exc).__name__
         raise
     finally:
-        # Awaited inline (see _record_handler_fact); never raises.
-        if should_record:
+        # Awaited inline (see _record_handler_fact); never raises.  Failures
+        # are always recorded, successes are sampled (see
+        # PLUGIN_HANDLER_PROBE_SAMPLE_RATE) to keep the hot path cheap.
+        if should_record and _should_record_handler_fact(outcome):
             await _record_handler_fact(
                 handler=handler,
                 event=event,
