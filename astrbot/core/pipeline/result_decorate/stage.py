@@ -1,4 +1,3 @@
-import asyncio
 import random
 import re
 import time
@@ -19,8 +18,8 @@ from astrbot.core.utils.plugin_scope import plugin_scope
 from ..context import PipelineContext
 from ..reply_guard import (
     apply_reply_guard,
-    record_reply_guard_probe,
     reply_guard_settings,
+    schedule_reply_guard_probe,
 )
 from ..stage import Stage, register_stage, registered_stages
 
@@ -220,9 +219,7 @@ class ResultDecorateStage(Stage):
                 event.set_extra("_reply_guard_probe", probe)
                 db_helper = getattr(self.ctx, "db_helper", None)
                 if db_helper is not None and probe.get("length"):
-                    asyncio.create_task(
-                        record_reply_guard_probe(db_helper, event, probe)
-                    )
+                    schedule_reply_guard_probe(db_helper, event, probe)
             except Exception:
                 logger.warning("reply guard failed", exc_info=True)
         if len(result.chain) > 0:
