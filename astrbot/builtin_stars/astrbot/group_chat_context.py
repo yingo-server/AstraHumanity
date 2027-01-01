@@ -59,6 +59,17 @@ GROUP_SYNC_COLD_HEADER = (
     "--- BEGIN GROUP COLD SYNC ---\n"
 )
 GROUP_SYNC_FOOTER = "\n--- END GROUP SYNC ---\n</system_reminder>"
+GROUP_SYNC_MAX_CHARS = 8000
+
+
+def _fit_sync_lines(lines: list[str], budget: int = GROUP_SYNC_MAX_CHARS) -> list[str]:
+    """Drop oldest lines until the joined block fits the character budget."""
+    total = sum(len(line) + 1 for line in lines)
+    start = 0
+    while start < len(lines) and total > budget:
+        total -= len(lines[start]) + 1
+        start += 1
+    return lines[start:]
 
 
 def _render_history_row(record) -> str:
@@ -221,7 +232,7 @@ class GroupChatContext:
             state.pop("cold_block", None)
             state["cold_pending"] = False
             return False
-        lines = [_render_history_row(row) for row in rows]
+        lines = _fit_sync_lines([_render_history_row(row) for row in rows])
         minutes = max(1, round(cfg["cold_interval_sec"] / 60))
         state["cold_block"] = (
             GROUP_SYNC_COLD_HEADER.format(minutes=minutes, count=len(lines))
@@ -333,7 +344,7 @@ class GroupChatContext:
                         row for row in rows if getattr(row, "id", None) != current_id
                     ]
                 if rows:
-                    lines = [_render_history_row(row) for row in rows]
+                    lines = _fit_sync_lines([_render_history_row(row) for row in rows])
                     block = (
                         GROUP_SYNC_HOT_HEADER.format(count=len(lines))
                         + "\n".join(lines)

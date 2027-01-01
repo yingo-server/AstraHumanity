@@ -32,7 +32,7 @@ from astrbot.core.dashboard_assets import (
 )
 from astrbot.core.db import BaseDatabase
 from astrbot.core.db.chat_usage import chat_usage
-from astrbot.core.db.po import PlatformStat
+from astrbot.core.db.po import PlatformStat, ReplyGuardStat
 from astrbot.core.desktop_runtime import (
     DESKTOP_MANAGED_RESTART_MESSAGE,
     is_desktop_managed_backend,
@@ -636,6 +636,19 @@ class StatService:
                     )
                 )
             ).scalar_one()
+            guard_row = (
+                await session.execute(
+                    select(
+                        func.coalesce(func.sum(ReplyGuardStat.total), 0),
+                        func.coalesce(func.sum(ReplyGuardStat.dup_removed), 0),
+                        func.coalesce(func.sum(ReplyGuardStat.echo), 0),
+                        func.coalesce(func.sum(ReplyGuardStat.empty), 0),
+                    ).where(
+                        ReplyGuardStat.timestamp >= start_utc,
+                        ReplyGuardStat.timestamp < now_utc_naive,
+                    )
+                )
+            ).one()
 
         success_rate = (completed / attempts) if attempts else 0.0
         cache_hit_rate = (cached_input / input_tokens) if input_tokens else 0.0
@@ -684,6 +697,12 @@ class StatService:
                 }
                 for provider_id, model, calls, tokens in by_model_rows
             ],
+            "reply_guard": {
+                "total": int(guard_row[0]),
+                "dup_removed": int(guard_row[1]),
+                "echo": int(guard_row[2]),
+                "empty": int(guard_row[3]),
+            },
             "trend": [
                 {
                     "bucket": bucket,

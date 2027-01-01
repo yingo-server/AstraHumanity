@@ -181,6 +181,10 @@
     "messages": "Сообщения",
     "byModel": "Топ моделей",
     "calls": "вызовов",
-    "tokensUnit": "токенов"
+    "tokensUnit": "токенов",
+    "guardLabel": "Защита ответов",
+    "guardDup": "Свёрнуто дублей",
+    "guardEcho": "Подозрение на эхо",
+    "guardTotal": "Исходящих ответов"
   }
 }

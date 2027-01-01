@@ -181,6 +181,10 @@
     "messages": "消息数",
     "byModel": "模型调用排行",
     "calls": "次",
-    "tokensUnit": "tokens"
+    "tokensUnit": "tokens",
+    "guardLabel": "回复守卫",
+    "guardDup": "折叠重复",
+    "guardEcho": "疑似学舌",
+    "guardTotal": "出站回复"
   }
 }

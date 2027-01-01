@@ -181,6 +181,10 @@
     "messages": "Messages",
     "byModel": "Top models",
     "calls": "calls",
-    "tokensUnit": "tokens"
+    "tokensUnit": "tokens",
+    "guardLabel": "Reply guard",
+    "guardDup": "Duplicates collapsed",
+    "guardEcho": "Echo flags",
+    "guardTotal": "Outbound replies"
   }
 }

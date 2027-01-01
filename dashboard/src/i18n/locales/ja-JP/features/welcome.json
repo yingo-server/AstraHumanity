@@ -181,6 +181,10 @@
     "messages": "メッセージ数",
     "byModel": "モデル別上位",
     "calls": "回",
-    "tokensUnit": "トークン"
+    "tokensUnit": "トークン",
+    "guardLabel": "リプライガード",
+    "guardDup": "重複を折りたたみ",
+    "guardEcho": "エコー疑い",
+    "guardTotal": "送信リプライ"
   }
 }

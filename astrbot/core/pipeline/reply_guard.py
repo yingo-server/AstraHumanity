@@ -11,7 +11,10 @@ from __future__ import annotations
 
 import hashlib
 import re
+from datetime import UTC, datetime
 from typing import Any
+
+from sqlalchemy import text
 
 from astrbot.core import logger
 
@@ -129,3 +132,37 @@ def apply_reply_guard(event: Any, result: Any) -> dict[str, Any]:
         _fingerprint(final_text),
     )
     return probe
+
+
+async def record_reply_guard_probe(db_helper: Any, event: Any, probe: dict) -> None:
+    """Persist one reply-guard probe as an hourly counter (best effort)."""
+    if db_helper is None:
+        return
+    umo = str(getattr(event, "unified_msg_origin", "") or "")
+    platform_id = umo.partition(":")[0] or "unknown"
+    now = datetime.now(UTC).replace(tzinfo=None)
+    bucket = now.replace(minute=0, second=0, microsecond=0)
+    try:
+        async with db_helper.get_db() as session:
+            await session.execute(
+                text(
+                    "INSERT INTO reply_guard_stats "
+                    "(timestamp, platform_id, total, dup_removed, echo, empty) "
+                    "VALUES (:ts, :pid, 1, :dup, :echo, :empty) "
+                    "ON CONFLICT(timestamp, platform_id) DO UPDATE SET "
+                    "total = reply_guard_stats.total + 1, "
+                    "dup_removed = reply_guard_stats.dup_removed + :dup, "
+                    "echo = reply_guard_stats.echo + :echo, "
+                    "empty = reply_guard_stats.empty + :empty"
+                ),
+                {
+                    "ts": bucket,
+                    "pid": platform_id,
+                    "dup": 1 if probe.get("dup_removed") else 0,
+                    "echo": 1 if probe.get("echo") else 0,
+                    "empty": 1 if probe.get("empty") else 0,
+                },
+            )
+            await session.commit()
+    except Exception:
+        logger.debug("reply guard probe record failed", exc_info=True)

@@ -60,6 +60,28 @@ class PlatformStat(SQLModel, table=True):
     )
 
 
+class ReplyGuardStat(SQLModel, table=True):
+    """Hourly outbound reply-guard probe counters (dup removal / echo flags)."""
+
+    __tablename__: str = "reply_guard_stats"
+
+    id: int = Field(primary_key=True, sa_column_kwargs={"autoincrement": True})
+    timestamp: datetime = Field(nullable=False, sa_type=DateTime(timezone=False))
+    platform_id: str = Field(nullable=False)
+    total: int = Field(default=0, nullable=False)
+    dup_removed: int = Field(default=0, nullable=False)
+    echo: int = Field(default=0, nullable=False)
+    empty: int = Field(default=0, nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint(
+            "timestamp",
+            "platform_id",
+            name="uix_reply_guard_stats",
+        ),
+    )
+
+
 class ProviderStat(TimestampMixin, SQLModel, table=True):
     """Deprecated per-turn statistics retained for historical totals and backups.
 

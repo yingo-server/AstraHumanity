@@ -58,6 +58,9 @@
           <div class="usage-sub">{{ tm('usage.messages') }} {{ formatNumber(usage?.sessions?.messages) }}</div>
         </div>
       </div>
+      <div v-if="usage?.reply_guard" class="usage-guard">
+        {{ tm('usage.guardLabel') }}: {{ tm('usage.guardDup') }} {{ usage.reply_guard.dup_removed }} · {{ tm('usage.guardEcho') }} {{ usage.reply_guard.echo }} · {{ tm('usage.guardTotal') }} {{ usage.reply_guard.total }}
+      </div>
       <div v-if="usage?.by_model?.length" class="usage-models">
         <h3>{{ tm('usage.byModel') }}</h3>
         <ul>
@@ -674,6 +677,7 @@ watch(computerAccessRuntime, async (value, oldValue) => {
 .usage-label { font-size: 0.85rem; opacity: 0.75; }
 .usage-value { font-size: 1.6rem; font-weight: 600; margin: 2px 0; }
 .usage-sub { font-size: 0.8rem; opacity: 0.7; }
+.usage-guard { margin-top: 10px; font-size: 0.85rem; opacity: 0.8; }
 .usage-models { margin-top: 14px; }
 .usage-models h3 { font-size: 0.95rem; margin-bottom: 6px; }
 .usage-models ul { list-style: none; padding: 0; margin: 0; }
