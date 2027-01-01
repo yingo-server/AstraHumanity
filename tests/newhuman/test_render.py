@@ -176,5 +176,7 @@ def test_chat_memory_turn_over_budget_alone_is_trimmed_not_dropped():
 
     assert len(turns) == 1
     assert turns[0]["content"].startswith("…")
-    assert len(turns[0]["content"]) <= MAX_MEMORY_TURNS_TOKENS
+    from astrbot.core.context_budget import estimate_tokens
+
+    assert estimate_tokens(turns[0]["content"]) <= MAX_MEMORY_TURNS_TOKENS
     assert turns[0]["_no_save"] is True
