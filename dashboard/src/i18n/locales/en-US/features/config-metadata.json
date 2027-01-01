@@ -335,6 +335,42 @@
             "description": "Requirement Summary Prompt",
             "hint": "Prompt used to summarize each requirement into an objective note; leave blank for the built-in default."
           }
+        },
+        "reply_guard": {
+          "enable": {
+            "description": "Enable Outbound Reply Guard",
+            "hint": "Deterministic checks before sending: collapses repeated sentences and flags echo/empty replies. On by default."
+          }
+        },
+        "group_sync": {
+          "enable": {
+            "description": "Enable Group Chat Context Sync",
+            "hint": "Injects recent group messages into the conversation context so the bot knows what just happened."
+          },
+          "hot_enable": {
+            "description": "Enable Hot Sync",
+            "hint": "Sync the latest messages before each request, throttled by the minimum gap."
+          },
+          "hot_cnt": {
+            "description": "Hot Sync Message Count",
+            "hint": "Maximum recent messages pulled in per hot sync (1–200)."
+          },
+          "hot_min_gap_sec": {
+            "description": "Hot Sync Minimum Gap (s)",
+            "hint": "Minimum seconds between two hot syncs in the same group (0–3600)."
+          },
+          "cold_enable": {
+            "description": "Enable Cold Sync",
+            "hint": "Periodically inject a longer snapshot of recent group history."
+          },
+          "cold_cnt": {
+            "description": "Cold Sync Message Count",
+            "hint": "Maximum messages pulled in per cold sync (1–200)."
+          },
+          "cold_interval_sec": {
+            "description": "Cold Sync Interval (s)",
+            "hint": "Minimum seconds between two cold syncs (≥30)."
+          }
         }
       }
     },

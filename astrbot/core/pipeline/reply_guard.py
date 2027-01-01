@@ -77,6 +77,27 @@ def _fingerprint(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8", "ignore")).hexdigest()[:12]
 
 
+def reply_guard_enabled(config: Any) -> bool:
+    """Whether the outbound reply guard is enabled in a profile config.
+
+    Reads ``newhuman.reply_guard.enable`` (default ``True``); anything
+    unexpected falls back to enabled so the guard stays always-on unless the
+    operator explicitly turned it off.
+    """
+    if not isinstance(config, dict):
+        return True
+    newhuman = config.get("newhuman")
+    guard = newhuman.get("reply_guard") if isinstance(newhuman, dict) else None
+    if not isinstance(guard, dict) or "enable" not in guard:
+        return True
+    value = guard["enable"]
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        return value.strip().lower() not in ("0", "false", "no", "off", "")
+    return bool(value)
+
+
 def apply_reply_guard(event: Any, result: Any) -> dict[str, Any]:
     """Sanitize an outbound reply chain in place and log a probe line.
 
