@@ -82,6 +82,43 @@ class ReplyGuardStat(SQLModel, table=True):
     )
 
 
+class FactEvent(SQLModel, table=True):
+    """Append-only observation ledger (the bottom fact layer).
+
+    Every gateway boundary, probe and trust decision writes one immutable row
+    here.  Aggregates (``reply_guard_stats`` etc.) are derived views over this
+    table; anything that needs to answer "what happened, to whom, when, and
+    why" reads from here instead of keeping its own counters.
+    """
+
+    __tablename__: str = "fact_events"
+
+    id: int | None = Field(
+        primary_key=True,
+        default=None,
+        sa_column_kwargs={"autoincrement": True},
+    )
+    ts: datetime = Field(nullable=False, sa_type=DateTime(timezone=False))
+    # reply_guard | gateway_inbound | gateway_outbound | trust | review
+    kind: str = Field(nullable=False, max_length=32)
+    stage: str | None = Field(default=None, max_length=64)
+    umo: str | None = Field(default=None, max_length=512)
+    platform_id: str | None = Field(default=None, max_length=128)
+    session_id: str | None = Field(default=None, max_length=256)
+    message_type: str | None = Field(default=None, max_length=32)
+    action: str | None = Field(default=None, max_length=32)
+    reason: str | None = Field(default=None, max_length=255)
+    # Trust level of the origin that produced the observation.
+    trust: str | None = Field(default=None, max_length=32)
+    trace_id: str | None = Field(default=None, max_length=64)
+    payload: dict[str, Any] | None = Field(default=None, sa_type=JSON)
+
+    __table_args__ = (
+        Index("ix_fact_events_kind_ts", "kind", "ts"),
+        Index("ix_fact_events_umo_ts", "umo", "ts"),
+    )
+
+
 class ProviderStat(TimestampMixin, SQLModel, table=True):
     """Deprecated per-turn statistics retained for historical totals and backups.
 
@@ -404,6 +441,11 @@ class PlatformMessageHistory(TimestampMixin, SQLModel, table=True):
     turn_id: str | None = Field(default=None, index=True)
     context_event_id: str | None = Field(default=None, index=True)
     is_active: bool = Field(default=True)
+    # Unified message origin (platform_id:message_type:session_id) so history
+    # rows can be attributed to one exact session without re-deriving it.
+    umo: str | None = Field(default=None, max_length=512)
+    # Platform-native message id, when the adapter reports one.
+    message_id: str | None = Field(default=None, max_length=128)
 
     __table_args__ = (
         Index(

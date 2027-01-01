@@ -251,8 +251,42 @@ class BaseDatabase(abc.ABC):
         sender_name: str | None = None,
         turn_id: str | None = None,
         max_messages: int | None = None,
+        umo: str | None = None,
+        message_id: str | None = None,
     ) -> PlatformMessageHistory:
         """Insert a new platform message history record."""
+        ...
+
+    @abc.abstractmethod
+    async def insert_fact_event(
+        self,
+        *,
+        kind: str,
+        ts: datetime.datetime | None = None,
+        stage: str | None = None,
+        umo: str | None = None,
+        platform_id: str | None = None,
+        session_id: str | None = None,
+        message_type: str | None = None,
+        action: str | None = None,
+        reason: str | None = None,
+        trust: str | None = None,
+        trace_id: str | None = None,
+        payload: dict | None = None,
+    ) -> int | None:
+        """Append one fact row to the bottom observation ledger."""
+        ...
+
+    @abc.abstractmethod
+    async def list_fact_events(
+        self,
+        *,
+        kind: str | None = None,
+        umo: str | None = None,
+        since: datetime.datetime | None = None,
+        limit: int = 100,
+    ) -> list:
+        """Read fact rows newest-first."""
         ...
 
     @abc.abstractmethod

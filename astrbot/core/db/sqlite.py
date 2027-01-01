@@ -29,6 +29,7 @@ from astrbot.core.db.po import (
     ConversationEvent,
     ConversationV3,
     CronJob,
+    FactEvent,
     Persona,
     PersonaFolder,
     PlatformMessageHistory,
@@ -256,6 +257,28 @@ class SQLiteDatabase(BaseDatabase):
                     "ALTER TABLE platform_message_history ADD COLUMN context_event_id VARCHAR"
                 )
             )
+        if "umo" not in pmh_columns:
+            await conn.execute(
+                text("ALTER TABLE platform_message_history ADD COLUMN umo VARCHAR")
+            )
+        if "message_id" not in pmh_columns:
+            await conn.execute(
+                text(
+                    "ALTER TABLE platform_message_history ADD COLUMN message_id VARCHAR"
+                )
+            )
+        await conn.execute(
+            text(
+                "CREATE INDEX IF NOT EXISTS ix_platform_message_history_umo ON platform_message_history (umo, id)"
+            )
+        )
+        # Legacy rows stored the UMO inside user_id; lift it into the umo column.
+        await conn.execute(
+            text(
+                "UPDATE platform_message_history SET umo = user_id "
+                "WHERE umo IS NULL AND user_id LIKE '%:%:%'"
+            )
+        )
         await conn.execute(
             text(
                 "CREATE INDEX IF NOT EXISTS ix_platform_message_history_turn_id ON platform_message_history (turn_id)"
@@ -411,6 +434,77 @@ class SQLiteDatabase(BaseDatabase):
                 )
                 for row in result.all()
             ]
+
+    # ====
+    # Fact ledger (append-only observation layer)
+    # ====
+
+    async def insert_fact_event(
+        self,
+        *,
+        kind: str,
+        ts: datetime | None = None,
+        stage: str | None = None,
+        umo: str | None = None,
+        platform_id: str | None = None,
+        session_id: str | None = None,
+        message_type: str | None = None,
+        action: str | None = None,
+        reason: str | None = None,
+        trust: str | None = None,
+        trace_id: str | None = None,
+        payload: dict | None = None,
+    ) -> int | None:
+        """Append one fact row and return its id (``None`` on failure)."""
+        when = ts or datetime.now(UTC).replace(tzinfo=None)
+        try:
+            async with self.get_db() as session:
+                session: AsyncSession
+                async with session.begin():
+                    row = FactEvent(
+                        ts=when,
+                        kind=kind,
+                        stage=stage,
+                        umo=umo,
+                        platform_id=platform_id,
+                        session_id=session_id,
+                        message_type=message_type,
+                        action=action,
+                        reason=reason,
+                        trust=trust,
+                        trace_id=trace_id,
+                        payload=payload,
+                    )
+                    session.add(row)
+                    await session.flush()
+                    return row.id
+        except Exception:
+            from astrbot.core import logger
+
+            logger.debug("insert_fact_event failed", exc_info=True)
+            return None
+
+    async def list_fact_events(
+        self,
+        *,
+        kind: str | None = None,
+        umo: str | None = None,
+        since: datetime | None = None,
+        limit: int = 100,
+    ) -> list[FactEvent]:
+        """Read fact rows newest-first, optionally filtered."""
+        stmt = select(FactEvent)
+        if kind:
+            stmt = stmt.where(col(FactEvent.kind) == kind)
+        if umo:
+            stmt = stmt.where(col(FactEvent.umo) == umo)
+        if since:
+            stmt = stmt.where(col(FactEvent.ts) >= since)
+        stmt = stmt.order_by(desc(col(FactEvent.id))).limit(max(1, int(limit)))
+        async with self.get_db() as session:
+            session: AsyncSession
+            result = await session.execute(stmt)
+            return list(result.scalars().all())
 
     @deprecated(
         version="4.30.0",
@@ -898,6 +992,8 @@ class SQLiteDatabase(BaseDatabase):
         sender_name=None,
         turn_id=None,
         max_messages=None,
+        umo=None,
+        message_id=None,
     ):
         """Insert a new platform message history record."""
         async with self.get_db() as session:
@@ -914,6 +1010,8 @@ class SQLiteDatabase(BaseDatabase):
                     sender_id=sender_id,
                     sender_name=sender_name,
                     turn_id=turn_id,
+                    umo=umo,
+                    message_id=message_id,
                 )
                 if turn_id:
                     role = "user" if content.get("type") == "user" else "assistant"

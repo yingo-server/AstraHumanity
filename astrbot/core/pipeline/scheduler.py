@@ -35,6 +35,9 @@ class PipelineScheduler:
         )
         self.ctx = context  # 上下文对象
         self.stages: list[Stage] = []  # 存储阶段实例
+        # Strong references to in-flight fact-ledger writes (asyncio only keeps
+        # weak references to tasks).
+        self._fact_tasks: set = set()
 
     async def initialize(self) -> None:
         """初始化管道调度器时, 初始化所有阶段"""
@@ -92,6 +95,79 @@ class PipelineScheduler:
                     )
                     break
 
+    def _spawn_fact(self, coro) -> None:
+        """Schedule a fact-ledger write without blocking the pipeline."""
+        import asyncio
+
+        task = asyncio.create_task(coro)
+        self._fact_tasks.add(task)
+        task.add_done_callback(self._fact_tasks.discard)
+
+    def _record_gateway_ingress(self, event: AstrMessageEvent) -> None:
+        """Write one gateway_inbound fact for every event that enters the pipeline."""
+        db_helper = getattr(self.ctx, "db_helper", None)
+        if db_helper is None:
+            return
+        try:
+            from astrbot.core.fact_ledger import (
+                FACT_GATEWAY_INBOUND,
+                record_event_fact,
+            )
+
+            message_obj = getattr(event, "message_obj", None)
+            payload = {
+                "message_id": str(getattr(message_obj, "message_id", "") or ""),
+                "self_id": str(getattr(message_obj, "self_id", "") or ""),
+                "sender_id": str(getattr(event, "get_sender_id", lambda: "")() or ""),
+                "wake": bool(getattr(event, "is_at_or_wake_command", False)),
+                "text_len": len(getattr(event, "message_str", "") or ""),
+            }
+            self._spawn_fact(
+                record_event_fact(
+                    db_helper,
+                    kind=FACT_GATEWAY_INBOUND,
+                    event=event,
+                    stage="pipeline_ingress",
+                    action="accept",
+                    payload=payload,
+                )
+            )
+        except Exception:
+            logger.debug("gateway ingress fact failed", exc_info=True)
+
+    def _record_gateway_egress(self, event: AstrMessageEvent) -> None:
+        """Write one gateway_outbound fact when the turn actually sent something."""
+        db_helper = getattr(self.ctx, "db_helper", None)
+        if db_helper is None:
+            return
+        try:
+            from astrbot.core.fact_ledger import (
+                FACT_GATEWAY_OUTBOUND,
+                record_event_fact,
+            )
+
+            sent = bool(getattr(event, "_has_send_oper", False))
+            if not sent:
+                return
+            result = event.get_result()
+            chain = getattr(result, "chain", None) or []
+            payload = {
+                "components": len(chain),
+                "component_types": [str(getattr(c, "type", "")) for c in chain],
+            }
+            self._spawn_fact(
+                record_event_fact(
+                    db_helper,
+                    kind=FACT_GATEWAY_OUTBOUND,
+                    event=event,
+                    stage="pipeline_egress",
+                    action="sent",
+                    payload=payload,
+                )
+            )
+        except Exception:
+            logger.debug("gateway egress fact failed", exc_info=True)
+
     async def execute(self, event: AstrMessageEvent) -> None:
         """执行 pipeline
 
@@ -114,6 +190,7 @@ class PipelineScheduler:
                 event_context(event),
                 trace_execution(event.trace),
             ):
+                self._record_gateway_ingress(event)
                 try:
                     await self._process_stages(event)
                 finally:
@@ -159,6 +236,7 @@ class PipelineScheduler:
 
                 logger.debug("pipeline execution completed.")
         finally:
+            self._record_gateway_egress(event)
             # Child tasks may outlive this scope; do not let them reuse stale values.
             scope.active = False
             current_message_config.reset(token)
