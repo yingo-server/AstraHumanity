@@ -203,7 +203,7 @@ def apply_reply_guard(
     flags = [name for name in ("dup_removed", "echo", "empty") if probe[name]]
     probe["flags"] = flags
 
-    echo_policy = echo_action if echo_action in _ECHO_ACTIONS else ECHO_ACTION_DROP
+    echo_policy = echo_action if echo_action in _ECHO_ACTIONS else ECHO_ACTION_PASS
     if not final_text:
         action, reason, source = ACTION_DROP, "empty", "rule:empty_drop"
     elif probe["echo"] and echo_policy == ECHO_ACTION_DROP:
@@ -211,7 +211,7 @@ def apply_reply_guard(
     elif probe["dup_removed"]:
         action, reason, source = ACTION_COLLAPSE, "dup_removed", "rule:dup_collapse"
     else:
-        action, reason, source = ACTION_PASS, "", "rule:pass"
+        action, reason, source = ACTION_PASS, ",".join(flags), "rule:pass"
     probe["action"] = action
     probe["reason"] = reason
     probe["source"] = source
