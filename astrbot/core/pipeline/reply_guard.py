@@ -3,8 +3,9 @@
 The guard is intentionally model-agnostic and always on (zero trust on model
 output): before a reply leaves the pipeline it is checked for accidental
 duplication (the same sentence emitted twice) and for echoing the user's
-message back verbatim. Every check records a structured probe log line so the
-behaviour can be observed without asking the user what happened.
+message back verbatim. Every check records a structured probe log line, one
+immutable fact row in the bottom ledger (``fact_events``) and one hourly
+counter row (``reply_guard_stats``, a derived view).
 """
 
 from __future__ import annotations
@@ -85,7 +86,15 @@ def apply_reply_guard(event: Any, result: Any) -> dict[str, Any]:
     Returns:
         Probe payload (``dup_removed``, ``echo``, ``empty``, ``length``).
     """
-    probe = {"dup_removed": False, "echo": False, "empty": False, "length": 0}
+    probe: dict[str, Any] = {
+        "dup_removed": False,
+        "echo": False,
+        "empty": False,
+        "length": 0,
+        "action": "pass",
+        "flags": [],
+        "fingerprint": "",
+    }
     chain = getattr(result, "chain", None) or []
     plain_parts = [comp for comp in chain if comp.__class__.__name__ == "Plain"]
     if not plain_parts:
@@ -122,6 +131,11 @@ def apply_reply_guard(event: Any, result: Any) -> dict[str, Any]:
     if final_text and user_text:
         probe["echo"] = is_echo_of_user(final_text, user_text)
 
+    probe["fingerprint"] = _fingerprint(final_text) if final_text else ""
+    flags = [name for name in ("dup_removed", "echo", "empty") if probe[name]]
+    probe["flags"] = flags
+    probe["action"] = "collapse" if probe["dup_removed"] else "pass"
+
     logger.info(
         "reply_guard | umo=%s | dup_removed=%s | echo=%s | empty=%s | len=%d | fp=%s",
         getattr(event, "unified_msg_origin", ""),
@@ -129,15 +143,44 @@ def apply_reply_guard(event: Any, result: Any) -> dict[str, Any]:
         probe["echo"],
         probe["empty"],
         probe["length"],
-        _fingerprint(final_text),
+        probe["fingerprint"],
     )
     return probe
 
 
 async def record_reply_guard_probe(db_helper: Any, event: Any, probe: dict) -> None:
-    """Persist one reply-guard probe as an hourly counter (best effort)."""
+    """Persist one reply-guard probe.
+
+    Two writes: one immutable fact row in ``fact_events`` (the source of truth,
+    carries the full session identity, action and flags) and one hourly counter
+    upsert in ``reply_guard_stats`` (a derived view kept for cheap reads).
+    Both are best-effort and never raise into the pipeline.
+    """
     if db_helper is None:
         return
+    from astrbot.core.fact_ledger import (
+        FACT_REPLY_GUARD,
+        TRUST_SYSTEM,
+        record_event_fact,
+    )
+
+    flags = list(probe.get("flags") or [])
+    await record_event_fact(
+        db_helper,
+        kind=FACT_REPLY_GUARD,
+        event=event,
+        action=str(probe.get("action") or "pass"),
+        reason=",".join(flags) if flags else None,
+        stage="result_decorate",
+        trust=TRUST_SYSTEM,
+        payload={
+            "dup_removed": bool(probe.get("dup_removed")),
+            "echo": bool(probe.get("echo")),
+            "empty": bool(probe.get("empty")),
+            "length": int(probe.get("length") or 0),
+            "fingerprint": probe.get("fingerprint") or "",
+        },
+    )
     umo = str(getattr(event, "unified_msg_origin", "") or "")
     platform_id = umo.partition(":")[0] or "unknown"
     now = datetime.now(UTC).replace(tzinfo=None)

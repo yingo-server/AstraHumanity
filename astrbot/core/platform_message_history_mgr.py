@@ -17,6 +17,8 @@ class PlatformMessageHistoryManager:
         sender_name: str | None = None,
         turn_id: str | None = None,
         max_messages: int | None = None,
+        umo: str | None = None,
+        message_id: str | None = None,
     ) -> PlatformMessageHistory:
         """Insert a new platform message history record."""
         return await self.db.insert_platform_message_history(
@@ -27,6 +29,8 @@ class PlatformMessageHistoryManager:
             sender_name=sender_name,
             turn_id=turn_id,
             max_messages=max_messages,
+            umo=umo,
+            message_id=message_id,
         )
 
     async def insert_message_chain(
@@ -38,6 +42,8 @@ class PlatformMessageHistoryManager:
         sender_id: str | None = None,
         sender_name: str | None = None,
         max_messages: int | None = None,
+        umo: str | None = None,
+        message_id: str | None = None,
     ) -> PlatformMessageHistory | None:
         """Store a platform-neutral, path-free representation of a message chain.
 
@@ -96,6 +102,9 @@ class PlatformMessageHistoryManager:
 
         if not parts:
             return None
+        # Callers commonly pass the UMO as ``user_id``; when they do not, an
+        # explicit ``umo`` still labels the row so facts can join on it.
+        resolved_umo = umo or (user_id if str(user_id).count(":") >= 2 else None)
         return await self.insert(
             platform_id=platform_id,
             user_id=user_id,
@@ -103,6 +112,8 @@ class PlatformMessageHistoryManager:
             sender_id=sender_id,
             sender_name=sender_name,
             max_messages=max_messages,
+            umo=resolved_umo,
+            message_id=message_id,
         )
 
     async def get(

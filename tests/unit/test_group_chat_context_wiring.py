@@ -284,6 +284,7 @@ async def test_llm_response_persists_final_complete_chain():
         sender_id="bot-1",
         sender_name="bot",
         max_messages=700,
+        umo=event.unified_msg_origin,
     )
 
 

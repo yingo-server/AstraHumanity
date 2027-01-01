@@ -261,6 +261,11 @@ class Main(star.Star):
                 sender_id=event.get_sender_id(),
                 sender_name=event.get_sender_name(),
                 max_messages=max_messages,
+                umo=event.unified_msg_origin,
+                message_id=str(
+                    getattr(getattr(event, "message_obj", None), "message_id", "") or ""
+                )
+                or None,
             )
             if history and history.id is not None:
                 event.set_extra("_current_platform_message_history_id", history.id)
@@ -402,6 +407,7 @@ class Main(star.Star):
                 sender_id=event.get_self_id() or "bot",
                 sender_name="bot",
                 max_messages=max_messages,
+                umo=event.unified_msg_origin,
             )
         except Exception:
             logger.exception("Failed to persist an outgoing group message.")
