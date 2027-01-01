@@ -153,7 +153,12 @@ class PipelineScheduler:
             chain = getattr(result, "chain", None) or []
             payload = {
                 "components": len(chain),
-                "component_types": [str(getattr(c, "type", "")) for c in chain],
+                "component_types": [
+                    str(
+                        getattr(getattr(c, "type", ""), "value", getattr(c, "type", ""))
+                    )
+                    for c in chain
+                ],
             }
             self._spawn_fact(
                 record_event_fact(
