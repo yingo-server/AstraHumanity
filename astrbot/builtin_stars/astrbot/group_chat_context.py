@@ -21,6 +21,7 @@ from astrbot.api.platform import MessageType
 from astrbot.api.provider import Provider, ProviderRequest
 from astrbot.core.agent.message import TextPart
 from astrbot.core.astrbot_config_mgr import AstrBotConfigManager
+from astrbot.core.context_budget import fit_lines_to_tokens
 from astrbot.core.group_transcript import GroupTranscript
 from astrbot.core.message.render import (
     describe_chain,
@@ -61,7 +62,15 @@ GROUP_SYNC_COLD_HEADER = (
     "--- BEGIN GROUP COLD SYNC ---\n"
 )
 GROUP_SYNC_FOOTER = "\n--- END GROUP SYNC ---\n</system_reminder>"
-GROUP_SYNC_MAX_CHARS = 8000
+# Token budget for one injected sync block.  Character counts are not a usable
+# proxy for context cost (1 CJK char ~ 1 token, ~4 English/code chars ~ 1
+# token), so the block is bounded in estimated tokens; see
+# ``astrbot.core.context_budget``.
+GROUP_SYNC_MAX_TOKENS = 1600
+# Deprecated character-budget constant, kept for backwards compatibility with
+# older callers.  It is no longer enforced: it is the rough character count
+# that ``GROUP_SYNC_MAX_TOKENS`` allows for Latin text (4 chars per token).
+GROUP_SYNC_MAX_CHARS = GROUP_SYNC_MAX_TOKENS * 4
 # How many already-injected history row ids are remembered per message origin.
 SCENE_INJECTED_ID_MAX = 1000
 # How many message origins keep per-origin sync state.  Eviction order is
@@ -115,14 +124,15 @@ class _UmoStateStore(OrderedDict):
         return value
 
 
-def _fit_sync_lines(lines: list[str], budget: int = GROUP_SYNC_MAX_CHARS) -> list[str]:
-    """Drop oldest lines until the joined block fits the character budget."""
-    total = sum(len(line) + 1 for line in lines)
-    start = 0
-    while start < len(lines) and total > budget:
-        total -= len(lines[start]) + 1
-        start += 1
-    return lines[start:]
+def _fit_sync_lines(
+    lines: list[str], max_tokens: int = GROUP_SYNC_MAX_TOKENS
+) -> list[str]:
+    """Drop oldest lines until the block fits the token budget.
+
+    The newest lines are kept (the tail of the list); the budget is an
+    estimated token count from :mod:`astrbot.core.context_budget`.
+    """
+    return fit_lines_to_tokens(lines, max_tokens, keep="tail")
 
 
 def _render_history_row(record) -> str:
