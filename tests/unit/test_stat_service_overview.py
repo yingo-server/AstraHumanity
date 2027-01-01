@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from unittest.mock import MagicMock
 
 import pytest
 
 from astrbot.core.db.po import ChatRequestStat
-from astrbot.dashboard.services.stat_service import StatService
+from astrbot.dashboard.services import stat_service
+from astrbot.dashboard.services.stat_service import StatService, StatServiceError
 
 
 def _service(db) -> StatService:
@@ -193,3 +195,67 @@ async def test_overview_latency_ignores_non_positive_samples(temp_db):
 
     # Avg duration: (1 + 3 + 5) / 3 = 3s. Avg TTFT ignores the zero sample.
     assert data["latency"] == {"avg_duration_ms": 3000.0, "avg_ttft_ms": 300.0}
+
+
+class _ExplodingSession:
+    """Session stub whose every query fails, like a locked or corrupt database."""
+
+    async def execute(self, *_args, **_kwargs):
+        raise RuntimeError("database is locked")
+
+
+class _BrokenConnectDb:
+    """Database stub that raises while opening a session."""
+
+    def __init__(self, error: Exception) -> None:
+        self.error = error
+        self.calls = 0
+
+    def get_db(self):
+        self.calls += 1
+        raise self.error
+
+
+class _BrokenQueryDb:
+    """Database stub that opens a session whose queries all fail."""
+
+    @asynccontextmanager
+    async def get_db(self):
+        yield _ExplodingSession()
+
+
+@pytest.mark.asyncio
+async def test_overview_wraps_connection_failures_in_stat_service_error(monkeypatch):
+    """A database that cannot open a session is reported as StatServiceError."""
+    errors: list[tuple[tuple, dict]] = []
+    monkeypatch.setattr(
+        stat_service.logger,
+        "error",
+        lambda *args, **kwargs: errors.append((args, kwargs)),
+    )
+    db = _BrokenConnectDb(RuntimeError("unable to open database file"))
+
+    with pytest.raises(StatServiceError) as excinfo:
+        await StatService(
+            db_helper=db, core_lifecycle=MagicMock(), config={}
+        ).get_usage_overview("24h")
+
+    assert str(excinfo.value) == "获取概览统计失败，请查看后端日志。"
+    assert isinstance(excinfo.value.__cause__, RuntimeError)
+    # The traceback is logged before the error is translated for the route.
+    assert len(errors) == 1
+    assert errors[0][1]["exc_info"] is True
+
+
+@pytest.mark.asyncio
+async def test_overview_wraps_query_failures_in_stat_service_error():
+    """A failing aggregate query never escapes as a raw database exception."""
+    with pytest.raises(StatServiceError) as excinfo:
+        await StatService(
+            db_helper=_BrokenQueryDb(), core_lifecycle=MagicMock(), config={}
+        ).get_usage_overview("7d")
+
+    assert str(excinfo.value) == "获取概览统计失败，请查看后端日志。"
+    cause = excinfo.value.__cause__
+    assert isinstance(cause, RuntimeError)
+    assert "database is locked" in str(cause)

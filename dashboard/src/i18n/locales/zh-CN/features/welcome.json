@@ -193,6 +193,7 @@
     "probeTool": "工具调用",
     "probeCron": "定时任务",
     "probeKb": "知识库检索",
+    "probeSim": "模拟台词",
     "probeGateway": "网关",
     "probeOk": "成功",
     "probeError": "出错",

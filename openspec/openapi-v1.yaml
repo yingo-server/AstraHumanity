@@ -4748,6 +4748,57 @@ paths:
         "400":
           description: Invalid sections parameter.
 
+  /api/v1/stats/usage-overview:
+    get:
+      tags: [Stats]
+      summary: Get the aggregated usage overview
+      description: >-
+        Aggregates the model calls recorded inside a rolling window into the
+        totals shown on the dashboard overview page: request attempts with the
+        success rate, token totals with the cache hit rate, average latency and
+        time to first token in milliseconds, distinct active sessions plus the
+        platform message counter, the status distribution, the top ten providers
+        and models by call count, reply-guard totals, probe counts and a
+        zero-filled trend series. Empty windows return zeros instead of nulls.
+        Tokens, latencies and rankings come from internal model calls, while
+        messages come from the platform counters. Trend buckets follow the
+        server's local timezone: hourly buckets for 24h, daily buckets for 7d
+        and 30d. A range value outside the enum is rejected with HTTP 422.
+      operationId: getUsageOverview
+      x-astrbot-scope: system
+      parameters:
+        - name: range
+          in: query
+          description: Rolling window to aggregate. Defaults to 24h.
+          schema:
+            type: string
+            enum: [24h, 7d, 30d]
+            default: 24h
+      responses:
+        "200":
+          description: Aggregated usage overview
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/StatsUsageOverview"
+        "400":
+          description: >-
+            The overview could not be collected. The statistics service reports
+            the failure instead of leaking a raw database error, and the message
+            points at the backend log for details.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "422":
+          description: The range parameter is not one of 24h, 7d or 30d.
+
   /api/v1/stats/provider-tokens:
     get:
       tags: [Stats]
@@ -6121,6 +6172,274 @@ components:
         active_sessions:
           type: integer
           minimum: 0
+    StatsUsageOverview:
+      type: object
+      description: Aggregated usage for the rolling window selected by the range parameter.
+      required:
+        - range
+        - generated_at
+        - requests
+        - tokens
+        - latency
+        - sessions
+        - statuses
+        - by_provider
+        - by_model
+        - reply_guard
+        - probes
+        - trend
+      properties:
+        range:
+          type: string
+          enum: [24h, 7d, 30d]
+          description: The window that was aggregated.
+        generated_at:
+          type: integer
+          description: Unix timestamp in seconds when the overview was computed.
+        requests:
+          type: object
+          required: [attempts, completed, failed, success_rate]
+          properties:
+            attempts:
+              type: integer
+              minimum: 0
+            completed:
+              type: integer
+              minimum: 0
+            failed:
+              type: integer
+              minimum: 0
+            success_rate:
+              type: number
+              minimum: 0
+              maximum: 1
+              description: completed divided by attempts, rounded to four decimals; 0 when there were no attempts.
+        tokens:
+          type: object
+          required: [total, input, cached_input, output, cache_hit_rate]
+          properties:
+            total:
+              type: integer
+              minimum: 0
+              description: input plus output tokens.
+            input:
+              type: integer
+              minimum: 0
+              description: Uncached plus cached input tokens.
+            cached_input:
+              type: integer
+              minimum: 0
+            output:
+              type: integer
+              minimum: 0
+            cache_hit_rate:
+              type: number
+              minimum: 0
+              maximum: 1
+              description: cached_input divided by input, rounded to four decimals; 0 when there was no input.
+        latency:
+          type: object
+          required: [avg_duration_ms, avg_ttft_ms]
+          properties:
+            avg_duration_ms:
+              type: number
+              minimum: 0
+              description: Mean request duration in milliseconds, ignoring non-positive samples.
+            avg_ttft_ms:
+              type: number
+              minimum: 0
+              description: Mean time to first token in milliseconds, ignoring non-positive samples.
+        sessions:
+          type: object
+          required: [active, messages]
+          properties:
+            active:
+              type: integer
+              minimum: 0
+              description: Distinct non-empty unified message origins with model calls in the window.
+            messages:
+              type: integer
+              minimum: 0
+              description: Platform message counter total in the window.
+        statuses:
+          type: array
+          description: Call counts per recorded status, ordered by count descending.
+          items:
+            type: object
+            required: [status, count]
+            properties:
+              status:
+                type: string
+                description: Recorded status, or unknown when the column is empty.
+              count:
+                type: integer
+                minimum: 0
+        by_provider:
+          type: array
+          maxItems: 10
+          description: The ten busiest providers in the window, ordered by call count descending.
+          items:
+            type: object
+            required: [provider_id, calls, tokens]
+            properties:
+              provider_id:
+                type: string
+                description: Provider id, or unknown when unset.
+              calls:
+                type: integer
+                minimum: 0
+              tokens:
+                type: integer
+                minimum: 0
+        by_model:
+          type: array
+          maxItems: 10
+          description: The ten busiest provider/model pairs in the window, ordered by call count descending.
+          items:
+            type: object
+            required: [provider_id, model, calls, tokens]
+            properties:
+              provider_id:
+                type: string
+              model:
+                type: string
+                description: Model name, or unknown when unset.
+              calls:
+                type: integer
+                minimum: 0
+              tokens:
+                type: integer
+                minimum: 0
+        reply_guard:
+          $ref: "#/components/schemas/StatsUsageReplyGuard"
+        probes:
+          $ref: "#/components/schemas/StatsUsageProbes"
+        trend:
+          type: array
+          description: >-
+            Zero-filled series covering the window, hourly for 24h and daily for
+            7d and 30d. Bucket labels use the server's local timezone.
+          items:
+            type: object
+            required: [bucket, attempts, tokens, failed]
+            properties:
+              bucket:
+                type: string
+                description: Local bucket label, either YYYY-MM-DD HH:00 or YYYY-MM-DD.
+              attempts:
+                type: integer
+                minimum: 0
+              tokens:
+                type: integer
+                minimum: 0
+              failed:
+                type: integer
+                minimum: 0
+    StatsUsageReplyGuard:
+      type: object
+      description: Reply-guard totals in the window, read from the fact ledger with the hourly counter as a legacy fallback.
+      required: [total, dup_removed, echo, empty, dropped, source, by_platform]
+      properties:
+        total:
+          type: integer
+          minimum: 0
+        dup_removed:
+          type: integer
+          minimum: 0
+        echo:
+          type: integer
+          minimum: 0
+        empty:
+          type: integer
+          minimum: 0
+        dropped:
+          type: integer
+          minimum: 0
+        source:
+          type: string
+          enum: [facts, counter]
+          description: facts when the window holds fact-ledger rows, otherwise counter.
+        by_platform:
+          type: array
+          maxItems: 10
+          items:
+            type: object
+            required: [platform_id, total, dropped]
+            properties:
+              platform_id:
+                type: string
+              total:
+                type: integer
+                minimum: 0
+              dropped:
+                type: integer
+                minimum: 0
+    StatsUsageProbes:
+      type: object
+      description: Probe counts per fact kind in the window. Every bucket is always present and zeroed before any traffic arrives.
+      required: [tool_call, cron_run, kb_retrieval, gateway]
+      properties:
+        tool_call:
+          type: object
+          required: [total, ok, error]
+          properties:
+            total:
+              type: integer
+              minimum: 0
+            ok:
+              type: integer
+              minimum: 0
+            error:
+              type: integer
+              minimum: 0
+        cron_run:
+          type: object
+          required: [total, completed, failed, cancelled, dispatched]
+          properties:
+            total:
+              type: integer
+              minimum: 0
+            completed:
+              type: integer
+              minimum: 0
+            failed:
+              type: integer
+              minimum: 0
+            cancelled:
+              type: integer
+              minimum: 0
+            dispatched:
+              type: integer
+              minimum: 0
+        kb_retrieval:
+          type: object
+          required: [total, ok, empty, error]
+          properties:
+            total:
+              type: integer
+              minimum: 0
+            ok:
+              type: integer
+              minimum: 0
+            empty:
+              type: integer
+              minimum: 0
+            error:
+              type: integer
+              minimum: 0
+        gateway:
+          type: object
+          required: [total, inbound, outbound]
+          properties:
+            total:
+              type: integer
+              minimum: 0
+            inbound:
+              type: integer
+              minimum: 0
+            outbound:
+              type: integer
+              minimum: 0
     BotCleanupTarget:
       type: string
       enum: [custom_rules, preferences, routing, cron_jobs, conversations, message_history, traces, stats]
