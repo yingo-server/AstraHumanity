@@ -255,10 +255,6 @@
           "provider_id": {
             "description": "Persona Review Model",
             "hint": "Used to review replies against persona requirements; leave blank to follow the session chat model."
-          },
-          "on_error": {
-            "description": "What to do when review fails",
-            "hint": "When the reviewer times out or errors: pass sends the reply unchanged, refuse drops it (strict mode)."
           }
         }
       }
