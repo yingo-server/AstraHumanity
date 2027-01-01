@@ -134,3 +134,49 @@ def test_chat_memory_turns_skip_blank_and_clip_long_content():
     assert len(turns) == 1
     assert turns[0]["content"].endswith("…（已截断）")
     assert len(turns[0]["content"]) < 5000
+
+
+def test_chat_memory_turns_drop_oldest_when_over_token_budget():
+    from astrbot.core.context_budget import estimate_tokens
+    from astrbot.core.newhuman.render import MAX_MEMORY_TURNS_TOKENS
+
+    # Five CJK-heavy turns of ~499 estimated tokens each (~2500 in total),
+    # well above the 1200-token replay budget.
+    messages = [
+        PersonaMessage(
+            role="user" if i % 2 == 0 else "assistant",
+            content=f"第{i}轮" + "话" * 496,
+            seq=i,
+        )
+        for i in range(5)
+    ]
+    persona = PersonaContext(persona_id="p1", messages=messages)
+
+    turns = render_chat_memory_turns(persona)
+    contents = [turn["content"] for turn in turns]
+
+    assert estimate_tokens("\n".join(contents)) <= MAX_MEMORY_TURNS_TOKENS
+    # The most recent turns survive; the oldest ones are dropped.
+    assert any("第4轮" in text for text in contents)
+    assert not any("第0轮" in text for text in contents)
+    assert not any("第1轮" in text for text in contents)
+    # Chronological order (and therefore role alternation) is preserved.
+    assert [turn["role"] for turn in turns] == ["assistant", "user"]
+
+
+def test_chat_memory_turn_over_budget_alone_is_trimmed_not_dropped():
+    from astrbot.core.newhuman.render import MAX_MEMORY_TURNS_TOKENS
+
+    persona = PersonaContext(
+        persona_id="p1",
+        messages=[PersonaMessage(role="user", content="长" * 5000, seq=1)],
+    )
+
+    turns = render_chat_memory_turns(persona)
+
+    assert len(turns) == 1
+    assert turns[0]["content"].startswith("…")
+    from astrbot.core.context_budget import estimate_tokens
+
+    assert estimate_tokens(turns[0]["content"]) <= MAX_MEMORY_TURNS_TOKENS
+    assert turns[0]["_no_save"] is True

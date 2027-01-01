@@ -12,6 +12,8 @@ from __future__ import annotations
 import secrets
 from collections.abc import Sequence
 
+from astrbot.core.context_budget import fit_lines_to_tokens
+
 from .models import (
     ROLE_USER,
     PersonaContext,
@@ -27,6 +29,10 @@ ASSISTANT_LABEL = "人格"
 # every prompt render keeps the most recent window and clips individual fields.
 MAX_CONTEXT_MESSAGES = 100
 MAX_MESSAGE_CHARS = 4000
+# Token budget for the replayed persona memory turns (``render_chat_memory_turns``).
+# Character caps alone cannot bound the replay: 1 CJK char ~ 1 token while ~4
+# English/code chars ~ 1 token, so a 16k window overflows on Chinese dialogue.
+MAX_MEMORY_TURNS_TOKENS = 1200
 MAX_OBJECTIVES = 100
 MAX_OBJECTIVE_CHARS = 500
 MAX_GROUP_CONTEXT_CHARS = 4000
@@ -151,12 +157,36 @@ def render_chat_stage_instruction(
     return "\n".join(parts)
 
 
+def _fit_memory_turns(
+    turns: Sequence[dict], max_tokens: int = MAX_MEMORY_TURNS_TOKENS
+) -> list[dict]:
+    """Drop the oldest memory turns until the replay fits the token budget.
+
+    The most recent turns survive; when even the last turn alone is over
+    budget it is trimmed on the head side by
+    :func:`astrbot.core.context_budget.fit_text_to_tokens`.
+    """
+    if not turns or max_tokens <= 0:
+        return []
+    texts = [str(turn.get("content") or "") for turn in turns]
+    kept_lines = fit_lines_to_tokens(texts, max_tokens, keep="tail")
+    if not kept_lines:
+        return []
+    start = len(turns) - len(kept_lines)
+    result = [dict(turn) for turn in turns[start:]]
+    result[0]["content"] = kept_lines[0]
+    return result
+
+
 def render_chat_memory_turns(persona: PersonaContext) -> list[dict]:
     """Replay the persona dialogue (A) as prior turns of the same window.
 
     These turns carry the persona's own past utterances (H) and the operator's
     requirements.  They are flagged ``_no_save`` so they stay out of the stored
-    conversation history.
+    conversation history.  The replay is bounded twice: the last
+    ``MAX_CONTEXT_MESSAGES`` messages, each clipped to ``MAX_MESSAGE_CHARS``,
+    and then the most recent turns that fit ``MAX_MEMORY_TURNS_TOKENS``
+    estimated tokens.
     """
     items = list(persona.messages)[-MAX_CONTEXT_MESSAGES:]
     turns: list[dict] = []
@@ -171,7 +201,7 @@ def render_chat_memory_turns(persona: PersonaContext) -> list[dict]:
                 "_no_save": True,
             }
         )
-    return turns
+    return _fit_memory_turns(turns)
 
 
 def render_postprocess_system_prompt(
