@@ -538,7 +538,7 @@ async def test_hot_sync_block_is_bounded_by_token_budget_not_characters():
         rows=rows,
         overrides={
             "group_sync_cold_enable": False,
-            "group_sync_scene": False,
+            "group_sync_scene_injection": False,
         },
     )
     event, _ = _make_event()

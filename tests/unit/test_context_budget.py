@@ -70,8 +70,10 @@ def test_fit_text_tiny_budget_yields_empty_or_truncated():
     tiny = fit_text_to_tokens("中文内容", 1)
     assert estimate_tokens(tiny) <= 1
     assert tiny in ("", ELLIPSIS)
-    # Latin: 1 token == 4 chars minus the 1-unit ellipsis -> 3 chars kept.
-    assert fit_text_to_tokens("abcdefgh", 1) == "abc" + ELLIPSIS
+    # Latin (default keep="tail"): 1 token == 4 units minus the 1-unit
+    # ellipsis -> the last 3 characters are kept.
+    assert fit_text_to_tokens("abcdefgh", 1) == ELLIPSIS + "fgh"
+    assert fit_text_to_tokens("abcdefgh", 1, keep="head") == "abc" + ELLIPSIS
     assert estimate_tokens(fit_text_to_tokens("abcdefgh", 1)) == 1
 
 
