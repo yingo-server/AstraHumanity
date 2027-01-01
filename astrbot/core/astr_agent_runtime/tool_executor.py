@@ -1,5 +1,7 @@
 import asyncio
 import json
+import sys
+import time
 import typing as T
 import uuid
 from collections.abc import Sequence
@@ -63,6 +65,54 @@ BACKGROUND_TASK_RESULT_WOKE_USER_PROMPT = (
     "{background_task_result}"
     "\n</system_reminder>"
 )
+
+
+_TOOL_FACT_TASKS: set = set()
+
+
+def _record_tool_call_fact(
+    tool,
+    run_context,
+    *,
+    outcome: str,
+    error_type: str | None,
+    elapsed: float,
+    db_helper=None,
+):
+    """Append one tool_call fact (best effort, never raises into the caller).
+
+    Returns the scheduled task so tests can await it.
+    """
+    try:
+        if db_helper is None:
+            core_mod = sys.modules.get("astrbot.core")
+            db_helper = getattr(core_mod, "db_helper", None)
+        if db_helper is None:
+            return None
+        from astrbot.core.fact_ledger import FACT_TOOL_CALL, record_event_fact
+
+        context = getattr(run_context, "context", None)
+        event = getattr(context, "event", None)
+        payload = {
+            "tool": str(getattr(tool, "name", "") or type(tool).__name__),
+            "duration_ms": int(max(0.0, elapsed) * 1000),
+        }
+        task = asyncio.create_task(
+            record_event_fact(
+                db_helper,
+                kind=FACT_TOOL_CALL,
+                event=event,
+                action=outcome,
+                reason=error_type,
+                payload=payload,
+            )
+        )
+        _TOOL_FACT_TASKS.add(task)
+        task.add_done_callback(_TOOL_FACT_TASKS.discard)
+        return task
+    except Exception:
+        logger.debug("tool call fact failed", exc_info=True)
+        return None
 
 
 class FunctionToolExecutor(BaseFunctionToolExecutor[AstrAgentContext]):
@@ -151,6 +201,31 @@ class FunctionToolExecutor(BaseFunctionToolExecutor[AstrAgentContext]):
             AsyncGenerator[None | mcp.types.CallToolResult, None]
 
         """
+        started = time.monotonic()
+        outcome = "ok"
+        error_type: str | None = None
+        try:
+            async with aclosing(
+                cls._execute_tool(tool, run_context, **tool_args)
+            ) as results:
+                async for result in results:
+                    yield result
+        except BaseException as exc:
+            outcome = "error"
+            error_type = type(exc).__name__
+            raise
+        finally:
+            _record_tool_call_fact(
+                tool,
+                run_context,
+                outcome=outcome,
+                error_type=error_type,
+                elapsed=time.monotonic() - started,
+            )
+
+    @classmethod
+    async def _execute_tool(cls, tool, run_context, **tool_args):
+        """Dispatch one tool call to its runner (handoff / MCP / local)."""
         if isinstance(tool, HandoffTool):
             is_bg = tool_args.pop("background_task", False)
             # Caller-owned outputs must settle before the turn's stream closes.
