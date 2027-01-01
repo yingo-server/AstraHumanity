@@ -29,7 +29,10 @@ from astrbot.core.config.default import VERSION
 from astrbot.core.conversation_mgr import ConversationManager
 from astrbot.core.cron import CronJobManager
 from astrbot.core.db import BaseDatabase
-from astrbot.core.fact_ledger import run_fact_retention
+from astrbot.core.fact_ledger import (
+    DEFAULT_FACTS_RETENTION_DAYS,
+    run_fact_retention,
+)
 from astrbot.core.knowledge_base.kb_mgr import KnowledgeBaseManager
 from astrbot.core.persona_backends import create_persona_manager
 from astrbot.core.pipeline.scheduler import PipelineContext, PipelineScheduler
@@ -393,14 +396,24 @@ class AstrBotCoreLifecycle:
         self.start_time = int(time.time())
 
     def _facts_retention_days(self) -> int:
-        """Read ``newhuman.facts_retention_days`` (0 disables cleanup)."""
+        """Read ``newhuman.facts_retention_days`` (0 disables cleanup).
+
+        Falls back to the documented default of 30 days whenever the key or
+        the whole section is missing, so an old configuration without the key
+        keeps the same retention window as ``DEFAULT_CONFIG``.  A configured
+        ``0`` still disables cleanup.
+        """
         try:
             section = self.astrbot_config_mgr.default_conf.get("newhuman", {})
-            value = section.get("facts_retention_days", 0)
-            return int(value or 0)
+            value = section.get("facts_retention_days", DEFAULT_FACTS_RETENTION_DAYS)
+            # A missing/None value means "use the default"; an explicit 0 is
+            # meaningful ("never clean up") and must survive.
+            if value is None:
+                return DEFAULT_FACTS_RETENTION_DAYS
+            return int(value)
         except Exception:
             logger.debug("failed to read newhuman.facts_retention_days", exc_info=True)
-            return 0
+            return DEFAULT_FACTS_RETENTION_DAYS
 
     async def _task_wrapper(self, task: asyncio.Task) -> None:
         """异步任务包装器, 用于处理异步任务执行中出现的各种异常.

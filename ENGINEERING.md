@@ -65,7 +65,7 @@ python -m pytest tests/test_api_key_open_api.py tests/test_chat_route.py tests/t
 python -m pytest tests/unit/test_openapi_scope_docs.py -q
 ```
 
-> 说明：CI 的 `astra-humanity.yml` 目前只运行 `tests/newhuman`；容器构建中的 smoke test 会启动镜像并检查首页 HTTP 200。涉及 Dashboard/API 的较大回归在本地或容器内执行（镜像内已安装全部依赖，可用 `docker exec` 或挂载源码运行 pytest）。
+> 说明：`astra-humanity.yml` 只运行 `tests/newhuman`（轻量、依赖少）；完整分层矩阵由 `full-verification.yml` 负责（`tests/unit tests/newhuman` 带 coverage 门下限 15%、功能组合矩阵、平台契约、插件/技能、多模态/提供商、lint、前端测试，并汇总到 `gate` 合并门，见第 7 节）。容器构建中的 smoke test 会启动镜像并检查首页 HTTP 200；涉及 Dashboard/API 的较大回归也可在本地或容器内执行（镜像内已安装全部依赖，可用 `docker exec` 或挂载源码运行 pytest）。
 
 ### 3.2 测试目录
 
@@ -133,6 +133,7 @@ CI 工作流 `.github/workflows/android-manager.yml`（路径触发：`manager/*
 
 | 文件 | 触发 | 内容 |
 |---|---|---|
+| `.github/workflows/full-verification.yml` | main push / PR / 手动 | 分层测试矩阵 + 合并门（`gate`）：`python-unit`（`tests/unit tests/newhuman`，带 `--cov=astrbot` 与 `--cov-fail-under=15` 的 coverage 门，并跑 `tests/unit/test_functional_matrix.py` 功能组合矩阵）、`platform-contracts`（QQ 官方/Telegram/WeCom/WebChat 传输契约）、`plugin-and-skills`（插件管理器、命令权限/分组/激活、技能列表与沙箱缓存）、`multimodal-and-providers`（Anthropic/OpenAI/Gemini 适配器、图片处理、自定义工具配置）、`lint`（`ruff format --check` + `ruff check`，ruff 0.15.22）、`frontend-tests`（dashboard `node --test tests/*.test.mjs` 与 `pnpm run typecheck`）；`gate` 汇总以上六项作为合并门 |
 | `.github/workflows/astra-humanity.yml` | main push / PR（路径过滤） | 运行 `tests/newhuman`（安装 pytest、pytest-asyncio、aiosqlite） |
 | `.github/workflows/astra-image.yml` | main push、`v*` tag、手动 | 构建并推送 GHCR 镜像（zstd-9）+ 镜像 smoke test |
 | `.github/workflows/android-manager.yml` | main push（`manager/dashboard/brand` 路径）、`v*` tag、手动 | 构建 WebView APK 与 Lite APK 并上传 artifacts |
@@ -166,5 +167,5 @@ CI 工作流 `.github/workflows/android-manager.yml`（路径触发：`manager/*
 
 ## 11. 文档维护
 
-- 架构变更时更新 `ARCHITECTURE.md`；工程流程变更时更新 `ENGINEERING.md`；动态人格模型变更时更新 `NEWHUMAN.md`；品牌变更时更新 `brand/BRAND.md`。
+- 架构变更时更新 `ARCHITECTURE.md`；工程流程变更时更新 `ENGINEERING.md`；动态人格模型变更时更新 `NEWHUMAN.md`；品牌变更时更新 `brand/BRAND.md`；每次合并后在根目录 `CHANGELOG.md` 按日期/主题补一行（标注 PR 号）。
 - 本仓库不保留上游 AstrBot 的旧文档站/旧更新日志/旧多语言 README；如需查阅上游文档请访问上游仓库。
