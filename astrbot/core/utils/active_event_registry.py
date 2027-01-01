@@ -6,6 +6,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 from astrbot import logger
+from astrbot.core.platform.message_session import platform_id_of
 
 if TYPE_CHECKING:
     from astrbot.core.platform import AstrMessageEvent
@@ -185,7 +186,7 @@ class ActiveEventRegistry:
             if getattr(event, "targetless", False) is not True
         }
         for umo in set(self._events) | set(self._background_tasks) | registered:
-            if umo.partition(":")[0] != platform_id:
+            if platform_id_of(umo) != platform_id:
                 continue
             owned_events = [
                 e

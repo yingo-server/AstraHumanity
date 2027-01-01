@@ -23,8 +23,44 @@ class MessageSession:
 
     @staticmethod
     def from_str(session_str: str):
-        platform_id, message_type, session_id = session_str.split(":", 2)
+        parts = split_umo(session_str)
+        if parts is None:
+            raise ValueError(f"invalid unified_msg_origin: {session_str!r}")
+        platform_id, message_type, session_id = parts
         return MessageSession(platform_id, MessageType(message_type), session_id)
+
+
+def split_umo(umo: str | None) -> tuple[str, str, str] | None:
+    """Split a UMO into ``(platform_id, message_type, session_id)``.
+
+    Tolerant: returns ``None`` for empty or malformed input (fewer than three
+    colon-separated parts, or an empty platform id). The session id itself
+    may contain colons.
+
+    This is the *only* place that parses the UMO string; callers above must
+    use it (or :func:`platform_id_of`) instead of slicing the string themselves.
+    """
+    if not umo:
+        return None
+    parts = str(umo).split(":", 2)
+    if len(parts) != 3:
+        return None
+    platform_id, message_type, session_id = parts
+    if not platform_id:
+        return None
+    return platform_id, message_type, session_id
+
+
+def platform_id_of(umo: str | None) -> str:
+    """Platform adapter instance ID encoded in a UMO ("" when absent)."""
+    if not umo:
+        return ""
+    return str(umo).split(":", 1)[0]
+
+
+def umo_belongs_to_platform(umo: str | None, platform_id: str) -> bool:
+    """Whether ``umo`` is addressed to the given platform adapter instance."""
+    return bool(platform_id) and platform_id_of(umo) == platform_id
 
 
 MessageSesion = MessageSession  # back compatibility

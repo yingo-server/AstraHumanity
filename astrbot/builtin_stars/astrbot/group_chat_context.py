@@ -26,6 +26,7 @@ from astrbot.api.platform import MessageType
 from astrbot.api.provider import Provider, ProviderRequest
 from astrbot.core.agent.message import TextPart
 from astrbot.core.astrbot_config_mgr import AstrBotConfigManager
+from astrbot.core.platform.message_session import platform_id_of
 
 """
 Group chat context awareness.
@@ -202,7 +203,7 @@ class GroupChatContext:
         manager = getattr(self.context, "message_history_manager", None)
         if manager is None:
             return []
-        platform_id = umo.partition(":")[0]
+        platform_id = platform_id_of(umo)
         try:
             rows = await manager.get(
                 platform_id=platform_id,
@@ -460,7 +461,7 @@ class GroupChatContext:
             platform_id: Exact platform instance ID being cleaned up.
         """
         for umo in list(self.raw_records):
-            if umo.partition(":")[0] == platform_id:
+            if platform_id_of(umo) == platform_id:
                 self.clear_session(umo)
 
     async def handle_message(self, event: AstrMessageEvent) -> None:
