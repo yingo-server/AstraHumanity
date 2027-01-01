@@ -343,7 +343,7 @@
           },
           "echo_action": {
             "description": "复读用户消息时的处理方式",
-            "hint": "drop：回复只是复述用户消息时直接不发；pass：照常发送（仅记录探针）。"
+            "hint": "pass：照常发送但记录探针（默认）；drop：回复只是复述用户消息时直接不发。"
           }
         },
         "group_sync": {

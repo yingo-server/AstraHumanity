@@ -100,12 +100,13 @@ def reply_guard_settings(config: Any) -> dict[str, Any]:
     """Resolve the reply-guard policy switches for a profile config.
 
     Reads ``newhuman.reply_guard.enable`` (default ``True``) and
-    ``newhuman.reply_guard.echo_action`` (default ``drop``).  Anything
-    unexpected falls back to the safe defaults so the guard stays always-on.
+    ``newhuman.reply_guard.echo_action`` (default ``pass``: observe and record
+    echo replies; ``drop`` withholds them).  Anything unexpected falls back to
+    the defaults so the guard stays always-on and non-destructive.
     """
     settings: dict[str, Any] = {
         "enable": True,
-        "echo_action": ECHO_ACTION_DROP,
+        "echo_action": ECHO_ACTION_PASS,
     }
     if not isinstance(config, dict):
         return settings
@@ -126,7 +127,7 @@ def reply_guard_enabled(config: Any) -> bool:
 
 
 def apply_reply_guard(
-    event: Any, result: Any, *, echo_action: str = ECHO_ACTION_DROP
+    event: Any, result: Any, *, echo_action: str = ECHO_ACTION_PASS
 ) -> dict[str, Any]:
     """Sanitize an outbound reply chain in place and log a probe line.
 
@@ -136,13 +137,14 @@ def apply_reply_guard(
 
     Policy (default table): duplicated text -> ``collapse`` (the text is
     rewritten in place); empty reply -> ``drop``; reply that merely echoes the
-    user -> ``echo_action`` (``drop`` by default, ``pass`` to hand it on).
+    user -> ``echo_action`` (``pass`` by default: flag it and record it;
+    ``drop`` withholds the reply).
 
     Args:
         event: The message event whose result will be decorated.
         result: The event result holding the outbound ``chain``.
         echo_action: ``drop`` clears the chain when the reply only echoes the
-            user message; ``pass`` leaves it untouched.
+            user message; ``pass`` leaves it untouched (probe still flags it).
 
     Returns:
         Probe payload with the decision (``action`` / ``reason`` / ``source``)

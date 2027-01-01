@@ -343,7 +343,7 @@
           },
           "echo_action": {
             "description": "Action When Reply Echoes the User",
-            "hint": "drop: send nothing when the reply only repeats the user message; pass: send it anyway (probe only)."
+            "hint": "pass: send it anyway but record the probe (default); drop: withhold a reply that only repeats the user message."
           }
         },
         "group_sync": {

@@ -168,7 +168,7 @@ DEFAULT_CONFIG = {
             "cold_cnt": 50,
             "cold_interval_sec": 600,
         },
-        "reply_guard": {"enable": True, "echo_action": "drop"},
+        "reply_guard": {"enable": True, "echo_action": "pass"},
         "prompts": {
             "base": DEFAULT_BASE_PROMPT,
             "chat_prefix": DEFAULT_CHAT_PREFIX_PROMPT,
@@ -4009,8 +4009,8 @@ CONFIG_METADATA_3 = {
                     "newhuman.reply_guard.echo_action": {
                         "description": "复读用户消息时的处理方式",
                         "type": "string",
-                        "options": ["drop", "pass"],
-                        "hint": "drop：回复只是复述用户消息时直接不发；pass：照常发送（仅记录探针）。",
+                        "options": ["pass", "drop"],
+                        "hint": "pass：照常发送但记录探针（默认）；drop：回复只是复述用户消息时直接不发。",
                         "condition": {"newhuman.reply_guard.enable": True},
                     },
                     "newhuman.group_sync.enable": {

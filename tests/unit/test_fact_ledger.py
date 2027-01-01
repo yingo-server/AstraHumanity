@@ -207,20 +207,21 @@ async def test_reply_guard_probe_records_echo_flag(temp_db):
 
     assert probe["echo"] is True
     assert probe["flags"] == ["echo"]
-    # Default policy drops a pure echo instead of sending it back.
-    assert probe["action"] == "drop"
+    # Default policy flags the echo, records it, and still lets it out.
+    assert probe["action"] == "pass"
     assert probe["reason"] == "echo"
-    assert probe["source"] == "rule:echo_drop"
-    assert result.chain == []
+    assert probe["source"] == "rule:pass"
+    assert probe["dropped"] is False
+    assert result.chain[0].text == reply_text
 
     await record_reply_guard_probe(temp_db, event, probe)
 
     facts = await temp_db.list_fact_events(kind=FACT_REPLY_GUARD)
     assert len(facts) == 1
-    assert facts[0].action == "drop"
+    assert facts[0].action == "pass"
     assert facts[0].reason == "echo"
-    assert facts[0].payload["dropped"] is True
-    assert facts[0].payload["source"] == "rule:echo_drop"
+    assert facts[0].payload["dropped"] is False
+    assert facts[0].payload["source"] == "rule:pass"
 
 
 # --- gateway boundary facts --------------------------------------------
