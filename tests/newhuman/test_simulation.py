@@ -7,11 +7,14 @@ from types import SimpleNamespace
 import pytest
 
 from astrbot.core.newhuman.simulation import (
+    NON_ROLE_PREFIXES,
+    ROLE_PREFIX_MAX_CHARS,
     begin_marker,
     end_marker,
     extract_simulated_line,
     new_sim_nonce,
     sim_format_instruction,
+    strip_role_prefix,
 )
 
 NONCE = "a1b2c3d4"
@@ -65,6 +68,63 @@ def test_extract_without_boundary_falls_back_and_strips_role_prefix():
     assert result.bounded is False
     assert result.reason == "unbounded"
     assert result.text == "那我也去。"
+
+
+def test_role_prefix_is_stripped_only_for_short_speaker_names():
+    assert strip_role_prefix("小林：那我也去。") == "那我也去。"
+    # At the limit it is still a speaker name.
+    at_limit = "一" * ROLE_PREFIX_MAX_CHARS + "：好。"
+    assert strip_role_prefix(at_limit) == "好。"
+    # Longer than ROLE_PREFIX_MAX_CHARS characters: prose, not a speaker name.
+    long_prefix = "一" * (ROLE_PREFIX_MAX_CHARS + 1) + "：好。"
+    assert strip_role_prefix(long_prefix) == long_prefix
+    # Punctuation inside the prefix disqualifies it as a name.
+    assert strip_role_prefix("小-林：好。") == "小-林：好。"
+    assert strip_role_prefix("小 林：好。") == "小 林：好。"
+
+
+@pytest.mark.parametrize("prefix", sorted(NON_ROLE_PREFIXES))
+def test_non_role_prefixes_are_never_stripped(prefix):
+    raw = f"{prefix}：内容"
+    assert strip_role_prefix(raw) == raw
+    result = extract_simulated_line(raw, NONCE)
+    assert result.ok is True
+    assert result.bounded is False
+    assert result.reason == "unbounded"
+    assert result.text == raw
+
+
+def test_guidance_colon_opener_is_kept_whole():
+    # 缺陷 #7: 正常开头的冒号前文字不是角色名。
+    assert extract_simulated_line("注意：今天下雨", NONCE).text == "注意：今天下雨"
+    assert extract_simulated_line("提示：x", NONCE).text == "提示：x"
+
+
+def test_fallback_keeps_only_last_paragraph():
+    # 缺陷 #6: 多段输出里只有最后一段才是台词。
+    raw = "好的，我来演这一句：\n\n先想一下语气。\n\n那我也去。"
+    result = extract_simulated_line(raw, NONCE)
+    assert result.ok is True
+    assert result.bounded is False
+    assert result.reason == "unbounded"
+    assert result.text == "那我也去。"
+    assert "语气" not in result.text
+
+
+def test_fallback_drops_guidance_line_before_the_line():
+    raw = "台词如下：\n\n小林：那我也去。"
+    assert extract_simulated_line(raw, NONCE).text == "那我也去。"
+
+
+def test_fallback_drops_inline_colon_lead_in_within_last_paragraph():
+    raw = "台词：\n那我也去。"
+    assert extract_simulated_line(raw, NONCE).text == "那我也去。"
+
+
+def test_fallback_guidance_only_output_is_empty():
+    result = extract_simulated_line("台词：", NONCE)
+    assert result.ok is False
+    assert result.reason == "empty"
 
 
 def test_extract_fallback_strips_foreign_markers():
@@ -138,6 +198,94 @@ async def test_simulation_guard_blocks_unusable_line():
     assert outcome.blocked is True
     assert "meta_leak" in outcome.reason
     assert response.completion_text == ""
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "raw, expected_reason",
+    [
+        (_wrapped("   "), "simulation:empty"),
+        ("【舞台说明】我在推演", "simulation:meta_leak"),
+        (f"前言{begin_marker(NONCE)}半句话", "simulation:unterminated"),
+    ],
+)
+async def test_simulation_guard_fail_reason_names_the_failure(raw, expected_reason):
+    """缺陷 #8: fail-closed 保留，但 reason 要能区分失败类型。"""
+    from astrbot.core.newhuman.response_guard import SimulationResponseGuard
+    from astrbot.core.newhuman.simulation import clear_sim_nonce, set_sim_nonce
+
+    set_sim_nonce(NONCE)
+    try:
+        response = SimpleNamespace(role="assistant", completion_text=raw)
+        outcome = await SimulationResponseGuard().process_response(
+            SimpleNamespace(event=None), response
+        )
+    finally:
+        clear_sim_nonce()
+
+    assert outcome.blocked is True
+    assert outcome.reason.startswith("simulation:")
+    assert outcome.reason == expected_reason
+    assert response.completion_text == ""
+
+
+@pytest.mark.asyncio
+async def test_simulation_guard_publishes_unbounded_line():
+    """缺陷 #6: 回退（unbounded）仍是成功，只取最后一段。"""
+    from astrbot.core.newhuman.response_guard import SimulationResponseGuard
+    from astrbot.core.newhuman.simulation import clear_sim_nonce, set_sim_nonce
+
+    set_sim_nonce(NONCE)
+    try:
+        response = SimpleNamespace(
+            role="assistant",
+            completion_text="好的，我先说明一下语气：\n\n小林：那我也去。",
+        )
+        outcome = await SimulationResponseGuard().process_response(
+            SimpleNamespace(event=None), response
+        )
+    finally:
+        clear_sim_nonce()
+
+    assert outcome.blocked is False
+    assert outcome.reason == "simulated"
+    assert response.completion_text == "那我也去。"
+
+
+@pytest.mark.asyncio
+async def test_simulation_guard_records_outcome_with_reason(monkeypatch):
+    """缺陷 #8: 事实记录的 outcome 区分 ok/fail，并带上 reason。"""
+    from astrbot.core.newhuman import simulation as sim
+    from astrbot.core.newhuman.response_guard import SimulationResponseGuard
+    from astrbot.core.newhuman.simulation import clear_sim_nonce, set_sim_nonce
+
+    recorded: list[dict] = []
+
+    async def _fake_record_sim_fact(**kwargs):
+        recorded.append(kwargs)
+
+    monkeypatch.setattr(sim, "record_sim_fact", _fake_record_sim_fact)
+
+    set_sim_nonce(NONCE)
+    try:
+        ok_response = SimpleNamespace(
+            role="assistant", completion_text=_wrapped("好。")
+        )
+        await SimulationResponseGuard().process_response(
+            SimpleNamespace(event=None), ok_response
+        )
+        fail_response = SimpleNamespace(role="assistant", completion_text="   ")
+        await SimulationResponseGuard().process_response(
+            SimpleNamespace(event=None), fail_response
+        )
+    finally:
+        clear_sim_nonce()
+
+    assert [fact["outcome"] for fact in recorded] == ["ok", "fail"]
+    assert recorded[0]["reason"] == ""
+    assert recorded[1]["reason"] == "empty"
+    assert recorded[0]["bounded"] is True
+    assert recorded[1]["bounded"] is False
 
 
 @pytest.mark.asyncio
