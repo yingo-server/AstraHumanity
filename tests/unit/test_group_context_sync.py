@@ -80,6 +80,7 @@ async def test_hot_sync_skipped_within_two_minute_continuity_window():
     gcc._sync_state[umo]["last_cold_at"] = time.monotonic()
     gcc._sync_state[umo]["cold_pending"] = False
     gcc._sync_state[umo]["last_msg_at"] = time.monotonic()
+    gcc._sync_state[umo]["last_gap"] = 30  # continuous conversation
     req = ProviderRequest(prompt="hi")
 
     await gcc._inject_sync_blocks(event, req)
@@ -99,8 +100,8 @@ async def test_cold_sync_snapshot_injected_once_and_cleared_session():
     assert await gcc.run_cold_sync(umo) is True
     block = gcc._sync_state[umo]["cold_block"]
     assert "COLD SYNC" in block
-    assert "#60 " in block and "#12 " in block
-    assert "#11 " not in block  # only the most recent 50 rows
+    assert "#60 " in block and "#11 " in block
+    assert "#10 " not in block  # only the most recent 50 rows
 
     req = ProviderRequest(prompt="hi")
     await gcc._inject_sync_blocks(event, req)

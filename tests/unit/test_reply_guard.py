@@ -51,4 +51,4 @@ def test_apply_reply_guard_flags_echo():
     result = SimpleNamespace(chain=[_plain("嗯，那我就不多说了，有什么直接说吧")])
     probe = apply_reply_guard(_event("嗯，那我就不多说了，有什么直接说吧@bot"), result)
     assert probe["echo"] is True
-    assert is_echo_of_user("嗯，那我就不多说了，有什么直接说吧", "今天天气怎么样")
+    assert not is_echo_of_user("嗯，那我就不多说了，有什么直接说吧", "今天天气怎么样")
