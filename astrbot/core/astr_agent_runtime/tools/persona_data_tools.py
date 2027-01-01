@@ -78,6 +78,15 @@ class PersonaDataQueryTool(FunctionTool[AstrAgentContext]):
 
         agent_ctx = context.context
         event = getattr(agent_ctx, "event", None)
+        if kind == "dialogue":
+            try:
+                is_private = bool(event.is_private_chat())
+            except Exception:
+                is_private = False
+            if not is_private:
+                # Persona creation dialogue (A) is operator-private content; never
+                # expose it inside group chats.
+                return "error: dialogue is only available in private chat."
         star_ctx = getattr(agent_ctx, "context", None)
         persona_mgr = getattr(star_ctx, "persona_manager", None)
         service = getattr(persona_mgr, "service", None)

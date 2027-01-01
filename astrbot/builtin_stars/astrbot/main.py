@@ -237,6 +237,12 @@ class Main(star.Star):
             "group_sync_enable", True
         ):
             return
+        try:
+            if event.get_extra("handlers_parsed_params"):
+                # Slash commands are control traffic, not group conversation.
+                return
+        except Exception:
+            pass
 
         try:
             max_messages = max(

@@ -590,8 +590,17 @@ async def postprocess_agent_response(
             )
             templates = fallback_templates
 
-    async def review_with_retry(text: str) -> PostprocessResult:
+    async def review_with_retry(
+        text: str, prior_context: str = ""
+    ) -> PostprocessResult:
         last: PostprocessResult | None = None
+        full_context = review_context
+        if prior_context:
+            full_context = (
+                f"{review_context}\n人格（本回复前文）：{prior_context[-500:]}"
+                if review_context
+                else f"人格（本回复前文）：{prior_context[-500:]}"
+            )
         for attempt in range(pp_max_attempts):
             try:
                 result = await run_postprocess(
@@ -599,7 +608,7 @@ async def postprocess_agent_response(
                     persona_id,
                     text,
                     llm_call,
-                    group_context=review_context,
+                    group_context=full_context,
                     templates=templates,
                 )
             except Exception:
@@ -640,8 +649,11 @@ async def postprocess_agent_response(
             reasons: list[str] = []
             segment_refused: str | None = None
             segment_failed: str | None = None
+            prior_parts: list[str] = []
             for segment in segments:
-                seg_result = await review_with_retry(segment)
+                seg_result = await review_with_retry(
+                    segment, prior_context="".join(prior_parts)
+                )
                 if not seg_result.parsed:
                     segment_failed = seg_result.reason or "postprocess failure"
                     break
@@ -651,10 +663,12 @@ async def postprocess_agent_response(
                 if seg_result.decision is Decision.REWRITE:
                     changed = True
                     reviewed_parts.append(seg_result.text)
+                    prior_parts.append(seg_result.text)
                     if seg_result.reason:
                         reasons.append(seg_result.reason)
                 else:
                     reviewed_parts.append(segment)
+                    prior_parts.append(segment)
             if segment_failed is not None:
                 result = PostprocessResult(
                     Decision.REFUSE,
