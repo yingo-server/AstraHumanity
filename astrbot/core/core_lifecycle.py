@@ -359,7 +359,9 @@ class AstrBotCoreLifecycle:
                 name="temp_dir_cleaner",
             )
         # Drop fact-ledger rows older than newhuman.facts_retention_days.
-        fact_retention_task = asyncio.create_task(
+        # Kept out of ``curr_tasks`` on purpose: ``start()`` awaits every task
+        # in that list, and this loop only ends on stop/shutdown.
+        self._fact_retention_task = asyncio.create_task(
             run_fact_retention(
                 self.db,
                 self._facts_retention_days,
@@ -383,7 +385,6 @@ class AstrBotCoreLifecycle:
             tasks_.append(cron_task)
         if temp_dir_cleaner_task:
             tasks_.append(temp_dir_cleaner_task)
-        tasks_.append(fact_retention_task)
         for task in tasks_:
             self.curr_tasks.append(
                 asyncio.create_task(self._task_wrapper(task), name=task.get_name()),
@@ -455,6 +456,9 @@ class AstrBotCoreLifecycle:
         if self.temp_dir_cleaner:
             await self.temp_dir_cleaner.stop()
         self.fact_retention_stop_event.set()
+        fact_retention_task = getattr(self, "_fact_retention_task", None)
+        if fact_retention_task is not None and not fact_retention_task.done():
+            fact_retention_task.cancel()
 
         # 请求停止所有正在运行的异步任务
         for task in self.curr_tasks:
