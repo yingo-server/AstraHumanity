@@ -30,6 +30,7 @@ FACT_REPLY_GUARD = "reply_guard"
 FACT_TRUST = "trust"
 FACT_TOOL_CALL = "tool_call"
 FACT_CRON_RUN = "cron_run"
+FACT_KB_RETRIEVAL = "kb_retrieval"
 
 # Trust labels -----------------------------------------------------------
 TRUST_OPERATOR = "operator"

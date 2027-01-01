@@ -1,4 +1,6 @@
 import asyncio
+import sys
+import time
 from pathlib import Path
 
 from sqlalchemy.exc import IntegrityError  # type: ignore
@@ -21,6 +23,41 @@ FILES_PATH = get_astrbot_knowledge_base_path()
 DB_PATH = Path(FILES_PATH) / "kb.db"
 """Knowledge Base storage root directory"""
 CHUNKER = RecursiveCharacterChunker()
+
+
+async def _record_kb_retrieval_fact(
+    *,
+    query: str,
+    kb_names: list[str],
+    outcome: str,
+    error_type: str | None,
+    hits: int,
+    elapsed: float,
+    db_helper=None,
+) -> None:
+    """Append one ``kb_retrieval`` fact (best effort, never raises)."""
+    try:
+        if db_helper is None:
+            core_mod = sys.modules.get("astrbot.core")
+            db_helper = getattr(core_mod, "db_helper", None)
+        if db_helper is None:
+            return
+        from astrbot.core.fact_ledger import FACT_KB_RETRIEVAL, build_fact, record_fact
+
+        fields = build_fact(
+            kind=FACT_KB_RETRIEVAL,
+            action=outcome,
+            reason=error_type,
+            payload={
+                "query_chars": len(query or ""),
+                "kb_names": [str(name) for name in (kb_names or [])][:10],
+                "hits": int(hits),
+                "duration_ms": int(max(0.0, elapsed) * 1000),
+            },
+        )
+        await record_fact(db_helper, **fields)
+    except Exception:
+        logger.debug("kb retrieval fact failed", exc_info=True)
 
 
 class KnowledgeBaseManager:
@@ -322,6 +359,56 @@ class KnowledgeBaseManager:
         return new_helper
 
     async def retrieve(
+        self,
+        query: str,
+        kb_names: list[str],
+        top_k_fusion: int = 20,
+        top_m_final: int = 5,
+        locale: str | None = None,
+        dense_weight: float | None = None,
+        enable_rerank: bool = True,
+        score_threshold: float | None = None,
+    ) -> dict | None:
+        """检索知识库并记录一条 ``kb_retrieval`` 事实（探针不改变返回值）。"""
+        started = time.monotonic()
+        outcome = "ok"
+        error_type: str | None = None
+        result: dict | None = None
+        try:
+            result = await self._retrieve(
+                query=query,
+                kb_names=kb_names,
+                top_k_fusion=top_k_fusion,
+                top_m_final=top_m_final,
+                locale=locale,
+                dense_weight=dense_weight,
+                enable_rerank=enable_rerank,
+                score_threshold=score_threshold,
+            )
+        except BaseException as exc:
+            outcome = "error"
+            error_type = type(exc).__name__
+            raise
+        else:
+            if result is None:
+                outcome = "empty"
+            return result
+        finally:
+            hits = (
+                len((result or {}).get("results") or [])
+                if isinstance(result, dict)
+                else 0
+            )
+            await _record_kb_retrieval_fact(
+                query=query,
+                kb_names=kb_names,
+                outcome=outcome,
+                error_type=error_type,
+                hits=hits,
+                elapsed=time.monotonic() - started,
+            )
+
+    async def _retrieve(
         self,
         query: str,
         kb_names: list[str],
