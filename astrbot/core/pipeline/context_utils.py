@@ -82,7 +82,9 @@ async def _record_handler_fact(
             },
         )
         await record_fact(db_helper, **fields)
-    except Exception:
+    except BaseException:
+        # Includes CancelledError during teardown: the probe must never break
+        # the caller's cancellation/close path.
         logger.debug("plugin handler fact failed", exc_info=True)
 
 
@@ -109,6 +111,7 @@ async def call_handler(
     started = time.monotonic()
     outcome = "ok"
     error_type: str | None = None
+    should_record = True
     try:
         ready_to_call = None  # 一个协程或者异步生成器
 
@@ -117,6 +120,8 @@ async def call_handler(
         try:
             ready_to_call = handler(event, *args, **kwargs)
         except TypeError:
+            outcome = "error"
+            error_type = "TypeError"
             logger.error(
                 "Plugin Handler arguments do not match its definition.",
                 exc_info=True,
@@ -171,6 +176,11 @@ async def call_handler(
             else:
                 yield ret
 
+    except GeneratorExit:
+        # The consumer closed the generator early (aclosing / break): the
+        # handler did not fail, so no fact is written for that path.
+        should_record = False
+        raise
     except BaseException as exc:
         # Exception or cancellation: the handler call did not complete.
         outcome = "error"
@@ -178,13 +188,14 @@ async def call_handler(
         raise
     finally:
         # Awaited inline (see _record_handler_fact); never raises.
-        await _record_handler_fact(
-            handler=handler,
-            event=event,
-            outcome=outcome,
-            error_type=error_type,
-            elapsed=time.monotonic() - started,
-        )
+        if should_record:
+            await _record_handler_fact(
+                handler=handler,
+                event=event,
+                outcome=outcome,
+                error_type=error_type,
+                elapsed=time.monotonic() - started,
+            )
 
 
 async def call_event_hook(

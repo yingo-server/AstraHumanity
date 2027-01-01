@@ -204,3 +204,40 @@ async def test_call_handler_records_error_for_async_generator_failure(fact_db):
     assert rows[0].action == "error"
     assert rows[0].reason == "RuntimeError"
     assert rows[0].payload["handler"] == "yielding_handler"
+
+
+@pytest.mark.asyncio
+async def test_call_handler_early_close_records_no_fact(fact_db):
+    """Consumer closing the generator early is not a handler failure."""
+    import contextlib
+
+    async def yielding_handler(event):
+        yield "first"
+        yield "second"
+
+    collected = []
+    async with contextlib.aclosing(
+        context_utils.call_handler(_event(), yielding_handler)
+    ) as stream:
+        async for ret in stream:
+            collected.append(ret)
+            break
+
+    assert collected == ["first"]
+    assert await fact_db.list_fact_events(kind="plugin_handler") == []
+
+
+@pytest.mark.asyncio
+async def test_call_handler_type_error_is_recorded_as_error(fact_db):
+    """Argument mismatch means the handler never ran: record it as an error."""
+
+    async def takes_two(event, extra):
+        return "nope"
+
+    yielded = [ret async for ret in context_utils.call_handler(_event(), takes_two)]
+    assert yielded == []
+
+    rows = await fact_db.list_fact_events(kind="plugin_handler")
+    assert len(rows) == 1
+    assert rows[0].action == "error"
+    assert rows[0].reason == "TypeError"
