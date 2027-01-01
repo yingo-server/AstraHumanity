@@ -91,6 +91,10 @@
             <span class="usage-probe-meta">{{ usage.probes.kb_retrieval.total }} · {{ tm('usage.probeOk') }} {{ usage.probes.kb_retrieval.ok }} · {{ tm('usage.probeEmpty') }} {{ usage.probes.kb_retrieval.empty }} · {{ tm('usage.probeError') }} {{ usage.probes.kb_retrieval.error }}</span>
           </li>
           <li>
+            <span class="usage-probe-name">{{ tm('usage.probeSim') }}</span>
+            <span class="usage-probe-meta">{{ usage.probes.sim_line.total }} · {{ tm('usage.probeOk') }} {{ usage.probes.sim_line.ok }} · {{ tm('usage.probeFailed') }} {{ usage.probes.sim_line.fail }}</span>
+          </li>
+          <li>
             <span class="usage-probe-name">{{ tm('usage.probeGateway') }}</span>
             <span class="usage-probe-meta">{{ tm('usage.probeInbound') }} {{ usage.probes.gateway.inbound }} · {{ tm('usage.probeOutbound') }} {{ usage.probes.gateway.outbound }}</span>
           </li>

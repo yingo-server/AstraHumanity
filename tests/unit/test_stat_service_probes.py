@@ -18,8 +18,8 @@ def _ago(delta: timedelta) -> datetime:
     return datetime.now(UTC).replace(tzinfo=None) - delta
 
 
-async def _fact(db, kind, action=None, delta=timedelta(minutes=1)):
-    await db.insert_fact_event(kind=kind, ts=_ago(delta), action=action)
+async def _fact(db, kind, action=None, delta=timedelta(minutes=1), reason=None):
+    await db.insert_fact_event(kind=kind, ts=_ago(delta), action=action, reason=reason)
 
 
 def _zero_probes() -> dict:
@@ -33,6 +33,7 @@ def _zero_probes() -> dict:
             "dispatched": 0,
         },
         "kb_retrieval": {"total": 0, "ok": 0, "empty": 0, "error": 0},
+        "sim_line": {"total": 0, "ok": 0, "fail": 0},
         "gateway": {"total": 0, "inbound": 0, "outbound": 0},
     }
 
@@ -54,6 +55,9 @@ async def test_overview_probes_counts_by_kind_and_action(temp_db):
     await _fact(temp_db, "kb_retrieval", "ok")
     await _fact(temp_db, "kb_retrieval", "ok")
     await _fact(temp_db, "kb_retrieval", "empty")
+    await _fact(temp_db, "sim_line", "ok")
+    await _fact(temp_db, "sim_line", "ok")
+    await _fact(temp_db, "sim_line", "fail")
     for _ in range(3):
         await _fact(temp_db, "gateway_inbound", "accept")
     for _ in range(2):
@@ -71,8 +75,32 @@ async def test_overview_probes_counts_by_kind_and_action(temp_db):
             "dispatched": 0,
         },
         "kb_retrieval": {"total": 3, "ok": 2, "empty": 1, "error": 0},
+        "sim_line": {"total": 3, "ok": 2, "fail": 1},
         "gateway": {"total": 5, "inbound": 3, "outbound": 2},
     }
+
+
+@pytest.mark.asyncio
+async def test_overview_probes_counts_sim_line_ok_and_fail_with_reason(temp_db):
+    await _fact(temp_db, "sim_line", "ok")
+    await _fact(temp_db, "sim_line", "ok")
+    await _fact(temp_db, "sim_line", "fail", reason="empty_extraction")
+    await _fact(temp_db, "sim_line", "fail", delta=timedelta(hours=30))
+
+    day = (await _service(temp_db).get_usage_overview("24h"))["probes"]
+    week = (await _service(temp_db).get_usage_overview("7d"))["probes"]
+
+    assert day["sim_line"] == {"total": 3, "ok": 2, "fail": 1}
+    assert week["sim_line"] == {"total": 4, "ok": 2, "fail": 2}
+
+
+@pytest.mark.asyncio
+async def test_overview_probes_sim_line_unknown_action_counts_only_in_total(temp_db):
+    await _fact(temp_db, "sim_line", "skipped")
+
+    probes = (await _service(temp_db).get_usage_overview("24h"))["probes"]
+
+    assert probes["sim_line"] == {"total": 1, "ok": 0, "fail": 0}
 
 
 @pytest.mark.asyncio

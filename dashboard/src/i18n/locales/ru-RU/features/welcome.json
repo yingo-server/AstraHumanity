@@ -193,6 +193,7 @@
     "probeTool": "Вызовы инструментов",
     "probeCron": "Задачи по расписанию",
     "probeKb": "Поиск по базе",
+    "probeSim": "Симулированные реплики",
     "probeGateway": "Шлюз",
     "probeOk": "ок",
     "probeError": "ошибки",
