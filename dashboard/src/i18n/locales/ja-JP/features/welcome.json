@@ -188,6 +188,18 @@
     "guardTotal": "送信リプライ",
     "trend": "24 時間の推移",
     "guardDropped": "送信抑止",
-    "guardByPlatform": "プラットフォーム別"
+    "guardByPlatform": "プラットフォーム別",
+    "probesTitle": "プローブ活動",
+    "probeTool": "ツール呼び出し",
+    "probeCron": "定時タスク",
+    "probeKb": "ナレッジ検索",
+    "probeGateway": "ゲートウェイ",
+    "probeOk": "成功",
+    "probeError": "エラー",
+    "probeFailed": "失敗",
+    "probeCancelled": "キャンセル",
+    "probeEmpty": "空結果",
+    "probeInbound": "受信",
+    "probeOutbound": "送信"
   }
 }

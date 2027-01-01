@@ -188,6 +188,18 @@
     "guardTotal": "Outbound replies",
     "trend": "24h trend",
     "guardDropped": "Withheld",
-    "guardByPlatform": "by platform"
+    "guardByPlatform": "by platform",
+    "probesTitle": "Probe activity",
+    "probeTool": "Tool calls",
+    "probeCron": "Cron jobs",
+    "probeKb": "KB retrieval",
+    "probeGateway": "Gateway",
+    "probeOk": "ok",
+    "probeError": "errors",
+    "probeFailed": "failed",
+    "probeCancelled": "cancelled",
+    "probeEmpty": "empty",
+    "probeInbound": "inbound",
+    "probeOutbound": "outbound"
   }
 }

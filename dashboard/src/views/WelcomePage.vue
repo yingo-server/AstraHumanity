@@ -75,6 +75,27 @@
           · {{ tm('usage.guardByPlatform') }}:<template v-for="(item, index) in usage.reply_guard.by_platform.slice(0, 3)" :key="item.platform_id"><span v-if="index > 0"> · </span> {{ item.platform_id }} {{ item.total }}</template>
         </template>
       </div>
+      <div v-if="usage?.probes" class="usage-probes">
+        <h3>{{ tm('usage.probesTitle') }}</h3>
+        <ul>
+          <li>
+            <span class="usage-probe-name">{{ tm('usage.probeTool') }}</span>
+            <span class="usage-probe-meta">{{ usage.probes.tool_call.total }} · {{ tm('usage.probeOk') }} {{ usage.probes.tool_call.ok }} · {{ tm('usage.probeError') }} {{ usage.probes.tool_call.error }}</span>
+          </li>
+          <li>
+            <span class="usage-probe-name">{{ tm('usage.probeCron') }}</span>
+            <span class="usage-probe-meta">{{ usage.probes.cron_run.total }} · {{ tm('usage.probeOk') }} {{ usage.probes.cron_run.completed }} · {{ tm('usage.probeFailed') }} {{ usage.probes.cron_run.failed }} · {{ tm('usage.probeCancelled') }} {{ usage.probes.cron_run.cancelled }}</span>
+          </li>
+          <li>
+            <span class="usage-probe-name">{{ tm('usage.probeKb') }}</span>
+            <span class="usage-probe-meta">{{ usage.probes.kb_retrieval.total }} · {{ tm('usage.probeOk') }} {{ usage.probes.kb_retrieval.ok }} · {{ tm('usage.probeEmpty') }} {{ usage.probes.kb_retrieval.empty }} · {{ tm('usage.probeError') }} {{ usage.probes.kb_retrieval.error }}</span>
+          </li>
+          <li>
+            <span class="usage-probe-name">{{ tm('usage.probeGateway') }}</span>
+            <span class="usage-probe-meta">{{ tm('usage.probeInbound') }} {{ usage.probes.gateway.inbound }} · {{ tm('usage.probeOutbound') }} {{ usage.probes.gateway.outbound }}</span>
+          </li>
+        </ul>
+      </div>
       <div v-if="usage?.by_model?.length" class="usage-models">
         <h3>{{ tm('usage.byModel') }}</h3>
         <ul>
@@ -701,6 +722,11 @@ watch(computerAccessRuntime, async (value, oldValue) => {
 .usage-trend-bars { display: flex; align-items: flex-end; gap: 2px; height: 60px; }
 .usage-trend-bar { flex: 1 1 0; min-width: 2px; border-radius: 2px 2px 0 0; background: rgba(var(--v-theme-primary), 0.55); }
 .usage-guard { margin-top: 10px; font-size: 0.85rem; opacity: 0.8; }
+.usage-probes { margin-top: 14px; }
+.usage-probes h3 { font-size: 0.95rem; margin-bottom: 6px; }
+.usage-probes ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; }
+.usage-probes li { display: flex; justify-content: space-between; gap: 12px; font-size: 0.9rem; }
+.usage-probe-meta { opacity: 0.8; }
 .usage-models { margin-top: 14px; }
 .usage-models h3 { font-size: 0.95rem; margin-bottom: 6px; }
 .usage-models ul { list-style: none; padding: 0; margin: 0; }
