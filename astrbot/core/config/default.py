@@ -159,6 +159,16 @@ DEFAULT_CONFIG = {
             "max_review_segments": 8,
             "on_error": "pass",
         },
+        "group_sync": {
+            "enable": True,
+            "hot_enable": True,
+            "hot_cnt": 10,
+            "hot_min_gap_sec": 120,
+            "cold_enable": True,
+            "cold_cnt": 50,
+            "cold_interval_sec": 600,
+        },
+        "reply_guard": {"enable": True},
         "prompts": {
             "base": DEFAULT_BASE_PROMPT,
             "chat_prefix": DEFAULT_CHAT_PREFIX_PROMPT,
@@ -3989,6 +3999,64 @@ CONFIG_METADATA_3 = {
                         "hint": "审查模型超时或报错时：pass 照常发送原回复，refuse 拒发（保持严格模式）。",
                         "condition": {
                             "newhuman.postprocess.enable": True,
+                        },
+                    },
+                    "newhuman.reply_guard.enable": {
+                        "description": "启用出站回复守卫",
+                        "type": "bool",
+                        "hint": "发送前对回复做确定性检查（重复句折叠、复读与空回复标记）；默认开启。",
+                    },
+                    "newhuman.group_sync.enable": {
+                        "description": "启用群聊上下文同步",
+                        "type": "bool",
+                        "hint": "把群里的最近消息同步进对话上下文，让机器人知道群里刚发生了什么。",
+                    },
+                    "newhuman.group_sync.hot_enable": {
+                        "description": "启用热同步",
+                        "type": "bool",
+                        "hint": "每次请求前同步最近若干条消息，按最小间隔节流。",
+                        "condition": {"newhuman.group_sync.enable": True},
+                    },
+                    "newhuman.group_sync.hot_cnt": {
+                        "description": "热同步条数",
+                        "type": "int",
+                        "hint": "每次热同步最多带入的最近消息条数（1–200）。",
+                        "condition": {
+                            "newhuman.group_sync.enable": True,
+                            "newhuman.group_sync.hot_enable": True,
+                        },
+                    },
+                    "newhuman.group_sync.hot_min_gap_sec": {
+                        "description": "热同步最小间隔（秒）",
+                        "type": "int",
+                        "hint": "同一群两次热同步之间至少间隔的秒数（0–3600）。",
+                        "condition": {
+                            "newhuman.group_sync.enable": True,
+                            "newhuman.group_sync.hot_enable": True,
+                        },
+                    },
+                    "newhuman.group_sync.cold_enable": {
+                        "description": "启用冷同步",
+                        "type": "bool",
+                        "hint": "按固定间隔给群聊补一份较长的最近记录快照。",
+                        "condition": {"newhuman.group_sync.enable": True},
+                    },
+                    "newhuman.group_sync.cold_cnt": {
+                        "description": "冷同步条数",
+                        "type": "int",
+                        "hint": "每次冷同步最多带入的消息条数（1–200）。",
+                        "condition": {
+                            "newhuman.group_sync.enable": True,
+                            "newhuman.group_sync.cold_enable": True,
+                        },
+                    },
+                    "newhuman.group_sync.cold_interval_sec": {
+                        "description": "冷同步间隔（秒）",
+                        "type": "int",
+                        "hint": "两次冷同步之间的最小间隔（≥30 秒）。",
+                        "condition": {
+                            "newhuman.group_sync.enable": True,
+                            "newhuman.group_sync.cold_enable": True,
                         },
                     },
                     "newhuman.prompts.base": {

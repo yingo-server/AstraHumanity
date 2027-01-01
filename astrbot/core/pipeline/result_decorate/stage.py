@@ -17,7 +17,11 @@ from astrbot.core.star.star_handler import EventType, star_handlers_registry
 from astrbot.core.utils.plugin_scope import plugin_scope
 
 from ..context import PipelineContext
-from ..reply_guard import apply_reply_guard, record_reply_guard_probe
+from ..reply_guard import (
+    apply_reply_guard,
+    record_reply_guard_probe,
+    reply_guard_enabled,
+)
 from ..stage import Stage, register_stage, registered_stages
 
 
@@ -204,13 +208,20 @@ class ResultDecorateStage(Stage):
         # Zero-trust guard on the outbound reply: collapse duplicated sentences
         # and probe for echo/empty replies before anything is sent.
         try:
-            probe = apply_reply_guard(event, result)
-            event.set_extra("_reply_guard_probe", probe)
-            db_helper = getattr(self.ctx, "db_helper", None)
-            if db_helper is not None and probe.get("length"):
-                asyncio.create_task(record_reply_guard_probe(db_helper, event, probe))
+            guard_config = self.ctx.astrbot_config
         except Exception:
-            logger.warning("reply guard failed", exc_info=True)
+            guard_config = None
+        if reply_guard_enabled(guard_config):
+            try:
+                probe = apply_reply_guard(event, result)
+                event.set_extra("_reply_guard_probe", probe)
+                db_helper = getattr(self.ctx, "db_helper", None)
+                if db_helper is not None and probe.get("length"):
+                    asyncio.create_task(
+                        record_reply_guard_probe(db_helper, event, probe)
+                    )
+            except Exception:
+                logger.warning("reply guard failed", exc_info=True)
         if len(result.chain) > 0:
             # 回复前缀
             if self.reply_prefix:

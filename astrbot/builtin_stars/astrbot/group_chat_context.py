@@ -5,6 +5,7 @@ import random
 import time
 import uuid
 from collections import defaultdict, deque
+from typing import Any
 
 from astrbot import logger
 from astrbot.api import star
@@ -104,6 +105,36 @@ def _render_history_row(record) -> str:
     return line
 
 
+def _coerce_flag(value, default: bool) -> bool:
+    """Interpret a config flag (bool / "0"/"off" / anything else)."""
+    if value is None:
+        return default
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        return value.strip().lower() not in ("0", "false", "no", "off", "")
+    return bool(value)
+
+
+def group_sync_enabled(config: Any) -> bool:
+    """Whether group chat sync is on for a profile config.
+
+    ``newhuman.group_sync.enable`` is authoritative when the namespace exists;
+    otherwise the legacy ``provider_ltm_settings.group_sync_enable`` applies
+    (default ``True``).
+    """
+    if not isinstance(config, dict):
+        return True
+    newhuman = config.get("newhuman")
+    sync = newhuman.get("group_sync") if isinstance(newhuman, dict) else None
+    if isinstance(sync, dict) and "enable" in sync:
+        return _coerce_flag(sync.get("enable"), True)
+    ltm = config.get("provider_ltm_settings")
+    if isinstance(ltm, dict) and "group_sync_enable" in ltm:
+        return _coerce_flag(ltm.get("group_sync_enable"), True)
+    return True
+
+
 class GroupChatContext:
     def __init__(self, acm: AstrBotConfigManager, context: star.Context) -> None:
         self.acm = acm
@@ -117,26 +148,49 @@ class GroupChatContext:
         self._cold_sync_task = None
 
     def sync_cfg(self, umo: str) -> dict:
-        """Return the group sync configuration for one message origin."""
+        """Return the group sync configuration for one message origin.
+
+        Primary namespace: ``newhuman.group_sync``.  Installations that have not
+        been migrated yet still keep the switches under
+        ``provider_ltm_settings.group_sync_*``; that legacy bucket is only read
+        when the new namespace is absent, so the new keys always win.
+        """
         try:
             cfg = self.context.get_config(umo=umo) or {}
         except Exception:
             cfg = {}
-        ltm = cfg.get("provider_ltm_settings", {}) if isinstance(cfg, dict) else {}
+        if not isinstance(cfg, dict):
+            cfg = {}
+        newhuman = cfg.get("newhuman")
+        sync = newhuman.get("group_sync") if isinstance(newhuman, dict) else None
+        if not isinstance(sync, dict):
+            sync = None
+        ltm = cfg.get("provider_ltm_settings")
         if not isinstance(ltm, dict):
             ltm = {}
 
-        def _int(key: str, default: int, minimum: int = 1, maximum: int = 10**9) -> int:
+        def _raw(name: str):
+            # The new namespace is authoritative: when it exists, the legacy
+            # bucket is ignored even for keys the new namespace does not set.
+            if sync is not None:
+                return sync.get(name)
+            return ltm.get(f"group_sync_{name}")
+
+        def _int(
+            name: str, default: int, minimum: int = 1, maximum: int = 10**9
+        ) -> int:
             try:
-                value = int(ltm.get(key, default))
+                value = int(_raw(name))
             except (TypeError, ValueError):
                 return default
             if value < minimum or value > maximum:
                 return default
             return value
 
-        def _bool(key: str, default: bool) -> bool:
-            value = ltm.get(key, default)
+        def _bool(name: str, default: bool) -> bool:
+            value = _raw(name)
+            if value is None:
+                return default
             if isinstance(value, bool):
                 return value
             if isinstance(value, str):
@@ -144,23 +198,19 @@ class GroupChatContext:
             return bool(value)
 
         return {
-            "enabled": _bool("group_sync_enable", True),
-            "hot_enabled": _bool("group_sync_hot_enable", True),
-            "hot_cnt": _int(
-                "group_sync_hot_cnt", DEFAULT_GROUP_SYNC_HOT_CNT, maximum=200
-            ),
+            "enabled": _bool("enable", True),
+            "hot_enabled": _bool("hot_enable", True),
+            "hot_cnt": _int("hot_cnt", DEFAULT_GROUP_SYNC_HOT_CNT, maximum=200),
             "hot_min_gap_sec": _int(
-                "group_sync_hot_min_gap_sec",
+                "hot_min_gap_sec",
                 DEFAULT_GROUP_SYNC_HOT_MIN_GAP_SEC,
                 minimum=0,
                 maximum=3600,
             ),
-            "cold_enabled": _bool("group_sync_cold_enable", True),
-            "cold_cnt": _int(
-                "group_sync_cold_cnt", DEFAULT_GROUP_SYNC_COLD_CNT, maximum=200
-            ),
+            "cold_enabled": _bool("cold_enable", True),
+            "cold_cnt": _int("cold_cnt", DEFAULT_GROUP_SYNC_COLD_CNT, maximum=200),
             "cold_interval_sec": _int(
-                "group_sync_cold_interval_sec",
+                "cold_interval_sec",
                 DEFAULT_GROUP_SYNC_COLD_INTERVAL_SEC,
                 minimum=30,
             ),

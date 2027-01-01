@@ -18,7 +18,7 @@ from astrbot.core.utils.session_waiter import (
     SessionWaiter,
 )
 
-from .group_chat_context import GroupChatContext
+from .group_chat_context import GroupChatContext, group_sync_enabled
 from .i18n import MESSAGES
 
 
@@ -204,13 +204,12 @@ class Main(star.Star):
             logger.error("handle_empty_mention error: " + str(e))
 
     def group_context_enabled(self, event: AstrMessageEvent):
-        group_context_settings = self.context.get_config(umo=event.unified_msg_origin)[
-            "provider_ltm_settings"
-        ]
+        config = self.context.get_config(umo=event.unified_msg_origin) or {}
+        group_context_settings = config.get("provider_ltm_settings", {})
         return (
             group_context_settings.get("group_icl_enable", False)
             or group_context_settings.get("active_reply", {}).get("enable", False)
-            or group_context_settings.get("group_sync_enable", True)
+            or group_sync_enabled(config)
         )
 
     @filter.event_message_type(
@@ -229,13 +228,11 @@ class Main(star.Star):
         ):
             return
 
-        settings = self.context.get_config(umo=event.unified_msg_origin).get(
-            "provider_ltm_settings",
-            {},
-        )
-        if not settings.get("group_message_history_enable", False) and not settings.get(
-            "group_sync_enable", True
-        ):
+        config = self.context.get_config(umo=event.unified_msg_origin) or {}
+        settings = config.get("provider_ltm_settings", {})
+        if not settings.get(
+            "group_message_history_enable", False
+        ) and not group_sync_enabled(config):
             return
         try:
             if event.get_extra("handlers_parsed_params"):
@@ -374,13 +371,11 @@ class Main(star.Star):
         ):
             return
 
-        settings = self.context.get_config(umo=event.unified_msg_origin).get(
-            "provider_ltm_settings",
-            {},
-        )
+        config = self.context.get_config(umo=event.unified_msg_origin) or {}
+        settings = config.get("provider_ltm_settings", {})
         if not (
             settings.get("group_message_history_enable", False)
-            or settings.get("group_sync_enable", True)
+            or group_sync_enabled(config)
         ):
             return
 

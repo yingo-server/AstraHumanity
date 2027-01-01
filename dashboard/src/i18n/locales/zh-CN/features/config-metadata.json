@@ -335,6 +335,42 @@
             "description": "要求摘要提示词",
             "hint": "把每轮人格要求总结成客观要点的提示词；留空使用内置默认。"
           }
+        },
+        "reply_guard": {
+          "enable": {
+            "description": "启用出站回复守卫",
+            "hint": "发送前对回复做确定性检查（重复句折叠、复读与空回复标记）；默认开启。"
+          }
+        },
+        "group_sync": {
+          "enable": {
+            "description": "启用群聊上下文同步",
+            "hint": "把群里的最近消息同步进对话上下文，让机器人知道群里刚发生了什么。"
+          },
+          "hot_enable": {
+            "description": "启用热同步",
+            "hint": "每次请求前同步最近若干条消息，按最小间隔节流。"
+          },
+          "hot_cnt": {
+            "description": "热同步条数",
+            "hint": "每次热同步最多带入的最近消息条数（1–200）。"
+          },
+          "hot_min_gap_sec": {
+            "description": "热同步最小间隔（秒）",
+            "hint": "同一群两次热同步之间至少间隔的秒数（0–3600）。"
+          },
+          "cold_enable": {
+            "description": "启用冷同步",
+            "hint": "按固定间隔给群聊补一份较长的最近记录快照。"
+          },
+          "cold_cnt": {
+            "description": "冷同步条数",
+            "hint": "每次冷同步最多带入的消息条数（1–200）。"
+          },
+          "cold_interval_sec": {
+            "description": "冷同步间隔（秒）",
+            "hint": "两次冷同步之间的最小间隔（≥30 秒）。"
+          }
         }
       }
     },
