@@ -63,7 +63,7 @@ public class MainActivity extends Activity {
 
         SharedPreferences prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         urlInput = new EditText(this);
-        urlInput.setHint("http://your-server:3005");
+        urlInput.setHint("https://your-server:3005");
         urlInput.setSingleLine(true);
         urlInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         urlInput.setText(prefs.getString(KEY_URL, ""));
@@ -88,7 +88,11 @@ public class MainActivity extends Activity {
                 }
                 prefs.edit().putString(KEY_URL, url).apply();
                 urlInput.setText(url);
-                toast("地址已保存");
+                if (isCleartext(url)) {
+                    toast("地址已保存（注意：http:// 为明文传输，仅建议在可信内网使用）");
+                } else {
+                    toast("地址已保存");
+                }
             }
         });
         root.addView(saveButton, buttonParams());
@@ -160,13 +164,23 @@ public class MainActivity extends Activity {
         Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
     }
 
+    private static boolean isCleartext(String url) {
+        return url != null && url.toLowerCase(java.util.Locale.ROOT).startsWith("http://");
+    }
+
     private static String normalizeUrl(String raw) {
         String text = raw == null ? "" : raw.trim();
         if (text.isEmpty()) {
             return null;
         }
-        if (!text.startsWith("http://") && !text.startsWith("https://")) {
-            text = "http://" + text;
+        // 未填写 scheme 时默认补齐 https://，避免把登录凭据以明文发往远端。
+        // 用户显式写 http:// 时保留（可能是可信内网），由调用方给出明文传输提示。
+        String lower = text.toLowerCase(java.util.Locale.ROOT);
+        if (!lower.startsWith("http://") && !lower.startsWith("https://")) {
+            if (text.contains("://")) {
+                return null;
+            }
+            text = "https://" + text;
         }
         Uri uri = Uri.parse(text);
         String scheme = uri.getScheme();

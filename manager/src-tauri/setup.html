@@ -24,10 +24,10 @@
     <h1>AstraHumanity 管理器</h1>
     <p>WebUI 资源已内置在本应用内，只需填写 AstrBot 服务端地址。之后所有 API、SSE、WebSocket 通过本机代理访问服务端。</p>
     <label for="url">服务端地址</label>
-    <input id="url" type="url" inputmode="url" placeholder="http://your-server:3005" autocomplete="off" autocapitalize="off" spellcheck="false" />
+    <input id="url" type="url" inputmode="url" placeholder="https://your-server:3005" autocomplete="off" autocapitalize="off" spellcheck="false" />
     <button id="save">保存并进入管理界面</button>
     <div class="err" id="err"></div>
-    <div class="hint">示例：<code>http://your-server:3005</code> 或 <code>https://bot.example.com</code>。保存后可随时在管理界面右下角的 ⚙ 按钮里修改。</div>
+    <div class="hint">示例：<code>https://your-server:3005</code> 或 <code>https://bot.example.com</code>。未填写 <code>http://</code> / <code>https://</code> 时默认使用 <code>https://</code>；<code>http://</code> 为明文传输，仅建议在可信内网使用。保存后可随时在管理界面右下角的 ⚙ 按钮里修改。</div>
   </div>
   <script>
     const input = document.getElementById('url');
