@@ -52,6 +52,14 @@ from astrbot.dashboard.password_state import (
     is_password_storage_upgraded,
 )
 
+PROBE_FACT_KINDS = (
+    "tool_call",
+    "cron_run",
+    "kb_retrieval",
+    "gateway_inbound",
+    "gateway_outbound",
+)
+
 
 class StatServiceError(Exception):
     pass
@@ -638,6 +646,21 @@ class StatService:
                 )
             ).scalar_one()
             guard_stats = await self._guard_overview(session, start_utc, now_utc_naive)
+            probe_rows = (
+                await session.execute(
+                    select(
+                        FactEvent.kind,
+                        FactEvent.action,
+                        func.count(),
+                    )
+                    .where(
+                        FactEvent.kind.in_(PROBE_FACT_KINDS),
+                        FactEvent.ts >= start_utc,
+                        FactEvent.ts < now_utc_naive,
+                    )
+                    .group_by(FactEvent.kind, FactEvent.action)
+                )
+            ).all()
 
         success_rate = (completed / attempts) if attempts else 0.0
         cache_hit_rate = (cached_input / input_tokens) if input_tokens else 0.0
@@ -687,10 +710,53 @@ class StatService:
                 for provider_id, model, calls, tokens in by_model_rows
             ],
             "reply_guard": guard_stats,
+            "probes": self._probe_overview(probe_rows),
             "trend": self._fill_trend_buckets(
                 key, start_utc, now_utc_naive, offset, trend_rows
             ),
         }
+
+    @staticmethod
+    def _probe_overview(rows) -> dict:
+        """Count probe facts per kind/action in the window.
+
+        The shape is stable so the dashboard can render zeros before any
+        traffic: ``tool_call`` (total/ok/error), ``cron_run`` (total/completed/
+        failed/cancelled/dispatched), ``kb_retrieval`` (total/ok/empty/error)
+        and ``gateway`` (total/inbound/outbound).
+        """
+        buckets: dict[str, dict[str, int]] = {
+            "tool_call": {"total": 0, "ok": 0, "error": 0},
+            "cron_run": {
+                "total": 0,
+                "completed": 0,
+                "failed": 0,
+                "cancelled": 0,
+                "dispatched": 0,
+            },
+            "kb_retrieval": {"total": 0, "ok": 0, "empty": 0, "error": 0},
+            "gateway": {"total": 0, "inbound": 0, "outbound": 0},
+        }
+        kind_to_bucket = {
+            "tool_call": "tool_call",
+            "cron_run": "cron_run",
+            "kb_retrieval": "kb_retrieval",
+            "gateway_inbound": "gateway",
+            "gateway_outbound": "gateway",
+        }
+        for kind, action, count in rows:
+            bucket_name = kind_to_bucket.get(kind)
+            if bucket_name is None:
+                continue
+            bucket = buckets[bucket_name]
+            n = int(count or 0)
+            bucket["total"] += n
+            if bucket_name == "gateway":
+                key = "inbound" if kind == "gateway_inbound" else "outbound"
+                bucket[key] += n
+            elif action in bucket:
+                bucket[action] += n
+        return buckets
 
     @staticmethod
     async def _guard_overview(session, start_utc: datetime, end_utc: datetime) -> dict:
