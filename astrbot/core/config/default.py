@@ -149,6 +149,7 @@ DEFAULT_CONFIG = {
     "provider_sources": [],  # provider sources
     "provider": [],  # models from provider_sources
     "newhuman": {
+        "chat_context_mode": "memory",
         "creation": {"provider_id": "", "timeout_seconds": 60},
         "summary": {"provider_id": "", "timeout_seconds": 0},
         "postprocess": {
@@ -4001,6 +4002,12 @@ CONFIG_METADATA_3 = {
                         "condition": {
                             "newhuman.postprocess.enable": True,
                         },
+                    },
+                    "newhuman.chat_context_mode": {
+                        "description": "人格进入聊天上下文的方式",
+                        "type": "string",
+                        "options": ["memory", "prompt"],
+                        "hint": "memory（默认）：人格对话记录作为同一窗口的前文回放，系统提示词只留舞台说明；prompt：旧行为，把人格整段渲染进系统提示词。",
                     },
                     "newhuman.reply_guard.enable": {
                         "description": "启用出站回复守卫",

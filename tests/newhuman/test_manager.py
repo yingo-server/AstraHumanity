@@ -5,9 +5,9 @@ from __future__ import annotations
 import pytest
 
 from astrbot.core.newhuman.manager import (
+    SYSTEM_DEFAULT_PERSONA_ID,
     NewPersonaManager,
     PersonaRecord,
-    SYSTEM_DEFAULT_PERSONA_ID,
 )
 from astrbot.core.newhuman.sqlite_store import SQLitePersonaStore
 
@@ -270,7 +270,11 @@ async def test_webchat_implicit_default_uses_dynamic_default(tmp_path):
         umo="webchat:FriendMessage:1", platform_name="webchat"
     )
     assert persona_id == "default"
-    assert persona is not None and "说话简短" in persona["prompt"]
+    assert persona is not None
+    # Memory mode (the spec): the persona dialogue arrives as prior turns, the
+    # system prompt only carries the stage instruction.
+    assert "说话简短" not in persona["prompt"]
+    assert any("说话简短" in turn["content"] for turn in persona["_chat_memory_turns"])
     assert is_special is False
 
 
@@ -314,3 +318,53 @@ async def test_reload_umo_does_not_pollute_other_scope_prompt(tmp_path):
     # An unrelated scope reload must not overwrite the global default cache.
     await mgr.reload("umo:B")
     assert mgr.default_persona == "p1"
+
+
+class _ModeACM(_FakeACM):
+    def __init__(self, mode: str, persona_id: str = "p1") -> None:
+        super().__init__(persona_id=persona_id)
+        self.mode = mode
+
+    def get_conf(self, umo=None):
+        conf = super().get_conf(umo)
+        return {**conf, "newhuman": {"chat_context_mode": self.mode}}
+
+
+async def test_resolve_selected_persona_memory_mode_by_default(tmp_path):
+    acm = _ModeACM("memory")
+    mgr = _manager(tmp_path, acm=acm)
+    await mgr.initialize()
+    await mgr.create_persona("p1")
+    await mgr.append_requirement(
+        "p1", "说话要短", reply_text="好的，我记住了。", objective_text="说话简短。"
+    )
+
+    _, persona, _ = await mgr.resolve_selected_persona(
+        umo="qq:GroupMessage:1", platform_name="qq_official"
+    )
+    assert persona is not None
+    assert "说话要短" not in persona["prompt"]
+    turns = persona["_chat_memory_turns"]
+    assert turns[0] == {"role": "user", "content": "说话要短", "_no_save": True}
+    assert turns[1] == {
+        "role": "assistant",
+        "content": "好的，我记住了。",
+        "_no_save": True,
+    }
+
+
+async def test_resolve_selected_persona_prompt_mode_keeps_legacy(tmp_path):
+    acm = _ModeACM("prompt")
+    mgr = _manager(tmp_path, acm=acm)
+    await mgr.initialize()
+    await mgr.create_persona("p1")
+    await mgr.append_requirement(
+        "p1", "说话要短", reply_text="好的，我记住了。", objective_text="说话简短。"
+    )
+
+    _, persona, _ = await mgr.resolve_selected_persona(
+        umo="qq:GroupMessage:1", platform_name="qq_official"
+    )
+    assert persona is not None
+    assert "说话要短" in persona["prompt"]
+    assert "_chat_memory_turns" not in persona

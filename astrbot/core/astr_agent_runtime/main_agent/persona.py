@@ -130,8 +130,16 @@ async def apply_persona(
             req.system_prompt += (
                 f"\n<persona_instructions>\n{prompt}\n</persona_instructions>\n"
             )
+        # Memory mode: the persona's dialogue (A) arrives as prior turns of this
+        # same window (its own past utterances), ahead of begin-dialogs.
+        prefix_turns: list = []
+        memory_turns = copy.deepcopy(persona.get("_chat_memory_turns") or [])
+        if memory_turns:
+            prefix_turns.extend(memory_turns)
         if begin_dialogs := copy.deepcopy(persona.get("_begin_dialogs_processed")):
-            req.contexts[:0] = begin_dialogs
+            prefix_turns.extend(begin_dialogs)
+        if prefix_turns:
+            req.contexts[:0] = prefix_turns
     elif (
         use_webchat_special_default
         and event.get_extra("enable_default_system_prompt") is not False

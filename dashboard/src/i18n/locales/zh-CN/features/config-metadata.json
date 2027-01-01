@@ -379,6 +379,10 @@
         "facts_retention_days": {
           "description": "事实账本保留天数",
           "hint": "事实账本（fact_events）中超过该天数的记录会被周期性清理，默认 30 天；填 0 表示不清理、永久保留。"
+        },
+        "chat_context_mode": {
+          "description": "人格进入聊天上下文的方式",
+          "hint": "memory（默认）：人格对话记录作为同一窗口的前文回放，系统提示词只留舞台说明；prompt：旧行为，把人格整段渲染进系统提示词。"
         }
       }
     },
