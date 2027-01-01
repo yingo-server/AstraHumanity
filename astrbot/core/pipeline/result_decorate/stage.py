@@ -20,7 +20,7 @@ from ..context import PipelineContext
 from ..reply_guard import (
     apply_reply_guard,
     record_reply_guard_probe,
-    reply_guard_enabled,
+    reply_guard_settings,
 )
 from ..stage import Stage, register_stage, registered_stages
 
@@ -211,9 +211,12 @@ class ResultDecorateStage(Stage):
             guard_config = self.ctx.astrbot_config
         except Exception:
             guard_config = None
-        if reply_guard_enabled(guard_config):
+        guard_settings = reply_guard_settings(guard_config)
+        if guard_settings["enable"]:
             try:
-                probe = apply_reply_guard(event, result)
+                probe = apply_reply_guard(
+                    event, result, echo_action=guard_settings["echo_action"]
+                )
                 event.set_extra("_reply_guard_probe", probe)
                 db_helper = getattr(self.ctx, "db_helper", None)
                 if db_helper is not None and probe.get("length"):

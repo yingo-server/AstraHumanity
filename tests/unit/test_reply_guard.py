@@ -5,6 +5,7 @@ from astrbot.core.pipeline.reply_guard import (
     apply_reply_guard,
     collapse_repeated_text,
     is_echo_of_user,
+    reply_guard_settings,
 )
 
 
@@ -52,3 +53,53 @@ def test_apply_reply_guard_flags_echo():
     probe = apply_reply_guard(_event("嗯，那我就不多说了，有什么直接说吧@bot"), result)
     assert probe["echo"] is True
     assert not is_echo_of_user("嗯，那我就不多说了，有什么直接说吧", "今天天气怎么样")
+
+
+def test_echo_default_policy_drops_the_reply():
+    result = SimpleNamespace(chain=[_plain("嗯，那我就不多说了，有什么直接说吧")])
+    event = _event("嗯，那我就不多说了，有什么直接说吧@bot")
+    probe = apply_reply_guard(event, result)
+    assert probe["action"] == "drop"
+    assert probe["dropped"] is True
+    assert probe["source"] == "rule:echo_drop"
+    assert result.chain == []
+
+
+def test_echo_pass_policy_keeps_the_reply():
+    result = SimpleNamespace(chain=[_plain("嗯，那我就不多说了，有什么直接说吧")])
+    event = _event("嗯，那我就不多说了，有什么直接说吧@bot")
+    probe = apply_reply_guard(event, result, echo_action="pass")
+    assert probe["action"] == "pass"
+    assert probe["dropped"] is False
+    assert probe["source"] == "rule:pass"
+    assert result.chain[0].text == "嗯，那我就不多说了，有什么直接说吧"
+
+
+def test_duplicate_collapse_wins_over_pass():
+    result = SimpleNamespace(chain=[_plain("好的。好的。")])
+    probe = apply_reply_guard(_event("在吗"), result)
+    assert probe["action"] == "collapse"
+    assert probe["source"] == "rule:dup_collapse"
+    assert probe["dropped"] is False
+
+
+def test_whitespace_only_reply_is_not_judged():
+    result = SimpleNamespace(chain=[_plain("   ")])
+    probe = apply_reply_guard(_event("在吗"), result)
+    assert probe["action"] == "pass"  # no plain text at all -> nothing to judge
+
+
+def test_reply_guard_settings_defaults_and_overrides():
+    assert reply_guard_settings(None) == {"enable": True, "echo_action": "drop"}
+    assert reply_guard_settings({}) == {"enable": True, "echo_action": "drop"}
+    assert reply_guard_settings(
+        {"newhuman": {"reply_guard": {"enable": False, "echo_action": "pass"}}}
+    ) == {"enable": False, "echo_action": "pass"}
+    # Unknown echo_action / junk shapes fall back to safe defaults.
+    assert reply_guard_settings(
+        {"newhuman": {"reply_guard": {"echo_action": "explode"}}}
+    ) == {"enable": True, "echo_action": "drop"}
+    assert reply_guard_settings({"newhuman": {"reply_guard": "junk"}}) == {
+        "enable": True,
+        "echo_action": "drop",
+    }
