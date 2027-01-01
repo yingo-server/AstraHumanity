@@ -178,7 +178,9 @@ async def test_overview_trend_carries_attempts_and_tokens(temp_db):
     assert sum(bucket["attempts"] for bucket in data["trend"]) == 2
     assert sum(bucket["tokens"] for bucket in data["trend"]) == 30
     assert sum(bucket["failed"] for bucket in data["trend"]) == 1
-    assert data["trend"][-1]["attempts"] >= 1
+    # The rows land in the bucket of their own timestamp; asserting on the
+    # *last* bucket made this test fail in the first minutes of every hour.
+    assert max(bucket["attempts"] for bucket in data["trend"]) >= 1
 
 
 @pytest.mark.asyncio
