@@ -173,6 +173,11 @@ def utc_now_naive() -> datetime:
 #: How often the retention pass runs once the runtime is up (6 hours).
 FACT_RETENTION_INTERVAL_SECONDS = 6 * 60 * 60
 
+#: Retention window used when ``newhuman.facts_retention_days`` is unset.
+#: Mirrors the documented default in ``DEFAULT_CONFIG`` (30 days); ``0`` means
+#: "never clean up" and is only honoured when written explicitly.
+DEFAULT_FACTS_RETENTION_DAYS = 30
+
 
 async def cleanup_old_facts(db_helper: Any, days: int) -> int:
     """Delete fact rows older than ``days`` days; return the row count removed.
@@ -193,13 +198,19 @@ async def cleanup_old_facts(db_helper: Any, days: int) -> int:
         return 0
 
     try:
-        from sqlalchemy import text
+        # Lazy imports: this module is also loaded in lightweight environments
+        # that only ship SQLAlchemy/aiosqlite without the full host runtime.
+        from sqlalchemy import delete as sa_delete
+
+        from astrbot.core.db.po import FactEvent
 
         cutoff = utc_now_naive() - timedelta(days=retention_days)
         async with db_helper.get_db() as session:
+            # ORM-level delete: SQLAlchemy renders the bound datetime for the
+            # dialect, which avoids the deprecated ``sqlite3`` datetime adapter
+            # that ``text()`` + a Python datetime would go through.
             result = await session.execute(
-                text("DELETE FROM fact_events WHERE ts < :cutoff"),
-                {"cutoff": cutoff},
+                sa_delete(FactEvent).where(FactEvent.ts < cutoff)
             )
             await session.commit()
         rowcount = getattr(result, "rowcount", None)

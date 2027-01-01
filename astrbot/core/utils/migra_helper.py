@@ -61,7 +61,10 @@ _LEGACY_PROVIDER_IDENTITY_FIELDS = {
     "provider_source_id",
     "model_config",
 }
-# Legacy provider_ltm_settings switch -> newhuman.group_sync key.
+# newhuman.group_sync key -> legacy provider_ltm_settings key.
+# Read it as ``new_key: legacy_key``: the migrated namespace is the key and the
+# pre-migration switch it is copied from is the value (e.g. the new
+# ``enable`` switch is seeded from the legacy ``group_sync_enable`` flag).
 _LEGACY_GROUP_SYNC_KEY_MAP = {
     "enable": "group_sync_enable",
     "hot_enable": "group_sync_hot_enable",
@@ -350,12 +353,17 @@ def _coerce_legacy_group_sync_value(
 
 
 def _migrate_group_sync_config(config: dict[str, Any]) -> bool:
-    """Move legacy group_sync switches into the newhuman.group_sync namespace.
+    """Copy legacy group_sync switches into the newhuman.group_sync namespace.
+
+    This is a copy, not a move: the legacy ``provider_ltm_settings`` keys are
+    left untouched, so configurations keep working with older builds and the
+    migration stays non-destructive.
 
     Migration marker is key presence, matching the other presence-based
     migrations in this module: a key is only written while it is missing from
-    newhuman.group_sync, so a second run on migrated data changes nothing. The
-    legacy provider_ltm_settings keys are kept untouched.
+    newhuman.group_sync, so a second run on migrated data changes nothing.
+    Keys are translated through ``_LEGACY_GROUP_SYNC_KEY_MAP``, which maps
+    ``newhuman.group_sync`` key -> legacy ``provider_ltm_settings`` key.
 
     Args:
         config: Mutable AstrBot configuration loaded from disk.

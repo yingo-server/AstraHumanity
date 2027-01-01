@@ -115,3 +115,67 @@ async def test_cleanup_never_raises_on_database_error():
             raise RuntimeError("db is gone")
 
     assert await cleanup_old_facts(_BrokenDb(), 30) == 0
+
+
+class _RecordingResult:
+    rowcount = 1
+
+
+class _RecordingSession:
+    """Capture the statement handed to ``session.execute``."""
+
+    def __init__(self, statements: list):
+        self._statements = statements
+
+    async def execute(self, statement, *args, **kwargs):
+        self._statements.append(statement)
+        return _RecordingResult()
+
+    async def commit(self) -> None:
+        return None
+
+
+class _RecordingDb:
+    """Minimal ``get_db()`` async-context-manager stand-in."""
+
+    def __init__(self, session):
+        self._session = session
+
+    def get_db(self):
+        session = self._session
+
+        class _Ctx:
+            async def __aenter__(self):
+                return session
+
+            async def __aexit__(self, *exc_info):
+                return False
+
+        return _Ctx()
+
+
+@pytest.mark.asyncio
+async def test_cleanup_deletes_through_orm_with_strict_less_than(monkeypatch):
+    """The prune is an ORM delete on ``FactEvent`` with ``ts < cutoff``."""
+    from sqlalchemy.dialects import sqlite as sqlite_dialect
+
+    _freeze_now(monkeypatch)
+    cutoff = FIXED_NOW - timedelta(days=30)
+    statements: list = []
+    db = _RecordingDb(_RecordingSession(statements))
+
+    deleted = await cleanup_old_facts(db, 30)
+
+    assert deleted == 1
+    assert len(statements) == 1
+    statement = statements[0]
+    # ORM DELETE against the FactEvent model, not a raw text() statement.
+    assert type(statement).__name__ == "Delete"
+    compiled = statement.compile(dialect=sqlite_dialect.dialect())
+    sql = str(compiled)
+    assert "DELETE FROM fact_events" in sql
+    assert "fact_events.ts <" in sql
+    assert "fact_events.ts <=" not in sql
+    # The single bound parameter is the strictly-before cutoff.
+    (bound,) = compiled.params.values()
+    assert bound == cutoff
