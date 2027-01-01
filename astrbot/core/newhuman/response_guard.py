@@ -100,16 +100,17 @@ class SimulationResponseGuard:
 
     @staticmethod
     def is_active(star_context: Any, event: Any) -> bool:
-        from .simulation import get_sim_nonce
+        from astrbot.core.sim_boundary import resolve_sim_nonce
 
-        return get_sim_nonce() is not None
+        return resolve_sim_nonce(event) is not None
 
     async def process_response(
         self, agent_context: Any, llm_response: Any
     ) -> ResponseGuardOutcome:
+        from astrbot.core.sim_boundary import resolve_sim_nonce
+
         from .simulation import (
             extract_simulated_line,
-            get_sim_nonce,
             record_sim_fact,
         )
 
@@ -118,13 +119,14 @@ class SimulationResponseGuard:
         raw = getattr(llm_response, "completion_text", "") or ""
         if not isinstance(raw, str):
             raw = str(raw)
-        extraction = extract_simulated_line(raw, get_sim_nonce())
+        event = getattr(agent_context, "event", None)
+        extraction = extract_simulated_line(raw, resolve_sim_nonce(event))
         await record_sim_fact(
             outcome="ok" if extraction.ok else "fail",
             reason=extraction.reason,
             bounded=extraction.bounded,
             raw_chars=len(raw),
-            event=getattr(agent_context, "event", None),
+            event=event,
         )
         if extraction.ok:
             llm_response.completion_text = extraction.text
@@ -136,8 +138,11 @@ class SimulationResponseGuard:
 
     async def process_tool_call(self, agent_context: Any, llm_response: Any) -> bool:
         """Strip the boundary from direct ``send_message_to_user`` texts."""
-        from .simulation import extract_simulated_line, get_sim_nonce
+        from astrbot.core.sim_boundary import resolve_sim_nonce
 
+        from .simulation import extract_simulated_line
+
+        nonce = resolve_sim_nonce(getattr(agent_context, "event", None))
         names = list(getattr(llm_response, "tools_call_name", None) or [])
         args_list = list(getattr(llm_response, "tools_call_args", None) or [])
         for idx, name in enumerate(names):
@@ -155,7 +160,7 @@ class SimulationResponseGuard:
                 text = msg.get("text")
                 if not isinstance(text, str) or not text.strip():
                     continue
-                extraction = extract_simulated_line(text, get_sim_nonce())
+                extraction = extract_simulated_line(text, nonce)
                 if not extraction.ok:
                     return False
                 msg["text"] = extraction.text

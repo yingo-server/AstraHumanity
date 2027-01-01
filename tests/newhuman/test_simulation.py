@@ -147,3 +147,15 @@ async def test_simulation_guard_is_inactive_without_nonce():
 
     clear_sim_nonce()
     assert SimulationResponseGuard.is_active(None, None) is False
+
+
+def test_resolve_sim_nonce_reads_event_extra_when_context_is_empty():
+    from astrbot.core.sim_boundary import resolve_sim_nonce
+    from astrbot.core.newhuman.simulation import clear_sim_nonce
+
+    clear_sim_nonce()
+    event = SimpleNamespace(
+        get_extra=lambda key: NONCE if key == "_sim_nonce" else None
+    )
+    assert resolve_sim_nonce(event) == NONCE
+    assert resolve_sim_nonce(None) is None

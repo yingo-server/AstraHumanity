@@ -137,6 +137,10 @@ async def apply_persona(
         # The simulated-line boundary nonce travels with this turn so the
         # stage instruction and the extraction step agree (step 2).
         set_sim_nonce(persona.get("_sim_nonce"))
+        try:
+            event.set_extra("_sim_nonce", persona.get("_sim_nonce"))
+        except Exception:
+            pass
 
         # Memory mode: the persona's dialogue (A) arrives as prior turns of this
         # same window (its own past utterances), ahead of begin-dialogs.

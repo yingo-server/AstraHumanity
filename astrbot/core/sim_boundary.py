@@ -68,6 +68,25 @@ def clear_sim_nonce() -> None:
     _current_nonce.set(None)
 
 
+def resolve_sim_nonce(event: Any = None) -> str | None:
+    """Current turn's nonce: ContextVar first, then the event's ``_sim_nonce``.
+
+    The ContextVar covers the common path (same task); the event extra keeps the
+    nonce reachable when the response guard runs in another task.
+    """
+    nonce = _current_nonce.get()
+    if nonce:
+        return nonce
+    getter = getattr(event, "get_extra", None)
+    if callable(getter):
+        try:
+            value = getter("_sim_nonce")
+        except Exception:
+            return None
+        return str(value) if value else None
+    return None
+
+
 @dataclass(frozen=True)
 class SimExtraction:
     """Result of pulling the simulated line out of a raw model output."""
