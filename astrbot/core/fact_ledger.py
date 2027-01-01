@@ -17,7 +17,9 @@ Rules:
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+import asyncio
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from astrbot.core import logger
@@ -162,3 +164,83 @@ async def record_event_fact(
 def utc_now_naive() -> datetime:
     """Current UTC time as a naive datetime (storage convention)."""
     return datetime.now(UTC).replace(tzinfo=None)
+
+
+# Retention -----------------------------------------------------------------
+
+#: How often the retention pass runs once the runtime is up (6 hours).
+FACT_RETENTION_INTERVAL_SECONDS = 6 * 60 * 60
+
+
+async def cleanup_old_facts(db_helper: Any, days: int) -> int:
+    """Delete fact rows older than ``days`` days; return the row count removed.
+
+    ``days <= 0`` disables retention entirely (no database access).  The
+    ledger is append-only for writers, but it is a bounded cache for readers:
+    anything older than the retention window is dropped here.  Failures are
+    logged at debug level and reported as ``0`` -- cleanup never raises into
+    the caller.
+    """
+    if db_helper is None:
+        return 0
+    try:
+        retention_days = int(days)
+    except (TypeError, ValueError):
+        return 0
+    if retention_days <= 0:
+        return 0
+
+    try:
+        from sqlalchemy import text
+
+        cutoff = utc_now_naive() - timedelta(days=retention_days)
+        async with db_helper.get_db() as session:
+            result = await session.execute(
+                text("DELETE FROM fact_events WHERE ts < :cutoff"),
+                {"cutoff": cutoff},
+            )
+            await session.commit()
+        rowcount = getattr(result, "rowcount", None)
+        deleted = int(rowcount) if rowcount is not None else 0
+        if deleted > 0:
+            logger.debug(
+                "fact retention removed %s rows older than %s (days=%s)",
+                deleted,
+                cutoff.isoformat(timespec="seconds"),
+                retention_days,
+            )
+        return max(deleted, 0)
+    except Exception:
+        logger.debug("fact retention cleanup failed", exc_info=True)
+        return 0
+
+
+async def run_fact_retention(
+    db_helper: Any,
+    retention_days_getter: Callable[[], Any],
+    *,
+    interval_seconds: float = FACT_RETENTION_INTERVAL_SECONDS,
+    stop_event: asyncio.Event | None = None,
+) -> None:
+    """Periodically apply the ``newhuman.facts_retention_days`` window.
+
+    Runs one pass right after startup and then every ``interval_seconds``.
+    The getter is re-read on every pass so a config change takes effect
+    without a restart; a getter that raises (config unavailable) or returns a
+    non-positive value simply skips cleanup for that pass.  ``stop_event``
+    lets the owner ask the loop to finish; task cancellation also works.
+    """
+    stopper = stop_event or asyncio.Event()
+    while not stopper.is_set():
+        days = 0
+        try:
+            days = int(retention_days_getter() or 0)
+        except Exception:
+            logger.debug("facts_retention_days unavailable", exc_info=True)
+        if days > 0:
+            await cleanup_old_facts(db_helper, days)
+
+        try:
+            await asyncio.wait_for(stopper.wait(), timeout=interval_seconds)
+        except TimeoutError:
+            continue

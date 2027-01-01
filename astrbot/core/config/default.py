@@ -169,6 +169,7 @@ DEFAULT_CONFIG = {
             "cold_interval_sec": 600,
         },
         "reply_guard": {"enable": True, "echo_action": "pass"},
+        "facts_retention_days": 30,
         "prompts": {
             "base": DEFAULT_BASE_PROMPT,
             "chat_prefix": DEFAULT_CHAT_PREFIX_PROMPT,
@@ -4065,6 +4066,11 @@ CONFIG_METADATA_3 = {
                             "newhuman.group_sync.enable": True,
                             "newhuman.group_sync.cold_enable": True,
                         },
+                    },
+                    "newhuman.facts_retention_days": {
+                        "description": "事实账本保留天数",
+                        "type": "int",
+                        "hint": "事实账本（fact_events）中超过该天数的记录会被周期性清理，默认 30 天；填 0 表示不清理、永久保留。",
                     },
                     "newhuman.prompts.base": {
                         "description": "人格基础提示词",
