@@ -704,17 +704,53 @@ class StatService:
                 "echo": int(guard_row[2]),
                 "empty": int(guard_row[3]),
             },
-            "trend": [
-                {
-                    "bucket": bucket,
-                    "attempts": int(attempts),
-                    "tokens": int(tokens),
-                    "failed": int(failed_count),
-                }
-                for bucket, attempts, tokens, failed_count in trend_rows
-                if bucket is not None
-            ],
+            "trend": self._fill_trend_buckets(
+                key, start_utc, now_utc_naive, offset, trend_rows
+            ),
         }
+
+    @staticmethod
+    def _fill_trend_buckets(
+        key: str,
+        start_utc: datetime,
+        end_utc: datetime,
+        offset: timedelta,
+        rows: list,
+    ) -> list[dict]:
+        """Zero-fill the trend series so charts never show missing buckets."""
+        by_bucket: dict[str, tuple[int, int, int]] = {}
+        for bucket, attempts, tokens, failed in rows:
+            if bucket is None:
+                continue
+            by_bucket[str(bucket)] = (int(attempts), int(tokens), int(failed))
+
+        if key == "24h":
+            step = timedelta(hours=1)
+            fmt = "%Y-%m-%d %H:00"
+            cursor = (start_utc + offset).replace(minute=0, second=0, microsecond=0)
+            if cursor < start_utc + offset:
+                cursor += step
+        else:
+            step = timedelta(days=1)
+            fmt = "%Y-%m-%d"
+            cursor = (start_utc + offset).replace(
+                hour=0, minute=0, second=0, microsecond=0
+            )
+        end_local = end_utc + offset
+        series: list[dict] = []
+        while cursor <= end_local:
+            label = cursor.strftime(fmt)
+            attempts, tokens, failed = by_bucket.get(label, (0, 0, 0))
+            series.append(
+                {
+                    "bucket": label,
+                    "attempts": attempts,
+                    "tokens": tokens,
+                    "failed": failed,
+                }
+            )
+            cursor += step
+        return series
 
     async def get_provider_token_stats(self, days: int) -> dict:
         try:

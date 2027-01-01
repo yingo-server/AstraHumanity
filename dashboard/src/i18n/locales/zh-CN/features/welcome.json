@@ -185,6 +185,7 @@
     "guardLabel": "回复守卫",
     "guardDup": "折叠重复",
     "guardEcho": "疑似学舌",
-    "guardTotal": "出站回复"
+    "guardTotal": "出站回复",
+    "trend": "24 小时趋势"
   }
 }

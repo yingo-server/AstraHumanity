@@ -185,6 +185,7 @@
     "guardLabel": "リプライガード",
     "guardDup": "重複を折りたたみ",
     "guardEcho": "エコー疑い",
-    "guardTotal": "送信リプライ"
+    "guardTotal": "送信リプライ",
+    "trend": "24 時間の推移"
   }
 }

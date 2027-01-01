@@ -58,6 +58,18 @@
           <div class="usage-sub">{{ tm('usage.messages') }} {{ formatNumber(usage?.sessions?.messages) }}</div>
         </div>
       </div>
+      <div v-if="usage?.trend?.length" class="usage-trend">
+        <div class="usage-trend-label">{{ tm('usage.trend') }}</div>
+        <div class="usage-trend-bars" role="img" :aria-label="tm('usage.trend')">
+          <span
+            v-for="(point, index) in usage.trend"
+            :key="`${point.bucket}-${index}`"
+            class="usage-trend-bar"
+            :title="`${point.bucket} · ${point.tokens}`"
+            :style="{ height: `${trendBarHeight(point.tokens)}%` }"
+          />
+        </div>
+      </div>
       <div v-if="usage?.reply_guard" class="usage-guard">
         {{ tm('usage.guardLabel') }}: {{ tm('usage.guardDup') }} {{ usage.reply_guard.dup_removed }} · {{ tm('usage.guardEcho') }} {{ usage.reply_guard.echo }} · {{ tm('usage.guardTotal') }} {{ usage.reply_guard.total }}
       </div>
@@ -202,6 +214,11 @@ function formatPercent(value?: number) {
 }
 function formatMs(value?: number) {
   return value === undefined || value === null ? '—' : `${Math.round(value)} ms`;
+}
+function trendBarHeight(value?: number) {
+  const series = (usage.value?.trend || []).map((p: any) => Number(p?.tokens || 0));
+  const max = Math.max(1, ...series);
+  return Math.max(4, Math.round(((Number(value) || 0) / max) * 100));
 }
 let overviewTimer: ReturnType<typeof setInterval>;
 const metrics = computed(() => [
@@ -677,6 +694,10 @@ watch(computerAccessRuntime, async (value, oldValue) => {
 .usage-label { font-size: 0.85rem; opacity: 0.75; }
 .usage-value { font-size: 1.6rem; font-weight: 600; margin: 2px 0; }
 .usage-sub { font-size: 0.8rem; opacity: 0.7; }
+.usage-trend { margin-top: 12px; }
+.usage-trend-label { font-size: 0.85rem; opacity: 0.75; margin-bottom: 4px; }
+.usage-trend-bars { display: flex; align-items: flex-end; gap: 2px; height: 60px; }
+.usage-trend-bar { flex: 1 1 0; min-width: 2px; border-radius: 2px 2px 0 0; background: rgba(var(--v-theme-primary), 0.55); }
 .usage-guard { margin-top: 10px; font-size: 0.85rem; opacity: 0.8; }
 .usage-models { margin-top: 14px; }
 .usage-models h3 { font-size: 0.95rem; margin-bottom: 6px; }

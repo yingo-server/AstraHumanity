@@ -185,6 +185,7 @@
     "guardLabel": "Reply guard",
     "guardDup": "Duplicates collapsed",
     "guardEcho": "Echo flags",
-    "guardTotal": "Outbound replies"
+    "guardTotal": "Outbound replies",
+    "trend": "24h trend"
   }
 }
