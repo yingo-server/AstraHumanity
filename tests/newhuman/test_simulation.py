@@ -150,8 +150,8 @@ async def test_simulation_guard_is_inactive_without_nonce():
 
 
 def test_resolve_sim_nonce_reads_event_extra_when_context_is_empty():
-    from astrbot.core.sim_boundary import resolve_sim_nonce
     from astrbot.core.newhuman.simulation import clear_sim_nonce
+    from astrbot.core.sim_boundary import resolve_sim_nonce
 
     clear_sim_nonce()
     event = SimpleNamespace(
