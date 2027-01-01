@@ -10,6 +10,7 @@ counter row (``reply_guard_stats``, a derived view).
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import re
 from datetime import UTC, datetime
@@ -32,6 +33,11 @@ _ECHO_ACTIONS = {ECHO_ACTION_DROP, ECHO_ACTION_PASS}
 _SENT_SPLIT = re.compile(r"(?<=[。！？!?；;\n])")
 _STRIP_RE = re.compile(r"[\s\W_]+", re.UNICODE)
 
+#: Strong references to in-flight probe writes (``asyncio`` only keeps weak
+#: references to tasks, so a fire-and-forget task could be garbage-collected
+#: before it runs).  Mirrors ``PipelineScheduler._fact_tasks``.
+_REPLY_GUARD_PROBE_TASKS: set[Any] = set()
+
 
 def _norm(text: str) -> str:
     return _STRIP_RE.sub("", (text or "")).lower()
@@ -39,6 +45,13 @@ def _norm(text: str) -> str:
 
 def collapse_repeated_text(text: str) -> tuple[str, bool]:
     """Collapse immediately repeated sentences or whole-reply duplication.
+
+    Sentence-level deduplication runs on replies of any length: only a
+    sentence that repeats the *immediately preceding* sentence (compared after
+    normalisation) is dropped, so a run of ``n`` identical sentences collapses
+    to one and a reply with distinct sentences is left byte-for-byte intact.
+    The whole-reply duplication check (reply emitted twice verbatim) is
+    bounded to a fixed tail window so it stays O(1) in the reply length.
 
     Returns:
         (cleaned_text, changed)
@@ -54,19 +67,18 @@ def collapse_repeated_text(text: str) -> tuple[str, bool]:
             if _norm(head) and _norm(head) == _norm(tail):
                 stripped = head.strip()
                 break
-    if len(stripped) <= 300:
-        parts = [seg for seg in _SENT_SPLIT.split(stripped) if seg.strip()]
-        out: list[str] = []
-        last_norm = ""
-        for seg in parts:
-            norm_seg = _norm(seg)
-            if norm_seg and norm_seg == last_norm:
-                continue
-            out.append(seg)
-            last_norm = norm_seg
-        collapsed = "".join(out).strip()
-        if collapsed:
-            stripped = collapsed
+    parts = [seg for seg in _SENT_SPLIT.split(stripped) if seg.strip()]
+    out: list[str] = []
+    last_norm = ""
+    for seg in parts:
+        norm_seg = _norm(seg)
+        if norm_seg and norm_seg == last_norm:
+            continue
+        out.append(seg)
+        last_norm = norm_seg
+    collapsed = "".join(out).strip()
+    if collapsed:
+        stripped = collapsed
     changed = stripped != original
     return (stripped if changed else text), changed
 
@@ -296,3 +308,34 @@ async def record_reply_guard_probe(db_helper: Any, event: Any, probe: dict) -> N
             await session.commit()
     except Exception:
         logger.debug("reply guard probe record failed", exc_info=True)
+
+
+def pending_probe_tasks() -> set:
+    """Return the set of in-flight probe-write tasks (strong references)."""
+    return _REPLY_GUARD_PROBE_TASKS
+
+
+def schedule_reply_guard_probe(db_helper: Any, event: Any, probe: dict) -> Any:
+    """Persist a probe without blocking the pipeline, keeping a strong ref.
+
+    The task is stored in the module-level ``_REPLY_GUARD_PROBE_TASKS`` set and
+    removed by a done callback, because ``asyncio`` only holds a weak reference
+    to tasks: a fire-and-forget task can otherwise be garbage-collected before
+    it finishes, silently dropping the fact row and the hourly counter.
+
+    Returns:
+        The created task, or ``None`` when there is nothing to write or no
+        running event loop.
+    """
+    if db_helper is None:
+        return None
+    coro = record_reply_guard_probe(db_helper, event, probe)
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        coro.close()
+        return None
+    task = loop.create_task(coro)
+    _REPLY_GUARD_PROBE_TASKS.add(task)
+    task.add_done_callback(_REPLY_GUARD_PROBE_TASKS.discard)
+    return task
