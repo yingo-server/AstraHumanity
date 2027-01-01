@@ -186,6 +186,8 @@
     "guardDup": "折叠重复",
     "guardEcho": "疑似学舌",
     "guardTotal": "出站回复",
-    "trend": "24 小时趋势"
+    "trend": "24 小时趋势",
+    "guardDropped": "已拦截",
+    "guardByPlatform": "按平台"
   }
 }

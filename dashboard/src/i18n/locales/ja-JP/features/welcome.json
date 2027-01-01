@@ -186,6 +186,8 @@
     "guardDup": "重複を折りたたみ",
     "guardEcho": "エコー疑い",
     "guardTotal": "送信リプライ",
-    "trend": "24 時間の推移"
+    "trend": "24 時間の推移",
+    "guardDropped": "送信抑止",
+    "guardByPlatform": "プラットフォーム別"
   }
 }
