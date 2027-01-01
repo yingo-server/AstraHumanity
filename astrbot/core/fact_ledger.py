@@ -28,6 +28,8 @@ FACT_GATEWAY_INBOUND = "gateway_inbound"
 FACT_GATEWAY_OUTBOUND = "gateway_outbound"
 FACT_REPLY_GUARD = "reply_guard"
 FACT_TRUST = "trust"
+FACT_TOOL_CALL = "tool_call"
+FACT_CRON_RUN = "cron_run"
 
 # Trust labels -----------------------------------------------------------
 TRUST_OPERATOR = "operator"

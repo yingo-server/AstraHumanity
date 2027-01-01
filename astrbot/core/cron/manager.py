@@ -553,6 +553,7 @@ class CronJobManager:
                     last_error=last_error,
                     next_run_time=next_run,
                 )
+                await self._record_cron_run_fact(job, status, last_error, start_time)
                 if job.run_once and delete_run_once and status != "cancelled":
                     # Only auto-delete if the job was not converted to another
                     # schedule while this run was in flight.
@@ -571,6 +572,30 @@ class CronJobManager:
                 running.discard(task)
                 if not running:
                     del self._running_tasks[job_id]
+
+    async def _record_cron_run_fact(
+        self, job: CronJob, status: str, last_error: str | None, start_time: datetime
+    ) -> None:
+        """Append one ``cron_run`` fact for the ledger (best effort, never raises)."""
+        try:
+            from astrbot.core.fact_ledger import FACT_CRON_RUN, build_fact, record_fact
+
+            payload = job.payload or {}
+            elapsed = max(0.0, (datetime.now(UTC) - start_time).total_seconds())
+            fields = build_fact(
+                kind=FACT_CRON_RUN,
+                umo=str(payload.get("session") or "") or None,
+                action=status,
+                reason=(str(last_error)[:200] if last_error else None),
+                payload={
+                    "job_id": job.job_id,
+                    "job_type": job.job_type,
+                    "duration_ms": int(elapsed * 1000),
+                },
+            )
+            await record_fact(self.db, **fields)
+        except Exception:
+            logger.debug("cron run fact failed", exc_info=True)
 
     async def _run_basic_job(self, job: CronJob) -> None:
         handler = self._basic_handlers.get(job.job_id)
