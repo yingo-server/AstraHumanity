@@ -18,6 +18,7 @@ from typing import Any
 from sqlalchemy import text
 
 from astrbot.core import logger
+from astrbot.core.platform.message_session import platform_id_of
 
 _SENT_SPLIT = re.compile(r"(?<=[。！？!?；;\n])")
 _STRIP_RE = re.compile(r"[\s\W_]+", re.UNICODE)
@@ -182,7 +183,7 @@ async def record_reply_guard_probe(db_helper: Any, event: Any, probe: dict) -> N
         },
     )
     umo = str(getattr(event, "unified_msg_origin", "") or "")
-    platform_id = umo.partition(":")[0] or "unknown"
+    platform_id = platform_id_of(umo) or "unknown"
     now = datetime.now(UTC).replace(tzinfo=None)
     bucket = now.replace(minute=0, second=0, microsecond=0)
     try:

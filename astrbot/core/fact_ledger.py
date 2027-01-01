@@ -21,6 +21,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from astrbot.core import logger
+from astrbot.core.platform.message_session import split_umo
 
 # Fact kinds -------------------------------------------------------------
 FACT_GATEWAY_INBOUND = "gateway_inbound"
@@ -61,8 +62,8 @@ def session_fields(umo: str | None) -> dict[str, str]:
     if not umo:
         return {}
     raw = str(umo)
-    parts = raw.split(":", 2)
-    if len(parts) != 3:
+    parts = split_umo(raw)
+    if parts is None:
         return {"umo": raw}
     platform_id, message_type, session_id = parts
     return {

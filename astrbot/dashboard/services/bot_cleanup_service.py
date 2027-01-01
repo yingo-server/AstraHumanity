@@ -17,6 +17,7 @@ from astrbot.core.db.po import (
     UmoAlias,
     UmoSender,
 )
+from astrbot.core.platform.message_session import platform_id_of
 from astrbot.core.utils.trace_store import get_trace_store
 from astrbot.dashboard.schemas import BotCleanupTarget
 from astrbot.dashboard.services.session_management_service import (
@@ -48,7 +49,7 @@ async def delete_bot_data(
     if "cron_jobs" in targets:
         for job in await core.db.list_cron_jobs():
             session = (job.payload or {}).get("session")
-            if isinstance(session, str) and session.partition(":")[0] == bot_id:
+            if isinstance(session, str) and platform_id_of(session) == bot_id:
                 if core.cron_manager:
                     await core.cron_manager.delete_job(job.job_id)
                 else:
@@ -96,7 +97,7 @@ async def delete_bot_data(
         groups = await sp.get_async("unknown", "unknown", "session_groups", {})
         for group in groups.values():
             group["umos"] = [
-                umo for umo in group.get("umos", []) if umo.partition(":")[0] != bot_id
+                umo for umo in group.get("umos", []) if platform_id_of(umo) != bot_id
             ]
         await sp.put_async("unknown", "unknown", "session_groups", groups)
 
@@ -123,7 +124,7 @@ async def delete_bot_data(
     if targets & {"preferences", "conversations"}:
         manager = core.conversation_manager
         for umo in list(manager.session_conversations):
-            if umo.partition(":")[0] == bot_id:
+            if platform_id_of(umo) == bot_id:
                 manager.session_conversations.pop(umo, None)
 
     if "routing" in targets:
@@ -132,7 +133,7 @@ async def delete_bot_data(
             {
                 pattern: config_id
                 for pattern, config_id in router.umop_to_conf_id.items()
-                if pattern.partition(":")[0] != bot_id
+                if platform_id_of(pattern) != bot_id
             }
         )
 

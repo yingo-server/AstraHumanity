@@ -12,7 +12,7 @@ from astrbot.core.config_bindings import BINDING_KEY
 from astrbot.core.core_lifecycle import AstrBotCoreLifecycle
 from astrbot.core.db import BaseDatabase
 from astrbot.core.db.po import ConversationV3, Preference, UmoAlias, UmoSender
-from astrbot.core.platform.message_session import MessageSession
+from astrbot.core.platform.message_session import MessageSession, platform_id_of
 from astrbot.core.session_overrides import (
     OVERRIDE_KEY,
     OVERRIDE_TYPES,
@@ -112,7 +112,7 @@ class SessionManagementService:
         """
         umos = await self.list_known_umos()
         if platform_id:
-            umos = [umo for umo in umos if umo.partition(":")[0] == platform_id]
+            umos = [umo for umo in umos if platform_id_of(umo) == platform_id]
         alias_map = await self.get_umo_alias_map(umos)
         return {
             "umos": umos,
