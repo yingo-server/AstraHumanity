@@ -56,6 +56,7 @@ PROBE_FACT_KINDS = (
     "tool_call",
     "cron_run",
     "kb_retrieval",
+    "sim_line",
     "gateway_inbound",
     "gateway_outbound",
 )
@@ -722,8 +723,8 @@ class StatService:
 
         The shape is stable so the dashboard can render zeros before any
         traffic: ``tool_call`` (total/ok/error), ``cron_run`` (total/completed/
-        failed/cancelled/dispatched), ``kb_retrieval`` (total/ok/empty/error)
-        and ``gateway`` (total/inbound/outbound).
+        failed/cancelled/dispatched), ``kb_retrieval`` (total/ok/empty/error),
+        ``sim_line`` (total/ok/fail) and ``gateway`` (total/inbound/outbound).
         """
         buckets: dict[str, dict[str, int]] = {
             "tool_call": {"total": 0, "ok": 0, "error": 0},
@@ -735,12 +736,14 @@ class StatService:
                 "dispatched": 0,
             },
             "kb_retrieval": {"total": 0, "ok": 0, "empty": 0, "error": 0},
+            "sim_line": {"total": 0, "ok": 0, "fail": 0},
             "gateway": {"total": 0, "inbound": 0, "outbound": 0},
         }
         kind_to_bucket = {
             "tool_call": "tool_call",
             "cron_run": "cron_run",
             "kb_retrieval": "kb_retrieval",
+            "sim_line": "sim_line",
             "gateway_inbound": "gateway",
             "gateway_outbound": "gateway",
         }

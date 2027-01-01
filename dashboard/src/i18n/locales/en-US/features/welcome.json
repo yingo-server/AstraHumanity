@@ -193,6 +193,7 @@
     "probeTool": "Tool calls",
     "probeCron": "Cron jobs",
     "probeKb": "KB retrieval",
+    "probeSim": "Simulated lines",
     "probeGateway": "Gateway",
     "probeOk": "ok",
     "probeError": "errors",

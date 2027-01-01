@@ -181,6 +181,7 @@ class SQLiteDatabase(BaseDatabase):
             await self._ensure_persona_columns(conn)
             await self._ensure_platform_message_history_event_columns(conn)
             await self._ensure_chatui_project_workspace_columns(conn)
+            await self._ensure_overview_indexes(conn)
             result = await conn.execute(text("PRAGMA table_info(cron_jobs)"))
             cron_columns = {row[1] for row in result.fetchall()}
             for column, sql_type in (
@@ -292,6 +293,30 @@ class SQLiteDatabase(BaseDatabase):
         await conn.execute(
             text(
                 "CREATE INDEX IF NOT EXISTS ix_platform_message_history_platform_user_id ON platform_message_history (platform_id, user_id, id)"
+            )
+        )
+
+    async def _ensure_overview_indexes(self, conn) -> None:
+        """Ensure range indexes used by the dashboard overview aggregates.
+
+        ``create_all`` skips tables that already exist, so an index added to a
+        shipped table has to be created here too.  The overview reads the
+        legacy per-turn table through the ``chat_usage`` union: that arm pins
+        ``agent_type = 'internal'`` and the query window ranges over
+        ``created_at``, which the single-column ``ix_provider_stats_agent_type``
+        could not serve (every row matched ``agent_type`` and the range fell
+        back to a scan).  The other overview sources are already covered:
+        ``chat_request_stats.created_at`` (indexed), ``fact_events (kind, ts)``
+        (indexed) and the ``platform_stats`` / ``reply_guard_stats`` unique
+        constraints, which lead with ``timestamp``.
+
+        Args:
+            conn: Initialization transaction.
+        """
+        await conn.execute(
+            text(
+                "CREATE INDEX IF NOT EXISTS ix_provider_stats_agent_type_created_at "
+                "ON provider_stats (agent_type, created_at)"
             )
         )
 

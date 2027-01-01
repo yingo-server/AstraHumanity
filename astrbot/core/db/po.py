@@ -145,6 +145,17 @@ class ProviderStat(TimestampMixin, SQLModel, table=True):
     end_time: float = Field(default=0.0, nullable=False)
     time_to_first_token: float = Field(default=0.0, nullable=False)
 
+    __table_args__ = (
+        # The overview polls read this legacy table through the ``chat_usage``
+        # union: the arm pins ``agent_type = 'internal'`` and the query window
+        # ranges over ``created_at``, so the pair is the only useful prefix.
+        Index(
+            "ix_provider_stats_agent_type_created_at",
+            "agent_type",
+            "created_at",
+        ),
+    )
+
 
 class ChatRequestStat(SQLModel, table=True):
     """Usage reported for one upstream chat request attempt."""
