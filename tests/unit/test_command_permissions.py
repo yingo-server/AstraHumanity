@@ -53,9 +53,6 @@ def _permission_event(group_id, is_admin=False, isolated=False):
 @pytest.mark.parametrize("group_id", ["", None])
 @pytest.mark.parametrize("is_admin", [False, True])
 @pytest.mark.parametrize("isolated", [False, True])
-@pytest.mark.parametrize("group_id", ["", None])
-@pytest.mark.parametrize("is_admin", [False, True])
-@pytest.mark.parametrize("isolated", [False, True])
 def test_group_admin_denied_without_group_context(group_id, is_admin, isolated):
     """GROUP_ADMIN needs a group: private chat (or missing group_id) fails closed."""
     event = _permission_event(group_id, is_admin, isolated)
