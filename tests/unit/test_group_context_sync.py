@@ -301,3 +301,59 @@ async def test_clear_session_drops_injected_ids():
     await gcc._inject_sync_blocks(event, req2)
     assert len(req2.contexts) == 1
     assert "甲说" in req2.contexts[0]["content"]
+
+
+def _long_rows(count: int, chars: int = 500):
+    """Rows whose rendered lines are ~``chars`` CJK tokens each."""
+    return [_row(i, f"标记{i:02d}" + "聊" * (chars - 4)) for i in range(1, count + 1)]
+
+
+def test_fit_sync_lines_drops_oldest_on_token_budget():
+    from astrbot.builtin_stars.astrbot.group_chat_context import (
+        GROUP_SYNC_MAX_TOKENS,
+        _fit_sync_lines,
+    )
+    from astrbot.core.context_budget import estimate_tokens
+
+    lines = [f"第{i}行" + "字" * 200 for i in range(1, 9)]  # ~203 tokens each
+    kept = _fit_sync_lines(lines)
+
+    assert kept, "budget must still admit the newest lines"
+    assert estimate_tokens("\n".join(kept)) <= GROUP_SYNC_MAX_TOKENS
+    assert kept[0] != lines[0] and kept[-1] == lines[-1]
+    assert lines[0] not in kept
+    # Lines stay contiguous and ordered: a suffix of the input.
+    assert kept == lines[len(lines) - len(kept) :]
+
+
+@pytest.mark.asyncio
+async def test_hot_sync_block_is_bounded_by_token_budget_not_characters():
+    from astrbot.builtin_stars.astrbot.group_chat_context import (
+        GROUP_SYNC_FOOTER,
+        GROUP_SYNC_MAX_TOKENS,
+    )
+    from astrbot.core.context_budget import estimate_tokens
+
+    rows = _long_rows(10, chars=500)  # 10 x ~500 CJK tokens >> 1600 budget
+    gcc, _, _ = _make_gcc(
+        rows=rows,
+        overrides={
+            "group_sync_cold_enable": False,
+            "group_sync_scene": False,
+        },
+    )
+    event, _ = _make_event()
+    req = ProviderRequest(prompt="hi")
+
+    await gcc._inject_sync_blocks(event, req)
+
+    assert len(req.extra_user_content_parts) == 1
+    block = req.extra_user_content_parts[0].text
+    # The newest rows survive, the oldest ones are dropped.
+    assert "标记10" in block
+    assert "标记09" in block
+    assert "标记01" not in block
+    # Body lines (between header and footer) stay inside the token budget.
+    body = block.split("--- BEGIN GROUP HOT SYNC ---\n", 1)[1]
+    body = body.rsplit(GROUP_SYNC_FOOTER, 1)[0]
+    assert estimate_tokens(body) <= GROUP_SYNC_MAX_TOKENS
