@@ -61,6 +61,16 @@ _LEGACY_PROVIDER_IDENTITY_FIELDS = {
     "provider_source_id",
     "model_config",
 }
+# Legacy provider_ltm_settings switch -> newhuman.group_sync key.
+_LEGACY_GROUP_SYNC_KEY_MAP = {
+    "enable": "group_sync_enable",
+    "hot_enable": "group_sync_hot_enable",
+    "hot_cnt": "group_sync_hot_cnt",
+    "hot_min_gap_sec": "group_sync_hot_min_gap_sec",
+    "cold_enable": "group_sync_cold_enable",
+    "cold_cnt": "group_sync_cold_cnt",
+    "cold_interval_sec": "group_sync_cold_interval_sec",
+}
 
 
 def _get_effective_provider_map(config: object) -> dict[str, dict[str, Any]]:
@@ -305,6 +315,104 @@ def _migrate_agent_runner_config(
     return changed
 
 
+def _coerce_legacy_group_sync_value(
+    old_key: str,
+    key: str,
+    value: object,
+    default: Any,
+) -> Any:
+    """Validate one legacy group_sync value against the new key type.
+
+    Args:
+        old_key: Legacy key name under provider_ltm_settings.
+        key: Destination key name under newhuman.group_sync.
+        value: Legacy value stored in the configuration.
+        default: Default value of the destination key, used as type template.
+
+    Returns:
+        The legacy value when it is usable, otherwise None.
+    """
+    if isinstance(default, bool):
+        if isinstance(value, bool):
+            return value
+    elif isinstance(default, int):
+        if isinstance(value, int) and not isinstance(value, bool):
+            return value
+    elif value is not None:
+        return value
+    logger.warning(
+        "Skipped invalid legacy setting provider_ltm_settings.%s "
+        "while migrating newhuman.group_sync.%s",
+        old_key,
+        key,
+    )
+    return None
+
+
+def _migrate_group_sync_config(config: dict[str, Any]) -> bool:
+    """Move legacy group_sync switches into the newhuman.group_sync namespace.
+
+    Migration marker is key presence, matching the other presence-based
+    migrations in this module: a key is only written while it is missing from
+    newhuman.group_sync, so a second run on migrated data changes nothing. The
+    legacy provider_ltm_settings keys are kept untouched.
+
+    Args:
+        config: Mutable AstrBot configuration loaded from disk.
+
+    Returns:
+        Whether the configuration changed.
+    """
+    from astrbot.core.config.default import DEFAULT_CONFIG
+
+    legacy_settings = config.get("provider_ltm_settings")
+    if not isinstance(legacy_settings, dict):
+        return False
+    if not any(
+        old_key in legacy_settings for old_key in _LEGACY_GROUP_SYNC_KEY_MAP.values()
+    ):
+        # Nothing to migrate: leave configurations without legacy keys untouched.
+        return False
+
+    newhuman = config.get("newhuman")
+    if newhuman is None:
+        newhuman = {}
+        config["newhuman"] = newhuman
+        changed = True
+    elif isinstance(newhuman, dict):
+        changed = False
+    else:
+        logger.warning(
+            "Skipped legacy group_sync migration: newhuman configuration is not an object"
+        )
+        return False
+
+    group_sync = newhuman.get("group_sync")
+    if not isinstance(group_sync, dict):
+        group_sync = {}
+        newhuman["group_sync"] = group_sync
+        changed = True
+
+    defaults = copy.deepcopy(DEFAULT_CONFIG["newhuman"]["group_sync"])
+    for key, old_key in _LEGACY_GROUP_SYNC_KEY_MAP.items():
+        if key in group_sync:
+            # Once a key exists the new namespace is authoritative.
+            continue
+        default = defaults.get(key)
+        value = _coerce_legacy_group_sync_value(
+            old_key, key, legacy_settings.get(old_key), default
+        )
+        group_sync[key] = default if value is None else value
+        changed = True
+
+    if changed:
+        logger.info(
+            "Migrated legacy provider_ltm_settings group_sync settings into "
+            "newhuman.group_sync"
+        )
+    return changed
+
+
 def migrate_config_on_load(config: dict[str, Any], config_path: Path) -> bool:
     """Run core configuration migrations before integrity cleanup.
 
@@ -517,6 +625,8 @@ def migrate_config_on_load(config: dict[str, Any], config_path: Path) -> bool:
         if config.get("config_version") != 7:
             config["config_version"] = 7
             changed = True
+    if _migrate_group_sync_config(config):
+        changed = True
     platforms = config.get("platform")
     if isinstance(platforms, list):
         for platform_config in platforms:
