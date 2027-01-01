@@ -169,3 +169,15 @@ CI 工作流 `.github/workflows/android-manager.yml`（路径触发：`manager/*
 
 - 架构变更时更新 `ARCHITECTURE.md`；工程流程变更时更新 `ENGINEERING.md`；动态人格模型变更时更新 `NEWHUMAN.md`；品牌变更时更新 `brand/BRAND.md`；每次合并后在根目录 `CHANGELOG.md` 按日期/主题补一行（标注 PR 号）。
 - 本仓库不保留上游 AstrBot 的旧文档站/旧更新日志/旧多语言 README；如需查阅上游文档请访问上游仓库。
+
+### 3.4 本地运行测试
+
+```bash
+scripts/run_tests_local.sh            # 只跑轻量集合，不安装任何东西
+scripts/run_tests_local.sh --install  # 需要时先装 pytest / pytest-asyncio / aiosqlite
+```
+
+- 脚本固定 `TZ=UTC`：沙箱若导出 `TZ=LCL-8`，`tzlocal`（APScheduler / cron manager 使用）会抛 `ZoneInfoNotFoundError: tzlocal() does not support non-zoneinfo timezones like LCL-8`。
+- 不需要完整依赖即可运行：`tests/newhuman`（纯动态人格层，CI 必跑）与 `tests/unit/test_context_budget.py` 等不触达 `mcp` 的单元测试；`test_fact_ledger.py` / `test_reply_guard.py` / `test_group_transcript.py` / `test_session_identity.py` 在缺少 `mcp` 时会在收集阶段失败，脚本用 `--continue-on-collection-errors` 跳过。
+- 其余 `tests/unit`、`tests/test_*` 需要完整依赖，交给 `full-verification.yml` 的 CI 矩阵。
+- `pyproject.toml` 已显式声明 `asyncio_default_fixture_loop_scope = "module"`（与既有行为一致、消除 `PytestDeprecationWarning`）；若改为 `function`，所有 module/session 作用域的 async fixture 必须同时声明匹配的 `loop_scope`。

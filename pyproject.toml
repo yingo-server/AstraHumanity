@@ -124,6 +124,14 @@ ignore = [
   "UP046",   # Preserve shared TypeVars and generic class definitions in the plugin API.
 ]
 
+[tool.pytest.ini_options]
+# Silences pytest-asyncio's PytestDeprecationWarning: the option defaults to
+# the fixture scope unless declared.  "module" matches today's effective
+# behaviour (module-scoped async fixtures work without extra annotations);
+# "function" would require every module/session-scoped async fixture to add
+# loop_scope=..., which several existing fixtures do not.
+asyncio_default_fixture_loop_scope = "module"
+
 [tool.pyright]
 typeCheckingMode = "basic"
 pythonVersion = "3.12"
