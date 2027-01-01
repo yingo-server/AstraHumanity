@@ -1042,3 +1042,52 @@ class TestAstrBotCoreLifecycleLoadPipelineScheduler:
 
         with pytest.raises(ValueError, match="配置文件 .* 不存在"):
             await lifecycle.reload_pipeline_scheduler("nonexistent")
+
+
+class TestFactsRetentionDays:
+    """``_facts_retention_days`` falls back to the documented 30-day default."""
+
+    @staticmethod
+    def _lifecycle(default_conf) -> AstrBotCoreLifecycle:
+        lifecycle = AstrBotCoreLifecycle.__new__(AstrBotCoreLifecycle)
+        lifecycle.astrbot_config_mgr = SimpleNamespace(default_conf=default_conf)
+        return lifecycle
+
+    def test_missing_key_defaults_to_thirty_days(self):
+        lifecycle = self._lifecycle({"newhuman": {}})
+
+        assert lifecycle._facts_retention_days() == 30
+
+    def test_missing_newhuman_section_defaults_to_thirty_days(self):
+        lifecycle = self._lifecycle({})
+
+        assert lifecycle._facts_retention_days() == 30
+
+    def test_default_matches_shipped_default_config(self):
+        from astrbot.core.config.default import DEFAULT_CONFIG
+        from astrbot.core.fact_ledger import DEFAULT_FACTS_RETENTION_DAYS
+
+        assert (
+            DEFAULT_CONFIG["newhuman"]["facts_retention_days"]
+            == DEFAULT_FACTS_RETENTION_DAYS
+            == 30
+        )
+
+    def test_explicit_zero_still_disables_cleanup(self):
+        lifecycle = self._lifecycle({"newhuman": {"facts_retention_days": 0}})
+
+        assert lifecycle._facts_retention_days() == 0
+
+    def test_explicit_positive_value_is_honoured(self):
+        lifecycle = self._lifecycle({"newhuman": {"facts_retention_days": 7}})
+
+        assert lifecycle._facts_retention_days() == 7
+
+    def test_unreadable_config_defaults_to_thirty_days(self):
+        class _ExplodingConf(dict):
+            def get(self, *args, **kwargs):  # pragma: no cover - exercised
+                raise RuntimeError("config unavailable")
+
+        lifecycle = self._lifecycle(_ExplodingConf())
+
+        assert lifecycle._facts_retention_days() == 30
