@@ -24,6 +24,7 @@ Explicit ``refuse`` verdicts from a *successful* review are unaffected.
 from __future__ import annotations
 
 import asyncio
+import re
 from collections.abc import Awaitable, Callable
 from typing import Any
 
@@ -60,9 +61,63 @@ REPAIR_SYSTEM_PROMPT = """你是人格回复改写器。
 MAX_REVIEW_SEGMENTS = 8
 POSTPROCESS_MAX_ATTEMPTS = 2
 
+
+class _SkipReview(Exception):
+    """Internal marker: candidate already decided (e.g. echo of user input)."""
+
+
 #: Bounds for the review context (the session's recent main-conversation turns).
 REVIEW_CONTEXT_MAX_MESSAGES = 12
 REVIEW_CONTEXT_MAX_CHARS = 6000
+
+
+_SENT_SPLIT = re.compile(r"(?<=[。！？!?；;\n])")
+_STRIP_RE = re.compile(r"[\s\W_]+", re.UNICODE)
+
+
+def _norm_text(text: str) -> str:
+    return _STRIP_RE.sub("", (text or "")).lower()
+
+
+def _collapse_repeated_text(text: str) -> str:
+    """Collapse immediately repeated sentences or whole-reply duplication."""
+    stripped = (text or "").strip()
+    if not stripped:
+        return text
+    if len(_norm_text(stripped)) >= 8:
+        for cut in range(2, min(80, len(stripped) // 2) + 1):
+            head = stripped[: len(stripped) - cut]
+            tail = stripped[len(stripped) - cut :]
+            if _norm_text(head) and _norm_text(head) == _norm_text(tail):
+                stripped = head.strip()
+                break
+    if len(stripped) > 300:
+        # Long replies may legitimately repeat short beats; only the whole-reply
+        # duplication check above applies to them.
+        return stripped
+    parts = [seg for seg in _SENT_SPLIT.split(stripped) if seg.strip()]
+    out: list[str] = []
+    last_norm = ""
+    for seg in parts:
+        norm_seg = _norm_text(seg)
+        if norm_seg and norm_seg == last_norm:
+            continue
+        out.append(seg)
+        last_norm = norm_seg
+    collapsed = "".join(out).strip()
+    return collapsed or stripped
+
+
+def _looks_like_echo(candidate: str, user_text: str) -> bool:
+    """Detect a reply that merely parrots the user's message back."""
+    cand = _norm_text(candidate)
+    user = _norm_text(user_text)
+    if len(cand) < 8 or len(user) < 8:
+        return False
+    if cand == user:
+        return True
+    # The reply is a verbatim chunk of the user's message (e.g. quoting it back).
+    return cand in user and len(cand) >= len(user) * 0.6
 
 
 def _build_review_context(event: Any, req: Any = None) -> str:
@@ -412,9 +467,25 @@ async def postprocess_agent_response(
     if event is None:
         return _refuse(llm_response, "no event context", event)
 
+    cleaned = _collapse_repeated_text(candidate)
+    if cleaned != candidate:
+        candidate = cleaned
+        llm_response.completion_text = candidate
+
     review_context = _build_review_context(
         event, req=getattr(agent_ctx, "provider_request", None)
     )
+    user_text = ""
+    try:
+        _preq = getattr(agent_ctx, "provider_request", None) or event.get_extra(
+            "provider_request"
+        )
+        if _preq is not None and isinstance(getattr(_preq, "prompt", None), str):
+            user_text = _preq.prompt
+        if not user_text:
+            user_text = event.get_message_str() or ""
+    except Exception:
+        user_text = ""
     umo = getattr(event, "unified_msg_origin", "") or ""
     try:
         platform_name = (
@@ -546,7 +617,10 @@ async def postprocess_agent_response(
             Decision.REFUSE, "", "postprocess failure", parsed=False
         )
 
+    result: PostprocessResult | None = None
     try:
+        if _looks_like_echo(candidate, user_text):
+            raise _SkipReview
         segments = _split_review_segments(
             candidate, MAX_CANDIDATE_CHARS, pp_max_segments
         )
@@ -601,12 +675,19 @@ async def postprocess_agent_response(
                     "".join(reviewed_parts) if changed else candidate,
                     "; ".join(reasons),
                 )
+    except _SkipReview:
+        logger.info("newhuman postprocess: candidate echoes the user message")
+        result = PostprocessResult(Decision.REFUSE, "", "echo of user message")
     except Exception:
         logger.warning("newhuman postprocess: review failed", exc_info=True)
         return _reviewer_unavailable(
             pp_settings, llm_response, candidate, "postprocess failure", event
         )
 
+    if result is None:
+        result = PostprocessResult(
+            Decision.REFUSE, "", "postprocess failure", parsed=False
+        )
     if result.decision is Decision.REFUSE and not result.parsed:
         # The reviewer failed (error / unparsable) rather than judging the
         # persona: apply the configured failure policy.

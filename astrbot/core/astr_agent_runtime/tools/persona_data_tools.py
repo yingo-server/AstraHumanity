@@ -16,7 +16,7 @@ from astrbot import logger
 from astrbot.core.agent.run_context import ContextWrapper
 from astrbot.core.agent.tool import FunctionTool, ToolExecResult
 from astrbot.core.astr_agent_runtime.context import AstrAgentContext
-from astrbot.core.newhuman.service import DEFAULT_PERSONA_ID
+from astrbot.core.persona_contract import DEFAULT_PERSONA_ID
 
 _MAX_ITEMS = 20
 _MAX_CHARS = 2000
