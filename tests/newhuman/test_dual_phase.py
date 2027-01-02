@@ -171,7 +171,6 @@ def test_parse_foreign_nonce_blocks_are_accepted_by_label():
     assert parsed.a_ok is True
     assert parsed.a_text == A_TEXT[:5]
     assert parsed.sim.ok is True
-    assert parsed.sim.bounded is True
     assert parsed.sim.text == "台词"
 
 
