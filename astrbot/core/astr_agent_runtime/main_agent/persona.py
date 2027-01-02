@@ -163,6 +163,19 @@ async def apply_persona(
             prefix_turns.extend(begin_dialogs)
         if prefix_turns:
             req.contexts[:0] = prefix_turns
+            # Tell the deterministic publish gate what context this turn saw,
+            # so an echo of it can be withheld (G1-b).
+            try:
+                event.set_extra(
+                    "_publish_gate_context_lines",
+                    [
+                        str(t.get("content") or "")
+                        for t in prefix_turns
+                        if isinstance(t, dict) and t.get("content")
+                    ],
+                )
+            except Exception:
+                pass
     elif (
         use_webchat_special_default
         and event.get_extra("enable_default_system_prompt") is not False
