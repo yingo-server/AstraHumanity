@@ -149,7 +149,8 @@ DEFAULT_CONFIG = {
     "provider_sources": [],  # provider sources
     "provider": [],  # models from provider_sources
     "newhuman": {
-        "chat_context_mode": "memory",
+        # Safe default: the legacy rendered system prompt (unchanged behaviour).
+        "chat_context_mode": "prompt",
         "creation": {"provider_id": "", "timeout_seconds": 60},
         "summary": {"provider_id": "", "timeout_seconds": 0},
         "postprocess": {
@@ -158,8 +159,13 @@ DEFAULT_CONFIG = {
             "timeout_seconds": 20,
             "max_attempts": 2,
             "max_review_segments": 8,
-            "on_error": "pass",
+            # Gate G2 is fail-closed: only "refuse" is honoured.
+            "on_error": "refuse",
         },
+        # Gate G2 (spec v2 §5.3): independent reviewer provider list.
+        "gate": {"llm": {"enabled": False, "provider_ids": []}},
+        # Announcement-level kill switch for simulated lines.
+        "simulation": {"enabled": False},
         "group_sync": {
             "enable": True,
             "scene_injection": True,
@@ -3998,8 +4004,8 @@ CONFIG_METADATA_3 = {
                     "newhuman.postprocess.on_error": {
                         "description": "审查失败时的处理方式",
                         "type": "string",
-                        "options": ["pass", "refuse"],
-                        "hint": "审查模型超时或报错时：pass 照常发送原回复，refuse 拒发（保持严格模式）。",
+                        "options": ["refuse", "pass"],
+                        "hint": "审查模型不可用、超时或返回无法解析时一律拒发（fail-closed）。refuse 为唯一生效值；pass 仅为兼容旧配置保留，填 pass 也只按 refuse 处理并记一条告警。",
                         "condition": {
                             "newhuman.postprocess.enable": True,
                         },
@@ -4007,8 +4013,8 @@ CONFIG_METADATA_3 = {
                     "newhuman.chat_context_mode": {
                         "description": "人格进入聊天上下文的方式",
                         "type": "string",
-                        "options": ["memory", "prompt"],
-                        "hint": "memory（默认）：人格对话记录作为同一窗口的前文回放，系统提示词只留舞台说明；prompt：旧行为，把人格整段渲染进系统提示词。",
+                        "options": ["prompt", "memory", "dual_phase"],
+                        "hint": "prompt（默认，安全值）：旧行为，把人格整段渲染进系统提示词；memory：人格对话记录作为同一窗口的前文回放，系统提示词只留舞台说明；dual_phase：双阶段，先渲染人格阶段说明再在对话中推进当前场景，兼顾两者。",
                     },
                     "newhuman.reply_guard.enable": {
                         "description": "启用出站回复守卫",
@@ -4080,6 +4086,29 @@ CONFIG_METADATA_3 = {
                             "newhuman.group_sync.enable": True,
                             "newhuman.group_sync.cold_enable": True,
                         },
+                    },
+                    "newhuman.gate.llm.enabled": {
+                        "description": "复核门使用独立模型列表",
+                        "type": "bool",
+                        "hint": "开启后 LLM 复核门（G2）只使用下面列出的独立模型，绝不借用对话模型；列表里一个都不可用时直接拒发并记一条 gate_degraded 事实。关闭时沿用旧的单个审查模型设置。",
+                        "condition": {
+                            "newhuman.postprocess.enable": True,
+                        },
+                    },
+                    "newhuman.gate.llm.provider_ids": {
+                        "description": "复核门独立模型列表",
+                        "type": "list",
+                        "items": {"type": "string"},
+                        "_special": "select_providers",
+                        "hint": "按顺序尝试的审查模型；前一个不存在或调用失败时自动换下一个，全部失败则拒发并记 gate_degraded 事实。留空时退回“人格审查模型”单值设置。",
+                        "condition": {
+                            "newhuman.postprocess.enable": True,
+                        },
+                    },
+                    "newhuman.simulation.enabled": {
+                        "description": "启用模拟台词",
+                        "type": "bool",
+                        "hint": "公告级总开关（kill switch）：关闭时任何会话都不会输出模拟台词，默认关闭。",
                     },
                     "newhuman.facts_retention_days": {
                         "description": "事实账本保留天数",

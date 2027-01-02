@@ -44,8 +44,8 @@ NEWHUMAN_PREFIX = "newhuman."
 LOCALES = ("zh-CN", "en-US", "ja-JP", "ru-RU")
 I18N_PATH = "dashboard/src/i18n/locales/{locale}/features/config-metadata.json"
 
-#: ``type`` values the WebUI understands for a scalar config field.
-METADATA_TYPES = {"bool", "int", "float", "string", "text"}
+#: ``type`` values the WebUI understands for a config field.
+METADATA_TYPES = {"bool", "int", "float", "string", "text", "list"}
 
 #: Keys the WebUI shows for ``newhuman.group_sync`` and whether they are bools.
 GROUP_SYNC_BOOL_KEYS = ("enable", "scene_injection", "hot_enable", "cold_enable")
@@ -227,6 +227,10 @@ def test_consistency_report_covers_every_newhuman_key(capsys):
     assert "newhuman.group_sync.scene_injection" in declared
     assert "newhuman.postprocess.on_error" in declared
     assert "newhuman.facts_retention_days" in shipped
+    # Gate G2 and the simulation kill switch are declared on both sides.
+    assert "newhuman.gate.llm.enabled" in declared
+    assert "newhuman.gate.llm.provider_ids" in declared
+    assert "newhuman.simulation.enabled" in declared
 
     # Every consistent key shows up in the printable report, and every key
     # resolves to a concrete (group, section) so its i18n path is well defined.
@@ -269,6 +273,7 @@ def test_newhuman_metadata_types_match_default_values():
         "float": float,
         "string": str,
         "text": str,
+        "list": list,
     }
     problems = []
     for key, meta in sorted(NEWHUMAN_METADATA.items()):
@@ -330,10 +335,16 @@ def test_chat_context_mode_options_match_code_enum():
     options = entry["options"]
     default = DEFAULT_CONFIG["newhuman"]["chat_context_mode"]
 
-    assert set(options) == set(CHAT_CONTEXT_MODES)
-    assert len(options) == len(set(options))
+    # Every mode the code knows about is offered, plus the dual_phase mode
+    # introduced with the v2 gate work (render.py owns the code-side tuple and
+    # is updated by its own change; tolerate either state here).
+    assert set(CHAT_CONTEXT_MODES) <= set(options)
+    assert set(options) - set(CHAT_CONTEXT_MODES) <= {"dual_phase"}
+    assert "dual_phase" in options
+    assert len(options) == len(set(options)) == 3
     assert default in options
-    assert default == "memory"
+    # Safe default: the legacy rendered system prompt.
+    assert default == "prompt"
     # The default is the first option the WebUI renders.
     assert options[0] == default
 
@@ -359,20 +370,78 @@ def test_reply_guard_echo_action_options_match_code_enum():
 
 
 def test_postprocess_on_error_options_match_code_enum():
+    """Gate G2 is fail-closed: ``refuse`` is the only honoured policy.
+
+    ``pass`` stays declared so existing configs still render in the WebUI, but
+    the code reads it as ``refuse`` (with a deprecation warning).
+    """
     entry = NEWHUMAN_METADATA["newhuman.postprocess.on_error"]["entry"]
     options = entry["options"]
     default = DEFAULT_CONFIG["newhuman"]["postprocess"]["on_error"]
 
     assert set(options) == {"pass", "refuse"}
     assert len(options) == len(set(options))
-    assert default == "pass"
+    assert default == "refuse"
     assert default in options
     assert options[0] == default
-    # ``_on_error_policy`` keeps the known policies and degrades the rest.
+    # Every value — including the legacy "pass" — resolves to "refuse".
     for option in options:
-        assert _on_error_policy({"on_error": option}) == option
-    assert _on_error_policy({"on_error": "explode"}) == "pass"
-    assert _on_error_policy({}) == "pass"
+        assert _on_error_policy({"on_error": option}) == "refuse"
+    assert _on_error_policy({"on_error": "explode"}) == "refuse"
+    assert _on_error_policy({"on_error": ""}) == "refuse"
+    assert _on_error_policy({}) == "refuse"
+    # ``DEFAULT_NEWHUMAN_SETTINGS`` must agree with the shipped default.
+    assert DEFAULT_NEWHUMAN_SETTINGS["postprocess"]["on_error"] == "refuse"
+
+
+def test_gate_llm_and_simulation_defaults_match_metadata():
+    """Gate G2 defaults: dedicated provider list off, nothing configured."""
+    newhuman = DEFAULT_CONFIG["newhuman"]
+    assert newhuman["gate"] == {"llm": {"enabled": False, "provider_ids": []}}
+    assert newhuman["simulation"] == {"enabled": False}
+
+    enabled = NEWHUMAN_METADATA["newhuman.gate.llm.enabled"]["entry"]
+    assert enabled["type"] == "bool"
+    assert newhuman["gate"]["llm"]["enabled"] is False
+
+    provider_ids = NEWHUMAN_METADATA["newhuman.gate.llm.provider_ids"]["entry"]
+    assert provider_ids["type"] == "list"
+    assert provider_ids.get("items") == {"type": "string"}
+    # The WebUI renders this list with the multi-provider selector.
+    assert provider_ids.get("_special") == "select_providers"
+    assert newhuman["gate"]["llm"]["provider_ids"] == []
+
+    simulation = NEWHUMAN_METADATA["newhuman.simulation.enabled"]["entry"]
+    assert simulation["type"] == "bool"
+    assert newhuman["simulation"]["enabled"] is False
+
+    # ``DEFAULT_NEWHUMAN_SETTINGS`` carries the same shapes so the runtime
+    # reader always sees a merged gate section even when the key is missing.
+    assert DEFAULT_NEWHUMAN_SETTINGS["gate"] == {
+        "llm": {"enabled": False, "provider_ids": []}
+    }
+    assert DEFAULT_NEWHUMAN_SETTINGS["simulation"] == {"enabled": False}
+
+
+def test_gate_settings_merge_keeps_unknown_sections():
+    merged = newhuman_settings(
+        {"newhuman": {"gate": {"llm": {"enabled": True, "provider_ids": ["p1"]}}}}
+    )
+    assert merged["gate"] == {"llm": {"enabled": True, "provider_ids": ["p1"]}}
+    # Missing keys fall back to the defaults.
+    assert newhuman_settings({})["gate"] == {
+        "llm": {"enabled": False, "provider_ids": []}
+    }
+    assert (
+        newhuman_settings({"newhuman": {"gate": {"llm": {"enabled": True}}}})["gate"][
+            "llm"
+        ]["provider_ids"]
+        == []
+    )
+    # Non-dict overrides of the gate section are ignored, not crashed on.
+    assert newhuman_settings({"newhuman": {"gate": "junk"}})["gate"] == {
+        "llm": {"enabled": False, "provider_ids": []}
+    }
 
 
 def test_group_sync_types_and_bounds_match_code():

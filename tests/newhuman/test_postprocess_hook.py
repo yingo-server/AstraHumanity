@@ -294,8 +294,8 @@ async def test_fail_closed_paths(tmp_path):
     assert provider.calls == 0
 
 
-async def test_on_error_default_degrades_to_pass(tmp_path):
-    """By default a reviewer outage must not swallow the reply."""
+async def test_on_error_default_is_fail_closed(tmp_path):
+    """Gate G2: a reviewer outage must refuse, never release unchecked text."""
     service = await _service_with_persona(tmp_path)
     await service.ensure_default()
 
@@ -315,8 +315,42 @@ async def test_on_error_default_degrades_to_pass(tmp_path):
     res = await postprocess_agent_response(
         _ctx_with(_Mgr(service), _none_provider), resp
     )
-    assert res is not None and res.decision is Decision.PASS
-    assert resp.completion_text == "原文"
+    assert res is not None and res.decision is Decision.REFUSE
+    assert res.parsed is False
+    assert resp.completion_text == ""
+
+
+async def test_on_error_pass_is_treated_as_refuse(tmp_path):
+    """The legacy ``on_error: pass`` value can no longer release a reply."""
+    service = await _service_with_persona(tmp_path)
+    await service.ensure_default()
+
+    class _Mgr:
+        def __init__(self, svc):
+            self.service = svc
+
+        async def resolve_selected_persona(self, *, umo, platform_name):
+            return "p1", {"name": "p1", "prompt": ""}, False
+
+    class _FailingProvider:
+        calls = 0
+
+        async def text_chat(self, prompt=None, system_prompt=None, **_):
+            self.calls += 1
+            return SimpleNamespace(role="err", completion_text="")
+
+    provider = _FailingProvider()
+
+    async def getter(umo):
+        return provider
+
+    resp = SimpleNamespace(completion_text="原文", result_chain=None)
+    res = await postprocess_agent_response(
+        _ctx_with(_Mgr(service), getter, {"on_error": "pass"}), resp
+    )
+    assert res is not None and res.decision is Decision.REFUSE
+    assert resp.completion_text == ""
+    assert provider.calls >= 1
 
 
 async def test_unknown_persona_id_falls_back_to_default(tmp_path):

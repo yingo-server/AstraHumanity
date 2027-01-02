@@ -26,7 +26,8 @@ def _gcc(cfg):
 
 def test_default_config_exposes_newhuman_runtime_namespaces():
     nh = DEFAULT_CONFIG["newhuman"]
-    assert nh["chat_context_mode"] == "memory"
+    # Safe default: the legacy rendered system prompt (v2 gate batch).
+    assert nh["chat_context_mode"] == "prompt"
     assert nh["group_sync"] == {
         "enable": True,
         "scene_injection": True,
@@ -38,6 +39,10 @@ def test_default_config_exposes_newhuman_runtime_namespaces():
         "cold_interval_sec": DEFAULT_GROUP_SYNC_COLD_INTERVAL_SEC,
     }
     assert nh["reply_guard"] == {"enable": True, "echo_action": "pass"}
+    # Gate G2 defaults: no dedicated reviewer list, fail-closed policy.
+    assert nh["postprocess"]["on_error"] == "refuse"
+    assert nh["gate"] == {"llm": {"enabled": False, "provider_ids": []}}
+    assert nh["simulation"] == {"enabled": False}
 
 
 def test_sync_cfg_reads_newhuman_group_sync_namespace():
