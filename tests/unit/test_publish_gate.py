@@ -142,10 +142,11 @@ def test_whole_group_chat_paste_is_withheld():
     assert decision.rule == RULE_ECHO_CONTEXT
 
 
-def test_exact_echo_of_user_message_is_withheld():
+def test_exact_echo_of_user_message_is_left_to_the_echo_rule():
+    """Echoing the user is governed by the guard's echo rule, not by G1."""
     decision = evaluate_publish_gate("在吗", user_text="在吗？")
-    assert decision.decision == DECISION_WITHHOLD
-    assert decision.rule == RULE_ECHO_CONTEXT
+    assert decision.decision == DECISION_RELEASE
+    assert decision.rule == RULE_PASS
 
 
 def test_short_reply_is_not_fuzzy_matched_against_context():

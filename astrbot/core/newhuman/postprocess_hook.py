@@ -215,18 +215,22 @@ async def _record_gate_fact(
     if db_helper is None:
         return
     try:
-        from astrbot.core.fact_ledger import build_fact, record_fact
-
-        fields = build_fact(
-            kind=kind,
-            event=event,
-            action=action,
-            reason=_safe_reason(reason, 240) or None,
-            stage=GATE_LLM_STAGE,
-            trust="system",
-            payload=payload,
-        )
-        await record_fact(db_helper, **fields)
+        # Build the row here instead of importing the host fact_ledger: the
+        # newhuman layer must stay importable without the host (mcp, etc.).
+        fields: dict[str, Any] = {
+            "kind": kind,
+            "action": action,
+            "stage": GATE_LLM_STAGE,
+            "trust": "system",
+            "payload": payload,
+        }
+        umo = getattr(event, "unified_msg_origin", None) if event is not None else None
+        if umo:
+            fields["umo"] = str(umo)
+        clipped = _safe_reason(reason, 240)
+        if clipped:
+            fields["reason"] = clipped
+        await db_helper.insert_fact_event(**fields)
     except Exception:
         logger.debug("newhuman gate fact write failed (kind=%s)", kind, exc_info=True)
 

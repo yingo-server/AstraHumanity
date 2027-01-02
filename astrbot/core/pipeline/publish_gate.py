@@ -213,9 +213,10 @@ def evaluate_publish_gate(
         norm_line = _normalized_or_none(line)
         if norm_line:
             sources.append((f"context[{idx}]", norm_line))
-    user_norm = _normalized_or_none(user_text or "")
-    if user_norm:
-        sources.append(("user", user_norm))
+    # ``user_text`` is deliberately NOT part of the corpus: echoing the user
+    # message is owned by the reply guard's echo rule and its ``echo_action``
+    # switch (pass/drop).  Withholding it here unconditionally would silently
+    # override that switch.
 
     cand = _norm(raw)
     if cand:
@@ -229,7 +230,7 @@ def evaluate_publish_gate(
         cand_grams = _grams(cand)
         if len(cand) >= 8 and cand_grams:
             for label, norm_src in sources:
-                if label == "user" or len(norm_src) < 8:
+                if len(norm_src) < 8:
                     continue
                 src_grams = _grams(norm_src)
                 if not src_grams:
