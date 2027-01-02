@@ -19,6 +19,7 @@ without a host.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
 from astrbot.core.sim_boundary import (
@@ -33,6 +34,12 @@ A_BOUNDARY_SUFFIX = ">>>"
 
 #: Meta markers a persona digest must never carry (that would be prompt leakage).
 A_META_MARKERS = ("【舞台说明】", "【输出格式】")
+
+#: Nonce-tolerant block patterns: real models often invent their own nonce.
+_GENERIC_A = re.compile(r"<<<A:[^>]*>>>(.*?)<<<END:[^>]*>>>", re.S)
+_GENERIC_SIM = re.compile(r"<<<SIM:[^>]*>>>(.*?)<<<END:[^>]*>>>", re.S)
+_GENERIC_A_OPEN = re.compile(r"<<<A:[^>]*>>>")
+_GENERIC_SIM_OPEN = re.compile(r"<<<SIM:[^>]*>>>")
 
 
 def a_begin_marker(nonce: str) -> str:
@@ -86,7 +93,17 @@ def _locate_a(text: str, nonce: str) -> tuple[bool, str, str, int]:
     begin, end = a_begin_marker(nonce), end_marker(nonce)
     start = text.find(begin)
     if start < 0:
-        return False, "", "unbounded", 0
+        # Nonce-tolerant fallback: accept a labelled block with any nonce.
+        m = _GENERIC_A.search(text)
+        if m is None:
+            return False, "", "unbounded", 0
+        inner = m.group(1).strip()
+        tail = m.end()
+        if not inner:
+            return False, "", "empty", tail
+        if any(marker in inner for marker in A_META_MARKERS):
+            return False, "", "meta_leak", tail
+        return True, inner, "", tail
     stop = text.find(end, start + len(begin))
     if stop < 0:
         return False, "", "unbounded", start + len(begin)
@@ -123,6 +140,19 @@ def parse_dual_phase_output(raw: object, nonce: str | None) -> DualPhaseParse:
         # The utterance was written before the digest: broken order, unusable.
         sim = SimExtraction(False, "", "order", bounded=False)
     else:
-        sim = extract_simulated_line(text[tail_start:], nonce)
+        ga = _GENERIC_A_OPEN.search(text)
+        gs = _GENERIC_SIM_OPEN.search(text)
+        if ga is not None and gs is not None and gs.start() < ga.start():
+            sim = SimExtraction(False, "", "order", bounded=False)
+        else:
+            sim = extract_simulated_line(text[tail_start:], nonce)
+            if not sim.ok and sim.reason in ("unbounded", "empty"):
+                # Nonce-tolerant fallback: a labelled SIM block with any nonce,
+                # scanned only after the A block.
+                m = _GENERIC_SIM.search(text, tail_start)
+                if m is not None:
+                    inner = m.group(1).strip()
+                    if inner and not any(x in inner for x in A_META_MARKERS):
+                        sim = SimExtraction(True, inner, "", bounded=True)
 
     return DualPhaseParse(a_ok=a_ok, a_text=a_text, a_reason=a_reason, sim=sim)

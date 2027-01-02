@@ -164,13 +164,22 @@ def test_parse_without_nonce_fails_closed():
     assert parsed.sim.ok is False
 
 
-def test_parse_foreign_nonce_blocks_are_ignored():
+def test_parse_foreign_nonce_blocks_are_accepted_by_label():
+    """Models often invent their own nonce; the labelled blocks still parse."""
     raw = _raw(a_text=A_TEXT[:5], sim_text="台词").replace(NONCE, "ffff0000")
     parsed = parse_dual_phase_output(raw, NONCE)
-    assert parsed.a_ok is False
+    assert parsed.a_ok is True
+    assert parsed.a_text == A_TEXT[:5]
     assert parsed.sim.ok is True
-    assert parsed.sim.bounded is False
-    assert parsed.sim.reason == "unbounded"
+    assert parsed.sim.bounded is True
+    assert parsed.sim.text == "台词"
+
+
+def test_parse_foreign_nonce_sim_before_a_is_order_violation():
+    raw = "<<<SIM:ffff>>>>台词<<<END:ffff>>>\n<<<A:ffff>>>>提要<<<END:ffff>>>"
+    parsed = parse_dual_phase_output(raw, NONCE)
+    assert parsed.sim.ok is False
+    assert parsed.sim.reason == "order"
 
 
 # --------------------------------------------------------------------------
