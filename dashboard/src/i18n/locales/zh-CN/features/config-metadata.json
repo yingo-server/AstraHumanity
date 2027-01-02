@@ -299,7 +299,7 @@
           },
           "on_error": {
             "description": "审查失败时的处理方式",
-            "hint": "审查模型超时或报错时：pass 照常发送原回复，refuse 拒发（保持严格模式）。"
+            "hint": "审查模型不可用、超时或返回无法解析时一律拒发（fail-closed）。refuse 为唯一生效值；pass 仅为兼容旧配置保留，填 pass 也只按 refuse 处理并记一条告警。"
           }
         },
         "creation": {
@@ -382,7 +382,25 @@
         },
         "chat_context_mode": {
           "description": "人格进入聊天上下文的方式",
-          "hint": "memory（默认）：人格对话记录作为同一窗口的前文回放，系统提示词只留舞台说明；prompt：旧行为，把人格整段渲染进系统提示词。"
+          "hint": "prompt（默认，安全值）：旧行为，把人格整段渲染进系统提示词；memory：人格对话记录作为同一窗口的前文回放，系统提示词只留舞台说明；dual_phase：双阶段，先渲染人格阶段说明，再在对话里推进当前场景。"
+        },
+        "gate": {
+          "llm": {
+            "enabled": {
+              "description": "复核门使用独立模型列表",
+              "hint": "开启后 LLM 复核门（G2）只使用下面列出的独立模型，绝不借用对话模型；列表里一个都不可用时直接拒发并记一条 gate_degraded 事实。关闭时沿用旧的单个审查模型设置。"
+            },
+            "provider_ids": {
+              "description": "复核门独立模型列表",
+              "hint": "按顺序尝试的审查模型；前一个不存在或调用失败时换下一个，全部失败则拒发并记 gate_degraded 事实。留空时退回“人格审查模型”单值设置。"
+            }
+          }
+        },
+        "simulation": {
+          "enabled": {
+            "description": "启用模拟台词",
+            "hint": "公告级总开关（kill switch）：关闭时任何会话都不会输出模拟台词，默认关闭。"
+          }
         }
       }
     },

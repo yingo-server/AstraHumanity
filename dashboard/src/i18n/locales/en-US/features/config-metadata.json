@@ -299,7 +299,7 @@
           },
           "on_error": {
             "description": "What to do when review fails",
-            "hint": "When the reviewer times out or errors: pass sends the reply unchanged, refuse drops it (strict mode)."
+            "hint": "When the reviewer is unavailable, times out or returns an unparsable verdict, the reply is refused (fail-closed). refuse is the only effective value; pass is kept only for old configurations and is still treated as refuse, with a warning logged."
           }
         },
         "creation": {
@@ -382,7 +382,25 @@
         },
         "chat_context_mode": {
           "description": "How the persona enters the chat context",
-          "hint": "memory (default): the persona dialogue is replayed as prior turns of the same window and the system prompt keeps only the stage instruction; prompt: legacy, the whole persona is rendered into the system prompt."
+          "hint": "prompt (default, safe): legacy behaviour — the whole persona is rendered into the system prompt; memory: the persona dialogue is replayed as prior turns of the same window and the system prompt keeps only the stage instruction; dual_phase: two-stage — render the persona stage instruction first, then advance the current scene inside the dialogue."
+        },
+        "gate": {
+          "llm": {
+            "enabled": {
+              "description": "Use a Dedicated Reviewer Model List",
+              "hint": "When on, the LLM review gate (G2) uses only the dedicated models listed below and never borrows the chat model; if none of them is available the reply is refused and a gate_degraded fact is recorded. When off, the legacy single review model setting applies."
+            },
+            "provider_ids": {
+              "description": "Dedicated Reviewer Models",
+              "hint": "Reviewer models tried in order; a missing or failing one is skipped, and if all fail the reply is refused with a gate_degraded fact. Empty falls back to the single Chat Review Model setting."
+            }
+          }
+        },
+        "simulation": {
+          "enabled": {
+            "description": "Enable Simulated Lines",
+            "hint": "Announcement-level kill switch: when off, no session emits simulated lines. Off by default."
+          }
         }
       }
     },

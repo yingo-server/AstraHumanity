@@ -273,10 +273,12 @@ async def test_webchat_implicit_default_uses_dynamic_default(tmp_path):
     )
     assert persona_id == "default"
     assert persona is not None
-    # Memory mode (the spec): the persona dialogue arrives as prior turns, the
-    # system prompt only carries the stage instruction.
-    assert "说话简短" not in persona["prompt"]
-    assert any("说话简短" in turn["content"] for turn in persona["_chat_memory_turns"])
+    # No chat_context_mode configured -> the shipped default applies, which is
+    # "prompt" (safe default, unchanged legacy behaviour): the persona is
+    # rendered into the system prompt and no memory turns are injected.
+    # Memory mode is covered by the explicit _ModeACM("memory") tests below.
+    assert "说话简短" in persona["prompt"]
+    assert "_chat_memory_turns" not in persona
     assert is_special is False
 
 
