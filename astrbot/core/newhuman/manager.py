@@ -43,10 +43,12 @@ from .prompts import (
     PromptTemplates,
 )
 from .render import (
+    CHAT_CONTEXT_MODE_DUAL_PHASE,
     CHAT_CONTEXT_MODE_MEMORY,
     CHAT_CONTEXT_MODES,
     render_chat_memory_turns,
     render_chat_stage_instruction,
+    render_dual_phase_stage_instruction,
 )
 from .service import (
     DEFAULT_PERSONA_ID,
@@ -940,7 +942,7 @@ class NewPersonaManager:
         return persona_id, persona, use_webchat_special_default
 
     def _chat_context_mode(self, umo: Any = None) -> str:
-        """Which way the persona reaches the chat window: memory | prompt."""
+        """Which way the persona reaches the chat window: memory | prompt | dual_phase."""
         try:
             mode = newhuman_settings(self._config_for(umo)).get("chat_context_mode")
         except Exception:
@@ -954,17 +956,25 @@ class NewPersonaManager:
         """Rewrite a chat persona dict according to ``newhuman.chat_context_mode``.
 
         ``memory`` (default, the spec): the system prompt carries only the stage
-        instruction; A is replayed as prior turns of the same window.  ``prompt``
-        keeps the legacy behaviour (whole persona rendered into the system
-        prompt).  Returns a copy; cached snapshots are not mutated.
+        instruction; A is replayed as prior turns of the same window.
+        ``dual_phase``: same stage instruction plus a two-block output format
+        (``<<<A:nonce>>>`` persona digest first, ``<<<SIM:nonce>>>`` line
+        second, one nonce); the old A is **not** replayed as prior turns, so
+        ``_chat_memory_turns`` is empty and the digest is written by the model
+        in this very completion.  ``prompt`` keeps the legacy behaviour (whole
+        persona rendered into the system prompt).  Returns a copy; cached
+        snapshots are not mutated.
 
-        ``memory`` applies to *every* persona, including ones without an A row
-        (e.g. the built-in system default): the stage instruction is rendered
-        from an empty context there, so the shape of the system prompt never
-        depends on whether A exists or on the store being reachable.
+        ``memory``/``dual_phase`` apply to *every* persona, including ones
+        without an A row (e.g. the built-in system default): the stage
+        instruction is rendered from an empty context there, so the shape of
+        the system prompt never depends on whether A exists or on the store
+        being reachable.
         """
-        if self._chat_context_mode(umo) != CHAT_CONTEXT_MODE_MEMORY:
+        mode = self._chat_context_mode(umo)
+        if mode not in (CHAT_CONTEXT_MODE_MEMORY, CHAT_CONTEXT_MODE_DUAL_PHASE):
             return persona
+        dual_phase = mode == CHAT_CONTEXT_MODE_DUAL_PHASE
         persona_id = persona.get("name") or SYSTEM_DEFAULT_PERSONA_ID
         context = None
         try:
@@ -973,8 +983,9 @@ class NewPersonaManager:
             # A store failure must not silently downgrade the persona back to
             # prompt mode; log it and degrade to the empty memory context.
             logger.warning(
-                "chat_context_mode=memory: failed to load the persona context for "
+                "chat_context_mode=%s: failed to load the persona context for "
                 "%r; degrading to an empty context.",
+                mode,
                 persona_id,
                 exc_info=True,
             )
@@ -987,6 +998,12 @@ class NewPersonaManager:
 
         nonce = new_sim_nonce()
         rewritten = dict(persona)
+        if dual_phase:
+            rewritten["prompt"] = render_dual_phase_stage_instruction(context, nonce)
+            rewritten["_chat_memory_turns"] = []
+            rewritten["_sim_nonce"] = nonce
+            rewritten["_chat_dual_phase"] = True
+            return rewritten
         rewritten["prompt"] = render_chat_stage_instruction(context, sim_nonce=nonce)
         rewritten["_chat_memory_turns"] = render_chat_memory_turns(context)
         rewritten["_sim_nonce"] = nonce

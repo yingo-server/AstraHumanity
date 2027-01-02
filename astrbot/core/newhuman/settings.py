@@ -9,10 +9,11 @@ from typing import Any
 logger = logging.getLogger(__name__)
 
 DEFAULT_NEWHUMAN_SETTINGS: dict[str, Any] = {
-    # How the persona reaches the chat window.  "memory": A is replayed as prior
-    # turns of the same window and the system prompt only carries the stage
-    # instruction (the spec).  "prompt": legacy rendered system prompt.
-    "chat_context_mode": "memory",
+    # How the persona reaches the chat window.  "prompt" (default, safe):
+    # the whole persona is rendered into the system prompt, exactly like the
+    # pre-v2 behaviour.  "memory": A is replayed as prior turns of the same
+    # window and the system prompt only carries the stage instruction.
+    "chat_context_mode": "prompt",
     "creation": {
         "provider_id": "",
         "timeout_seconds": 60,
@@ -28,9 +29,22 @@ DEFAULT_NEWHUMAN_SETTINGS: dict[str, Any] = {
         "max_attempts": 2,
         "max_review_segments": 8,
         # Failure policy when the reviewer itself cannot answer (timeout,
-        # provider error, unparsable verdict): "pass" degrades to sending the
-        # candidate unchanged; "refuse" keeps the strict fail-closed behaviour.
-        "on_error": "pass",
+        # provider error, unparsable verdict).  Gate G2 is fail-closed: only
+        # "refuse" is honoured; the legacy "pass" value is logged and treated
+        # as "refuse".
+        "on_error": "refuse",
+    },
+    # Gate G2 (spec v2 §5.3): the LLM review gate uses its own provider list
+    # so a generator outage cannot take the reviewer down with it.
+    "gate": {
+        "llm": {
+            "enabled": False,
+            "provider_ids": [],
+        },
+    },
+    # Announcement-level kill switch for simulated lines.
+    "simulation": {
+        "enabled": False,
     },
     "prompts": {
         "base": "",

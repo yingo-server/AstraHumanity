@@ -53,12 +53,12 @@ _ROLE_PREFIX_PATTERN = (
 )
 _ROLE_PREFIX = re.compile(_ROLE_PREFIX_PATTERN)
 
-MODES = ("memory", "prompt")
+MODES = ("memory", "prompt", "dual_phase")
 
 _current_nonce: ContextVar[str | None] = ContextVar("newhuman_sim_nonce", default=None)
 
 # Any boundary marker (whatever the nonce) is stripped from fallback output.
-_ANY_MARKER = re.compile(r"<<<(?:SIM|END):[^>]*>>>")
+_ANY_MARKER = re.compile(r"<<<(?:A|SIM|END):[^>]*>>>")
 
 # Blank-line paragraph break in fallback output.
 _PARAGRAPH_BREAK = re.compile(r"\n\s*\n")

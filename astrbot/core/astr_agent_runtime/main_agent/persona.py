@@ -100,6 +100,9 @@ async def apply_persona(
         plugin_skills: Core-authorized skills before persona selection.
     """
     event.set_extra("_trace_persona_id", None)
+    # Never inherit a previous turn's dual-phase digest or mode flag.
+    event.set_extra("_dual_phase_a", None)
+    event.set_extra("_chat_dual_phase", False)
     if req.system_prompt is None:
         req.system_prompt = ""
     from astrbot.core.sim_boundary import set_sim_nonce
@@ -141,6 +144,14 @@ async def apply_persona(
             event.set_extra("_sim_nonce", persona.get("_sim_nonce"))
         except Exception:
             pass
+        # Dual-phase mode (one window, two blocks, one nonce): the response
+        # guard needs to know the completion carries an A block before the SIM
+        # block.  ``_chat_memory_turns`` is empty in that mode, so no old A is
+        # replayed into the window.
+        try:
+            event.set_extra("_chat_dual_phase", bool(persona.get("_chat_dual_phase")))
+        except Exception:
+            pass
 
         # Memory mode: the persona's dialogue (A) arrives as prior turns of this
         # same window (its own past utterances), ahead of begin-dialogs.
@@ -152,6 +163,19 @@ async def apply_persona(
             prefix_turns.extend(begin_dialogs)
         if prefix_turns:
             req.contexts[:0] = prefix_turns
+            # Tell the deterministic publish gate what context this turn saw,
+            # so an echo of it can be withheld (G1-b).
+            try:
+                event.set_extra(
+                    "_publish_gate_context_lines",
+                    [
+                        str(t.get("content") or "")
+                        for t in prefix_turns
+                        if isinstance(t, dict) and t.get("content")
+                    ],
+                )
+            except Exception:
+                pass
     elif (
         use_webchat_special_default
         and event.get_extra("enable_default_system_prompt") is not False

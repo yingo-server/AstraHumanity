@@ -14,11 +14,20 @@ can be tested without AstrBot; :func:`postprocess_agent_response` is the thin
 adapter called from ``MainAgentHooks.on_llm_response`` (and from the runner for
 tool-call intermediate text).
 
-Failure policy: once the dynamic persona layer is active, errors in the review
-path (reviewer timeout/exception, unparsable verdict, unverifiable reply) are
-governed by ``newhuman.postprocess.on_error``: ``pass`` (default) degrades to
-sending the candidate unchanged, ``refuse`` keeps the reply blocked.
-Explicit ``refuse`` verdicts from a *successful* review are unaffected.
+Failure policy (spec v2 §5.3, gate G2): once the dynamic persona layer is
+active the review gate is **fail-closed**.  Anything that keeps the reviewer
+from producing a usable verdict — reviewer unavailable, timeout, exception,
+unparsable verdict, unverifiable reply — refuses the reply.  The legacy
+``newhuman.postprocess.on_error`` value ``pass`` is no longer honoured: it is
+logged as deprecated and treated as ``refuse``.
+
+Reviewer provider (G2): the gate uses its own provider list
+``newhuman.gate.llm.provider_ids`` (ordered, first resolvable wins) so a
+generator outage cannot take the reviewer down with it.  When the list is
+empty the legacy single value ``newhuman.postprocess.provider_id`` (and then
+the turn's provider) is used as before.  Every degradation is visible: it is
+logged at WARNING level and appended to the fact ledger as a
+``gate_degraded`` fact; each verdict is appended as a ``gate_decision`` fact.
 """
 
 from __future__ import annotations
@@ -64,6 +73,166 @@ POSTPROCESS_MAX_ATTEMPTS = 2
 
 class _SkipReview(Exception):
     """Internal marker: candidate already decided (e.g. echo of user input)."""
+
+
+# --------------------------------------------------------------------------- #
+# G2: independent reviewer provider list, fail-closed policy, fact visibility
+# --------------------------------------------------------------------------- #
+
+#: Fact kinds written by the LLM review gate (spec v2 §5.3).  Kept local so
+#: the newhuman layer stays importable without the host ledger module.
+FACT_GATE_DEGRADED = "gate_degraded"
+FACT_GATE_DECISION = "gate_decision"
+#: ``stage`` column for every gate fact.
+GATE_LLM_STAGE = "gate_llm"
+
+#: Decision -> ``gate_decision`` fact action.
+_GATE_DECISION_ACTIONS = {
+    Decision.PASS: "release",
+    Decision.REWRITE: "rewrite",
+    Decision.REFUSE: "refuse",
+}
+
+
+def _newhuman_settings_for(star_ctx: Any, event: Any) -> dict[str, Any]:
+    """Merged ``newhuman`` settings for the session behind ``event``."""
+    config = None
+    try:
+        get_config = getattr(star_ctx, "get_config", None)
+        if callable(get_config):
+            config = get_config(
+                getattr(event, "unified_msg_origin", None)
+                if event is not None
+                else None
+            )
+    except Exception:
+        config = None
+    return newhuman_settings(config)
+
+
+def _normalize_provider_ids(raw: Any) -> list[str]:
+    """Normalize a provider id list (list, or comma/space separated text)."""
+    if raw is None:
+        return []
+    if isinstance(raw, str):
+        items = re.split(r"[\s,;]+", raw)
+    elif isinstance(raw, (list, tuple, set)):
+        items = [item for item in raw if item is not None]
+    else:
+        items = []
+    out: list[str] = []
+    for item in items:
+        pid = str(item).strip()
+        if pid and pid not in out:
+            out.append(pid)
+    return out
+
+
+def _gate_settings(settings: dict[str, Any]) -> tuple[bool, list[str]]:
+    """Return ``(gate_enabled, provider_ids)`` from merged newhuman settings."""
+    gate = settings.get("gate")
+    llm = gate.get("llm") if isinstance(gate, dict) else None
+    if not isinstance(llm, dict):
+        return False, []
+    enabled = bool_setting(llm.get("enabled"), False)
+    return enabled, _normalize_provider_ids(llm.get("provider_ids"))
+
+
+def gate_provider_ids_from_settings(settings: dict[str, Any]) -> list[str]:
+    """Ordered reviewer provider ids (G2), with legacy single-value fallback.
+
+    ``newhuman.gate.llm.provider_ids`` wins; when it is empty the legacy
+    ``newhuman.postprocess.provider_id`` single value is used so existing
+    configurations keep working.
+    """
+    _enabled, ids = _gate_settings(settings)
+    if ids:
+        return ids
+    pp = settings.get("postprocess")
+    legacy = pp.get("provider_id") if isinstance(pp, dict) else None
+    return _normalize_provider_ids(legacy)
+
+
+def gate_llm_provider_ids(star_ctx: Any, event: Any = None) -> list[str]:
+    """Ordered reviewer provider ids for this session (G2)."""
+    return gate_provider_ids_from_settings(_newhuman_settings_for(star_ctx, event))
+
+
+def gate_llm_enabled(star_ctx: Any, event: Any = None) -> bool:
+    """Whether the dedicated (isolated) gate G2 is enabled for this session."""
+    return _gate_settings(_newhuman_settings_for(star_ctx, event))[0]
+
+
+def gate_decision_action(result: PostprocessResult) -> str:
+    """Map a review verdict onto the ``gate_decision`` fact action."""
+    return _GATE_DECISION_ACTIONS.get(result.decision, "refuse")
+
+
+def _degraded_action(reason: object) -> str:
+    """Classify a degradation reason into the fact ``action`` vocabulary."""
+    text = str(reason or "").lower()
+    if "timeout" in text or "timed out" in text:
+        return "timeout"
+    if "unparsable" in text or "parse" in text or "conflicting" in text:
+        return "unparseable"
+    if "unavailable" in text or "not found" in text or "not configured" in text:
+        return "unavailable"
+    return "error"
+
+
+def _resolve_db_helper(star_ctx: Any, persona_mgr: Any) -> Any:
+    """Best-effort host database handle used for fact-ledger writes."""
+    holders = (
+        persona_mgr,
+        getattr(persona_mgr, "service", None),
+        star_ctx,
+    )
+    for holder in holders:
+        if holder is None:
+            continue
+        for attr in ("db_helper", "_raw_db"):
+            value = getattr(holder, attr, None)
+            if value is not None:
+                return value
+    try:
+        import sys
+
+        return getattr(sys.modules.get("astrbot.core"), "db_helper", None)
+    except Exception:
+        return None
+
+
+async def _record_gate_fact(
+    db_helper: Any,
+    *,
+    kind: str,
+    action: str,
+    reason: str,
+    event: Any = None,
+    payload: dict[str, Any] | None = None,
+) -> None:
+    """Append one gate fact (best effort; never raises)."""
+    if db_helper is None:
+        return
+    try:
+        # Build the row here instead of importing the host fact_ledger: the
+        # newhuman layer must stay importable without the host (mcp, etc.).
+        fields: dict[str, Any] = {
+            "kind": kind,
+            "action": action,
+            "stage": GATE_LLM_STAGE,
+            "trust": "system",
+            "payload": payload,
+        }
+        umo = getattr(event, "unified_msg_origin", None) if event is not None else None
+        if umo:
+            fields["umo"] = str(umo)
+        clipped = _safe_reason(reason, 240)
+        if clipped:
+            fields["reason"] = clipped
+        await db_helper.insert_fact_event(**fields)
+    except Exception:
+        logger.debug("newhuman gate fact write failed (kind=%s)", kind, exc_info=True)
 
 
 #: Bounds for the review context (the session's recent main-conversation turns).
@@ -244,6 +413,12 @@ async def run_postprocess(
     )
     try:
         raw = await llm_call(system, prompt)
+    except TimeoutError:
+        logger.warning("newhuman postprocess reviewer timed out")
+        # Fail closed: an unavailable reviewer must not release unchecked text.
+        return PostprocessResult(
+            Decision.REFUSE, "", "postprocess timeout", parsed=False
+        )
     except Exception:
         logger.warning("newhuman postprocess LLM call failed", exc_info=True)
         # Fail closed: an unavailable reviewer must not release unchecked text.
@@ -344,33 +519,55 @@ def _refuse(llm_response: Any, reason: str, event: Any = None) -> PostprocessRes
 
 
 def _on_error_policy(pp_settings: dict[str, Any]) -> str:
-    """Failure policy when the reviewer itself cannot judge: pass | refuse."""
-    raw = pp_settings.get("on_error")
-    policy = str(raw if raw is not None else "pass").strip().lower()
-    if policy in ("pass", "refuse"):
-        return policy
-    if policy not in ("", "none"):
+    """Failure policy when the reviewer itself cannot judge: always ``refuse``.
+
+    Gate G2 is fail-closed: ``pass`` used to release the candidate unchanged
+    when the reviewer was down, which turned any reviewer outage (or a shared
+    provider outage) into a blanket release.  The value is still accepted in
+    configs for compatibility but is logged and treated as ``refuse``.
+    """
+    raw = pp_settings.get("on_error") if isinstance(pp_settings, dict) else None
+    policy = str(raw if raw is not None else "").strip().lower()
+    if policy not in ("", "refuse"):
         logger.warning(
-            "newhuman postprocess: unknown on_error policy %r; using pass", raw
+            "newhuman postprocess: on_error=%r is deprecated (gate G2 is "
+            "fail-closed); treating it as 'refuse'",
+            raw,
         )
-    return "pass"
+    return "refuse"
 
 
-def _reviewer_unavailable(
+async def _reviewer_unavailable(
     pp_settings: dict[str, Any],
     llm_response: Any,
     candidate: str,
     reason: str,
     event: Any = None,
+    *,
+    db_helper: Any = None,
+    action: str | None = None,
 ) -> PostprocessResult:
-    """Degrade or refuse when the review could not be completed."""
-    if _on_error_policy(pp_settings) == "refuse":
-        return _refuse(llm_response, reason, event)
+    """Fail closed when the review could not be completed (G2).
+
+    The reply is refused, a WARNING is logged and a ``gate_degraded`` fact is
+    appended so a reviewer outage is measurable instead of silent.
+    """
+    _on_error_policy(pp_settings)
+    stage_action = action or _degraded_action(reason)
     logger.warning(
-        "newhuman postprocess degraded to pass (%s); reply sent unchanged",
+        "newhuman gate degraded (%s): %s; reply refused (fail-closed)",
+        stage_action,
         _safe_reason(reason),
     )
-    return PostprocessResult(Decision.PASS, candidate, reason, parsed=False)
+    await _record_gate_fact(
+        db_helper,
+        kind=FACT_GATE_DEGRADED,
+        action=stage_action,
+        reason=reason,
+        event=event,
+        payload={"policy": "refuse"},
+    )
+    return _refuse(llm_response, reason, event)
 
 
 def postprocess_settings_for(star_ctx: Any, event: Any) -> dict[str, Any] | None:
@@ -382,18 +579,9 @@ def postprocess_settings_for(star_ctx: Any, event: Any) -> dict[str, Any] | None
     persona_mgr = getattr(star_ctx, "persona_manager", None)
     if getattr(persona_mgr, "service", None) is None:
         return None
-    config = None
-    try:
-        get_config = getattr(star_ctx, "get_config", None)
-        if callable(get_config):
-            config = get_config(
-                getattr(event, "unified_msg_origin", None)
-                if event is not None
-                else None
-            )
-    except Exception:
-        config = None
-    pp_settings = newhuman_settings(config).get("postprocess", {})
+    pp_settings = _newhuman_settings_for(star_ctx, event).get("postprocess", {})
+    if not isinstance(pp_settings, dict):
+        return None
     if not bool_setting(pp_settings.get("enable"), False):
         return None
     return pp_settings
@@ -424,6 +612,38 @@ async def postprocess_agent_response(
 ) -> PostprocessResult | None:
     """Hook entry: post-process one LLM response for the active persona.
 
+    Thin wrapper around :func:`_run_postprocess_agent_response` that adds the
+    G2 ``gate_decision`` fact (only when the post-processor actually runs) so
+    every release / rewrite / refuse is countable.
+    """
+    star_ctx = getattr(agent_ctx, "context", None)
+    event = getattr(agent_ctx, "event", None)
+    persona_mgr = getattr(star_ctx, "persona_manager", None)
+    if getattr(persona_mgr, "service", None) is None:
+        return None
+    db_helper = _resolve_db_helper(star_ctx, persona_mgr)
+    result = await _run_postprocess_agent_response(agent_ctx, llm_response, db_helper)
+    if result is not None:
+        await _record_gate_fact(
+            db_helper,
+            kind=FACT_GATE_DECISION,
+            action=gate_decision_action(result),
+            reason=_safe_reason(result.reason) or result.decision.value,
+            event=event,
+            payload={
+                "decision": result.decision.value,
+                "parsed": bool(result.parsed),
+                "degraded": not bool(result.parsed),
+            },
+        )
+    return result
+
+
+async def _run_postprocess_agent_response(
+    agent_ctx: Any, llm_response: Any, db_helper: Any = None
+) -> PostprocessResult | None:
+    """Post-process one LLM response for the active persona.
+
     ``agent_ctx`` is an ``AstrAgentContext`` (``.context`` = star Context,
     ``.event`` = AstrMessageEvent).  Skipped only when the persona manager is
     not the dynamic persona layer; every failure inside the dynamic layer
@@ -436,6 +656,7 @@ async def postprocess_agent_response(
     if service is None:
         return None
 
+    settings = _newhuman_settings_for(star_ctx, event)
     pp_settings = postprocess_settings_for(star_ctx, event)
     if pp_settings is None:
         return None
@@ -448,6 +669,20 @@ async def postprocess_agent_response(
     pp_max_segments = int_setting(
         pp_settings.get("max_review_segments"), 8, minimum=1, maximum=16
     )
+
+    candidate = ""
+
+    async def degraded(reason: str, action: str | None = None) -> PostprocessResult:
+        """Fail closed + record ``gate_degraded`` (G2)."""
+        return await _reviewer_unavailable(
+            pp_settings,
+            llm_response,
+            candidate,
+            reason,
+            event,
+            db_helper=db_helper,
+            action=action,
+        )
 
     if getattr(llm_response, "role", None) == "err":
         # Upstream error text is not a persona reply; let the host's error
@@ -490,9 +725,7 @@ async def postprocess_agent_response(
         )
     except Exception:
         logger.warning("newhuman postprocess: persona resolution failed", exc_info=True)
-        return _reviewer_unavailable(
-            pp_settings, llm_response, candidate, "persona resolution failed", event
-        )
+        return await degraded("persona resolution failed")
     if persona_id == "[%None]":
         # Persona explicitly disabled for this session: generation injects no
         # persona, so there is no persona objective to review against.
@@ -506,58 +739,79 @@ async def postprocess_agent_response(
                 return None
         except Exception:
             logger.warning("newhuman postprocess: persona lookup failed", exc_info=True)
-            return _reviewer_unavailable(
-                pp_settings, llm_response, candidate, "persona lookup failed", event
-            )
+            return await degraded("persona lookup failed")
 
-    provider = None
-    configured_provider_id = pp_settings.get("provider_id")
-    if isinstance(configured_provider_id, str) and configured_provider_id.strip():
-        lookup = getattr(star_ctx, "get_provider_by_id", None)
+    # --- G2: reviewer provider selection -----------------------------------
+    # ``gate.llm.provider_ids`` (ordered) -> legacy ``postprocess.provider_id``
+    # -> the turn's own provider (only when the dedicated gate is NOT enabled).
+    gate_enabled, gate_ids = _gate_settings(settings)
+    if not gate_enabled:
+        gate_ids = gate_provider_ids_from_settings(settings)
+    reviewer_providers: list[Any] = []
+    lookup = getattr(star_ctx, "get_provider_by_id", None)
+    for provider_id in gate_ids:
+        provider = None
         if callable(lookup):
             try:
-                provider = lookup(configured_provider_id.strip())
+                provider = lookup(provider_id)
             except Exception:
                 logger.warning(
-                    "newhuman postprocess: configured provider lookup failed",
+                    "newhuman gate: provider lookup failed for %s",
+                    provider_id,
                     exc_info=True,
                 )
                 provider = None
-            if provider is None:
-                logger.warning(
-                    "newhuman postprocess: configured provider %s not found; falling back",
-                    configured_provider_id,
-                )
-    if provider is None:
-        from astrbot.core.astr_agent_runtime.response_guard import (
-            get_active_provider,
-        )
-
-        provider = get_active_provider(agent_ctx)
-    if provider is None:
-        # Compatibility with events produced by builds before the host-level
-        # run-provider binding was introduced.
-        try:
-            if hasattr(event, "get_extra"):
-                provider = event.get_extra("_newhuman_active_provider")
-        except Exception:
-            provider = None
-    if provider is None:
-        try:
-            provider = await star_ctx.get_using_provider_async(umo)
-        except Exception:
+        if provider is None:
             logger.warning(
-                "newhuman postprocess: provider lookup failed", exc_info=True
+                "newhuman gate: configured provider %s not found; trying next",
+                provider_id,
             )
-            return _reviewer_unavailable(
-                pp_settings, llm_response, candidate, "provider lookup failed", event
-            )
-    if provider is None:
-        return _reviewer_unavailable(
-            pp_settings, llm_response, candidate, "provider unavailable", event
+            continue
+        reviewer_providers.append(provider)
+
+    if not reviewer_providers and gate_enabled:
+        # The dedicated gate is on: never borrow the generator's provider.
+        return await degraded(
+            "gate provider unavailable" if gate_ids else "gate provider not configured",
+            action="unavailable",
         )
 
-    async def llm_call(system: str, prompt: str) -> str:
+    if not reviewer_providers:
+        # Legacy topology (no dedicated reviewer configured): use the turn's
+        # provider exactly as before.  Any failure below still fails closed.
+        provider = None
+        try:
+            from astrbot.core.astr_agent_runtime.response_guard import (
+                get_active_provider,
+            )
+
+            provider = get_active_provider(agent_ctx)
+        except Exception:
+            logger.debug(
+                "newhuman postprocess: active provider lookup failed", exc_info=True
+            )
+            provider = None
+        if provider is None:
+            # Compatibility with events produced by builds before the host-level
+            # run-provider binding was introduced.
+            try:
+                if hasattr(event, "get_extra"):
+                    provider = event.get_extra("_newhuman_active_provider")
+            except Exception:
+                provider = None
+        if provider is None:
+            try:
+                provider = await star_ctx.get_using_provider_async(umo)
+            except Exception:
+                logger.warning(
+                    "newhuman postprocess: provider lookup failed", exc_info=True
+                )
+                return await degraded("provider lookup failed", action="unavailable")
+        if provider is None:
+            return await degraded("provider unavailable", action="unavailable")
+        reviewer_providers.append(provider)
+
+    async def _call_reviewer(provider: Any, system: str, prompt: str) -> str:
         response = await asyncio.wait_for(
             provider.text_chat(prompt=prompt, system_prompt=system),
             timeout=pp_timeout,
@@ -565,6 +819,33 @@ async def postprocess_agent_response(
         if getattr(response, "role", None) == "err":
             raise RuntimeError("reviewer provider returned an error response")
         return getattr(response, "completion_text", "") or ""
+
+    async def llm_call(system: str, prompt: str) -> str:
+        """Call the reviewers in order; the last error is re-raised."""
+        last_exc: BaseException | None = None
+        for index, provider in enumerate(reviewer_providers):
+            try:
+                return await _call_reviewer(provider, system, prompt)
+            except TimeoutError as exc:
+                last_exc = exc
+                logger.warning(
+                    "newhuman gate: reviewer %d/%d timed out after %ss",
+                    index + 1,
+                    len(reviewer_providers),
+                    pp_timeout,
+                )
+            except Exception as exc:
+                last_exc = exc
+                logger.warning(
+                    "newhuman gate: reviewer %d/%d failed: %s",
+                    index + 1,
+                    len(reviewer_providers),
+                    _safe_reason(exc),
+                    exc_info=True,
+                )
+        if last_exc is not None:
+            raise last_exc
+        raise RuntimeError("reviewer provider unavailable")
 
     configured_templates = getattr(
         getattr(persona_mgr, "service", None), "templates", None
@@ -628,13 +909,7 @@ async def postprocess_agent_response(
             candidate, MAX_CANDIDATE_CHARS, pp_max_segments
         )
         if len(segments) > pp_max_segments:
-            return _reviewer_unavailable(
-                pp_settings,
-                llm_response,
-                candidate,
-                "candidate reply too long to review",
-                event,
-            )
+            return await degraded("candidate reply too long to review")
         if len(segments) == 1:
             result = await review_with_retry(segments[0])
         else:
@@ -688,24 +963,16 @@ async def postprocess_agent_response(
         result = PostprocessResult(Decision.REFUSE, "", "echo of user message")
     except Exception:
         logger.warning("newhuman postprocess: review failed", exc_info=True)
-        return _reviewer_unavailable(
-            pp_settings, llm_response, candidate, "postprocess failure", event
-        )
+        return await degraded("postprocess failure")
 
     if result is None:
         result = PostprocessResult(
             Decision.REFUSE, "", "postprocess failure", parsed=False
         )
     if result.decision is Decision.REFUSE and not result.parsed:
-        # The reviewer failed (error / unparsable) rather than judging the
-        # persona: apply the configured failure policy.
-        return _reviewer_unavailable(
-            pp_settings,
-            llm_response,
-            candidate,
-            result.reason or "postprocess failure",
-            event,
-        )
+        # The reviewer failed (error / timeout / unparsable) rather than
+        # judging the persona: gate G2 fails closed (refuse + gate_degraded).
+        return await degraded(result.reason or "postprocess failure")
 
     if result.decision is Decision.REFUSE and result.parsed:
         # A persona-mismatch refusal should not leave the user with no reply:

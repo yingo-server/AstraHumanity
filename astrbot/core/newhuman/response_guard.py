@@ -22,6 +22,37 @@ _guard_instance: PersonaResponseGuard | None = None
 _sim_guard_instance: SimulationResponseGuard | None = None
 
 
+def _event_extra(event: Any, key: str) -> Any:
+    """Read an event extra defensively (``event`` may be None in tests)."""
+    if event is None:
+        return None
+    getter = getattr(event, "get_extra", None)
+    if not callable(getter):
+        return None
+    try:
+        return getter(key)
+    except Exception:
+        return None
+
+
+def _set_event_extra(event: Any, key: str, value: Any) -> None:
+    """Write an event extra defensively (host events always support it)."""
+    if event is None:
+        return
+    setter = getattr(event, "set_extra", None)
+    if not callable(setter):
+        return
+    try:
+        setter(key, value)
+    except Exception:
+        pass
+
+
+def is_dual_phase_mode(event: Any) -> bool:
+    """True when this turn runs ``chat_context_mode=dual_phase``."""
+    return bool(_event_extra(event, "_chat_dual_phase"))
+
+
 class PersonaResponseGuard:
     """Bridges the dynamic persona reviewer into the host agent runtime."""
 
@@ -94,6 +125,13 @@ class SimulationResponseGuard:
     the boundary, and blocks publication when the line cannot be extracted
     (invariants I1/I7).  It runs **before** the reviewer so the gate judges the
     extracted line, never the raw wire format.
+
+    In ``chat_context_mode=dual_phase`` (``event._chat_dual_phase``) the same
+    completion carries two blocks with one nonce: the persona digest (A) first
+    and the simulated line (SIM) second.  The guard then splits them with
+    :func:`parse_dual_phase_output`: only the SIM text is published, the A text
+    is stored on the event as this turn's ``_dual_phase_a`` memory (when it is
+    well-formed) and never reaches ``completion_text``.
     """
 
     name = "newhuman.simulation"
@@ -102,13 +140,14 @@ class SimulationResponseGuard:
     def is_active(star_context: Any, event: Any) -> bool:
         from astrbot.core.sim_boundary import resolve_sim_nonce
 
-        return resolve_sim_nonce(event) is not None
+        return resolve_sim_nonce(event) is not None or is_dual_phase_mode(event)
 
     async def process_response(
         self, agent_context: Any, llm_response: Any
     ) -> ResponseGuardOutcome:
         from astrbot.core.sim_boundary import resolve_sim_nonce
 
+        from .dual_phase import parse_dual_phase_output
         from .simulation import (
             extract_simulated_line,
             record_sim_fact,
@@ -120,18 +159,36 @@ class SimulationResponseGuard:
         if not isinstance(raw, str):
             raw = str(raw)
         event = getattr(agent_context, "event", None)
-        extraction = extract_simulated_line(raw, resolve_sim_nonce(event))
+        nonce = resolve_sim_nonce(event)
+        dual_phase = is_dual_phase_mode(event)
+        a_ok = False
+        a_text = ""
+        if dual_phase:
+            parsed = parse_dual_phase_output(raw, nonce)
+            extraction = parsed.sim
+            if parsed.a_ok:
+                a_ok = True
+                a_text = parsed.a_text
+        else:
+            extraction = extract_simulated_line(raw, nonce)
         # The audit fact keeps the outcome (ok/fail) *and* why: an unbounded
         # line succeeds with reason "unbounded", a bounded line has no reason,
-        # and every fail carries one of empty/meta_leak/unterminated.
+        # and every fail carries one of empty/meta_leak/unterminated/order.
+        # The dual-phase digest is recorded by shape only (a_ok / a_chars).
         await record_sim_fact(
             outcome="ok" if extraction.ok else "fail",
             reason=extraction.reason,
             bounded=extraction.bounded,
             raw_chars=len(raw),
             event=event,
+            a_ok=a_ok,
+            a_chars=len(a_text),
         )
         if extraction.ok:
+            if dual_phase and a_ok:
+                # A is internal memory, never a publication: it goes to the
+                # event extra only, and only when the line itself succeeded.
+                _set_event_extra(event, "_dual_phase_a", a_text)
             llm_response.completion_text = extraction.text
             return ResponseGuardOutcome(blocked=False, reason="simulated")
         # Fail-closed: an unextractable line is never published, and the reason

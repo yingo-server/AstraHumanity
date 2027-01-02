@@ -276,6 +276,18 @@ def _merge_consecutive_turns(turns: list[dict]) -> list[dict]:
     return merged
 
 
+def _remember_gate_context(event, turns: list[dict]) -> None:
+    """Append rendered scene lines to the publish gate's context list (G1-b)."""
+    try:
+        lines = [str(t.get("content") or "") for t in turns if t.get("content")]
+        if not lines:
+            return
+        existing = event.get_extra("_publish_gate_context_lines") or []
+        event.set_extra("_publish_gate_context_lines", list(existing) + lines)
+    except Exception:
+        pass
+
+
 def _append_scene_turns(req: ProviderRequest, turns: list[dict]) -> None:
     """Append scene turns to ``req.contexts`` keeping roles alternating.
 
@@ -596,6 +608,7 @@ class GroupChatContext:
                     _remember_injected_rows(state, new_rows)
                     if turns:
                         _append_scene_turns(req, turns)
+                        _remember_gate_context(event, turns)
                     # The snapshot is consumed either way: the hot block would
                     # only repeat rows this snapshot already covers.
                     cold_injected = True
@@ -635,6 +648,7 @@ class GroupChatContext:
                         _remember_injected_rows(state, new_rows)
                         if turns:
                             _append_scene_turns(req, turns)
+                            _remember_gate_context(event, turns)
                     else:
                         lines = _fit_sync_lines(
                             [_render_history_row(row) for row in rows]
