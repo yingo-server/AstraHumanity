@@ -3,9 +3,12 @@
 The guard is intentionally model-agnostic and always on (zero trust on model
 output): before a reply leaves the pipeline it is checked for accidental
 duplication (the same sentence emitted twice) and for echoing the user's
-message back verbatim. Every check records a structured probe log line, one
-immutable fact row in the bottom ledger (``fact_events``) and one hourly
-counter row (``reply_guard_stats``, a derived view).
+message back verbatim. Replies that survive those rules are handed to the
+deterministic publish gate (:mod:`astrbot.core.pipeline.publish_gate`, G1 in
+spec v2 §5.2), which withholds marker leaks, context repeats, non-sentences,
+self references and out-of-range lengths. Every check records a structured
+probe log line, one immutable fact row in the bottom ledger (``fact_events``)
+and one hourly counter row (``reply_guard_stats``, a derived view).
 """
 
 from __future__ import annotations
@@ -19,6 +22,12 @@ from typing import Any
 from sqlalchemy import text
 
 from astrbot.core import logger
+from astrbot.core.pipeline.publish_gate import (
+    DECISION_REWRITE,
+    DECISION_WITHHOLD,
+    evaluate_publish_gate,
+)
+from astrbot.core.pipeline.publish_gate import RULE_PASS as GATE_RULE_PASS
 from astrbot.core.platform.message_session import platform_id_of
 
 #: One outbound reply decision: what the guard did, why, and which rule decided.
@@ -138,19 +147,46 @@ def reply_guard_enabled(config: Any) -> bool:
     return bool(reply_guard_settings(config)["enable"])
 
 
+def publish_gate_inputs(event: Any) -> tuple[tuple[str, ...], str]:
+    """Collect the publish-gate comparison corpus for an event.
+
+    Returns:
+        ``(context_lines, user_text)``: the context lines the model was given
+        (``event.get_extra("_publish_gate_context_lines")``, empty when the
+        layer that produced the reply did not publish any) and the triggering
+        user message.  Both are best-effort: a missing accessor yields an
+        empty corpus, which the gate treats as "nothing to compare with".
+    """
+    context_lines: tuple[str, ...] = ()
+    try:
+        raw = event.get_extra("_publish_gate_context_lines")
+    except Exception:
+        raw = None
+    if isinstance(raw, str):
+        raw = [raw]
+    if isinstance(raw, (list, tuple)):
+        context_lines = tuple(str(line) for line in raw if str(line).strip())
+    user_text = ""
+    try:
+        user_text = event.get_message_str() or ""
+    except Exception:
+        user_text = ""
+    return context_lines, user_text
+
+
 def apply_reply_guard(
     event: Any, result: Any, *, echo_action: str = ECHO_ACTION_PASS
 ) -> dict[str, Any]:
     """Sanitize an outbound reply chain in place and log a probe line.
 
-    Args:
-        event: The message event whose result will be decorated.
-        result: The event result holding the outbound ``chain``.
-
     Policy (default table): duplicated text -> ``collapse`` (the text is
     rewritten in place); empty reply -> ``drop``; reply that merely echoes the
     user -> ``echo_action`` (``pass`` by default: flag it and record it;
-    ``drop`` withholds the reply).
+    ``drop`` withholds the reply); otherwise the reply is handed to the
+    deterministic publish gate :func:`evaluate_publish_gate` (G1, spec v2
+    §5.2), which never trusts the model: a ``withhold`` verdict clears the
+    chain exactly like the empty rule, a ``rewrite`` verdict replaces the
+    plain text with the folded variant (``collapse``).
 
     Args:
         event: The message event whose result will be decorated.
@@ -161,7 +197,8 @@ def apply_reply_guard(
     Returns:
         Probe payload with the decision (``action`` / ``reason`` / ``source``)
         plus the observation flags (``dup_removed``, ``echo``, ``empty``,
-        ``length``, ``dropped``, ``flags``, ``fingerprint``).
+        ``length``, ``dropped``, ``flags``, ``fingerprint``) and the gate rule
+        that decided (``gate_rule``, ``""`` when the gate never ran).
     """
     probe: dict[str, Any] = {
         "dup_removed": False,
@@ -174,6 +211,7 @@ def apply_reply_guard(
         "dropped": False,
         "flags": [],
         "fingerprint": "",
+        "gate_rule": "",
     }
     chain = getattr(result, "chain", None) or []
     plain_parts = [comp for comp in chain if comp.__class__.__name__ == "Plain"]
@@ -223,7 +261,29 @@ def apply_reply_guard(
     elif probe["dup_removed"]:
         action, reason, source = ACTION_COLLAPSE, "dup_removed", "rule:dup_collapse"
     else:
-        action, reason, source = ACTION_PASS, ",".join(flags), "rule:pass"
+        # Last deterministic door: G1 never trusts the model and never depends
+        # on it.  It only runs on replies the rules above would let through.
+        context_lines, gate_user_text = publish_gate_inputs(event)
+        gate = evaluate_publish_gate(
+            final_text,
+            context_lines=context_lines,
+            user_text=gate_user_text or user_text,
+        )
+        probe["gate_rule"] = gate.rule
+        if gate.decision == DECISION_WITHHOLD:
+            action, reason, source = ACTION_DROP, gate.rule, f"rule:{gate.rule}"
+        elif gate.decision == DECISION_REWRITE and gate.rewritten:
+            plain_parts[0].text = gate.rewritten
+            for comp in plain_parts[1:]:
+                comp.text = ""
+            replaced = gate.rewritten.strip()
+            probe["length"] = len(replaced)
+            probe["fingerprint"] = _fingerprint(replaced)
+            action = ACTION_COLLAPSE
+            reason = "duplicate_collapse"
+            source = f"rule:{gate.rule}"
+        else:
+            action, reason, source = ACTION_PASS, ",".join(flags), "rule:pass"
     probe["action"] = action
     probe["reason"] = reason
     probe["source"] = source
@@ -234,13 +294,14 @@ def apply_reply_guard(
             chain.clear()
 
     logger.info(
-        "reply_guard | umo=%s | dup_removed=%s | echo=%s | empty=%s | len=%d | fp=%s",
+        "reply_guard | umo=%s | dup_removed=%s | echo=%s | empty=%s | len=%d | fp=%s | gate=%s",
         getattr(event, "unified_msg_origin", ""),
         probe["dup_removed"],
         probe["echo"],
         probe["empty"],
         probe["length"],
         probe["fingerprint"],
+        probe["gate_rule"] or "-",
     )
     return probe
 
@@ -262,12 +323,18 @@ async def record_reply_guard_probe(db_helper: Any, event: Any, probe: dict) -> N
     )
 
     flags = list(probe.get("flags") or [])
+    gate_rule = str(probe.get("gate_rule") or "")
+    reason = ",".join(flags) if flags else None
+    if gate_rule and gate_rule != GATE_RULE_PASS:
+        # Keep the deciding G1 rule in the fact reason so gate withholdings
+        # can be counted without parsing the payload.
+        reason = f"{reason},{gate_rule}" if reason else gate_rule
     await record_event_fact(
         db_helper,
         kind=FACT_REPLY_GUARD,
         event=event,
         action=str(probe.get("action") or "pass"),
-        reason=",".join(flags) if flags else None,
+        reason=reason,
         stage="result_decorate",
         trust=TRUST_SYSTEM,
         payload={
@@ -278,6 +345,7 @@ async def record_reply_guard_probe(db_helper: Any, event: Any, probe: dict) -> N
             "length": int(probe.get("length") or 0),
             "fingerprint": probe.get("fingerprint") or "",
             "source": probe.get("source") or "",
+            "gate_rule": gate_rule,
         },
     )
     umo = str(getattr(event, "unified_msg_origin", "") or "")
