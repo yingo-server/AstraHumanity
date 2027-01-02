@@ -128,7 +128,12 @@ def render_chat_system_prompt(
 
 CHAT_CONTEXT_MODE_MEMORY = "memory"
 CHAT_CONTEXT_MODE_PROMPT = "prompt"
-CHAT_CONTEXT_MODES = (CHAT_CONTEXT_MODE_MEMORY, CHAT_CONTEXT_MODE_PROMPT)
+CHAT_CONTEXT_MODE_DUAL_PHASE = "dual_phase"
+CHAT_CONTEXT_MODES = (
+    CHAT_CONTEXT_MODE_MEMORY,
+    CHAT_CONTEXT_MODE_PROMPT,
+    CHAT_CONTEXT_MODE_DUAL_PHASE,
+)
 
 #: The only persona-independent text allowed into the system prompt.
 STAGE_INSTRUCTION = (
@@ -154,6 +159,36 @@ def render_chat_stage_instruction(
     parts = [head + STAGE_INSTRUCTION]
     if sim_nonce:
         parts.append(sim_format_instruction(sim_nonce))
+    return "\n".join(parts)
+
+
+#: Stage instruction for ``chat_context_mode=dual_phase``: same stage, but the
+#: turn has two blocks instead of one line (the persona digest comes first).
+DUAL_PHASE_STAGE_INSTRUCTION = (
+    "【舞台说明】你不在和任何人对话，而是在推演一个聊天窗口里接下来会冒出来的那一句话。\n"
+    "- 上文中出现的消息，是刚刚发生的事；你此前说过的话（如果有），是这个人之前说过的话。\n"
+    "- 这一回合分两段完成：先写下这一回合的人格提要，再接着写那一句台词；"
+    "除这两段之外不要写任何别的东西。"
+)
+
+
+def render_dual_phase_stage_instruction(
+    persona: PersonaContext, nonce: str | None = None
+) -> str:
+    """System prompt for chat in ``dual_phase`` mode (two blocks, one window).
+
+    The persona (A) never appears here (invariant I4): the old A is not
+    replayed as prior turns either, so the model writes this turn's digest
+    itself inside ``<<<A:nonce>>>`` … ``<<<END:nonce>>>`` and then continues
+    into the simulated line inside ``<<<SIM:nonce>>>`` … ``<<<END:nonce>>>``.
+    """
+    from .dual_phase import format_dual_phase_instruction
+
+    name = (persona.name or persona.persona_id or "").strip()
+    head = f"你在推演的是「{name}」。\n" if name else ""
+    parts = [head + DUAL_PHASE_STAGE_INSTRUCTION]
+    if nonce:
+        parts.append(format_dual_phase_instruction(nonce))
     return "\n".join(parts)
 
 

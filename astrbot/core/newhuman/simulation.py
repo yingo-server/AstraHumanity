@@ -37,8 +37,15 @@ async def record_sim_fact(
     raw_chars: int,
     event: Any = None,
     db_helper: Any = None,
+    a_ok: bool = False,
+    a_chars: int = 0,
 ) -> None:
     """Append one ``sim_line`` fact (best effort, never raises).
+
+    ``a_ok``/``a_chars`` describe the dual-phase persona digest written in the
+    same completion (always False/0 outside ``chat_context_mode=dual_phase``):
+    the digest text itself is never logged, only whether it was well-formed and
+    how long it was.
 
     The newhuman layer must stay importable without the host, so the ledger
     import is lazy and fully guarded; in a host-less test the call is a no-op.
@@ -63,6 +70,8 @@ async def record_sim_fact(
             payload={
                 "bounded": bool(bounded),
                 "raw_chars": int(raw_chars),
+                "a_ok": bool(a_ok),
+                "a_chars": int(a_chars),
             },
         )
         await record_fact(db_helper, **fields)
