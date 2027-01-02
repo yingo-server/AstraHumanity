@@ -65,14 +65,14 @@ def test_parse_normal_two_blocks():
     assert parsed.sim.text == "那我也去。"
 
 
-def test_parse_keeps_five_way_sim_verdict_for_unbounded_output():
-    # No SIM boundary at all: the existing fallback semantics still apply.
+def test_parse_rejects_unbounded_sim_when_a_block_is_present():
+    # Once an A block was opened, a SIM block without its boundary is a broken
+    # format and must not publish (the A text would leak into the reply).
     parsed = parse_dual_phase_output(f"{_a()}\n那我也去。", NONCE)
     assert parsed.a_ok is True
-    assert parsed.sim.ok is True
-    assert parsed.sim.bounded is False
+    assert parsed.sim.ok is False
     assert parsed.sim.reason == "unbounded"
-    assert parsed.sim.text == "那我也去。"
+    assert parsed.sim.text == ""
 
 
 def test_parse_sim_unterminated_keeps_existing_reason():

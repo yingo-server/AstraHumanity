@@ -146,7 +146,7 @@ def parse_dual_phase_output(raw: object, nonce: str | None) -> DualPhaseParse:
             sim = SimExtraction(False, "", "order", bounded=False)
         else:
             sim = extract_simulated_line(text[tail_start:], nonce)
-            if not sim.ok and sim.reason in ("unbounded", "empty"):
+            if sim.reason in ("unbounded", "empty") or not sim.ok:
                 # Nonce-tolerant fallback: a labelled SIM block with any nonce,
                 # scanned only after the A block.
                 m = _GENERIC_SIM.search(text, tail_start)
@@ -154,5 +154,15 @@ def parse_dual_phase_output(raw: object, nonce: str | None) -> DualPhaseParse:
                     inner = m.group(1).strip()
                     if inner and not any(x in inner for x in A_META_MARKERS):
                         sim = SimExtraction(True, inner, "", bounded=True)
+
+    # Strict two-block rule: once the model opened an A block in this window,
+    # a SIM block that is not properly bounded means the format was broken —
+    # accepting its text as "unbounded" would publish the A block itself
+    # (v1's failure mode: "镜水析谬。在啊……").
+    a_present = (text.find(a_begin_marker(nonce)) >= 0) or (
+        _GENERIC_A_OPEN.search(text) is not None
+    )
+    if a_present and sim.ok and not sim.bounded:
+        sim = SimExtraction(False, "", "unbounded", bounded=False)
 
     return DualPhaseParse(a_ok=a_ok, a_text=a_text, a_reason=a_reason, sim=sim)
